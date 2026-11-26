@@ -1,4 +1,6 @@
-// Prisma schema. Domain models are added in later tasks.
+// Prisma schema. Tables and columns are snake_case via @@map/@map.
+// Non-overlap of active bookings per bay is enforced by an EXCLUDE constraint
+// added in the SQL migration (see prisma/migrations/*_booking_no_overlap).
 
 generator client {
   provider = "prisma-client-js"
@@ -7,4 +9,165 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  READY
+  CANCELLED
+
+  @@map("booking_status")
+}
+
+model CarWash {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  name          String
+  timezone      String   @default("America/Sao_Paulo")
+  ownerWhatsapp String   @map("owner_whatsapp")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner         Owner?
+  services      Service[]
+  bays          Bay[]
+  businessHours BusinessHours[]
+  timeOffs      TimeOff[]
+  customers     Customer[]
+  bookings      Booking[]
+
+  @@map("car_wash")
+}
+
+model Owner {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  carWashId    String   @unique @map("car_wash_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  carWash  CarWash   @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  sessions Session[]
+
+  @@map("owner")
+}
+
+model Service {
+  id              String   @id @default(cuid())
+  carWashId       String   @map("car_wash_id")
+  name            String
+  durationMinutes Int      @map("duration_minutes")
+  priceCents      Int      @map("price_cents")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  carWash  CarWash   @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([carWashId])
+  @@map("service")
+}
+
+model Bay {
+  id        String   @id @default(cuid())
+  carWashId String   @map("car_wash_id")
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  carWash  CarWash   @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([carWashId])
+  @@map("bay")
+}
+
+model BusinessHours {
+  id         String  @id @default(cuid())
+  carWashId  String  @map("car_wash_id")
+  weekday    Int // 0 = Sunday
+  opensAt    String  @map("opens_at") // local "HH:mm"
+  closesAt   String  @map("closes_at") // local "HH:mm"
+  breakStart String? @map("break_start") // local "HH:mm"
+  breakEnd   String? @map("break_end") // local "HH:mm"
+
+  carWash CarWash @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+
+  @@unique([carWashId, weekday])
+  @@map("business_hours")
+}
+
+model TimeOff {
+  id        String   @id @default(cuid())
+  carWashId String   @map("car_wash_id")
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(3)
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  carWash CarWash @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+
+  @@index([carWashId, startsAt])
+  @@map("time_off")
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  carWashId String   @map("car_wash_id")
+  name      String
+  whatsapp  String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  carWash  CarWash   @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@unique([carWashId, whatsapp])
+  @@map("customer")
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  carWashId       String        @map("car_wash_id")
+  serviceId       String        @map("service_id")
+  bayId           String        @map("bay_id")
+  customerId      String        @map("customer_id")
+  startsAt        DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime      @map("ends_at") @db.Timestamptz(3)
+  durationMinutes Int           @map("duration_minutes") // copied from Service at creation
+  priceCents      Int           @map("price_cents") // copied from Service at creation
+  status          BookingStatus @default(PENDING)
+  idempotencyKey  String        @unique @map("idempotency_key")
+  plate           String?
+  carModel        String?       @map("car_model")
+  confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz(3)
+  readyAt         DateTime?     @map("ready_at") @db.Timestamptz(3)
+  cancelledAt     DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason    String?       @map("cancel_reason")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  carWash  CarWash  @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  service  Service  @relation(fields: [serviceId], references: [id])
+  bay      Bay      @relation(fields: [bayId], references: [id])
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@index([bayId, startsAt])
+  @@index([carWashId, startsAt])
+  @@map("booking")
+}
+
+/// Login session. `id` is the SHA-256 hash (hex) of the random token stored in the cookie.
+model Session {
+  id        String   @id
+  ownerId   String   @map("owner_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner Owner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@map("session")
 }

@@ -16,8 +16,9 @@ cabe o serviço inteiro.
   `Service` (`durationMinutes`, `priceCents`), `Bay`, `BusinessHours` (`weekday`, `opensAt`,
   `closesAt`, `breakStart`, `breakEnd`), `TimeOff` (feriado/manual), `Booking` (`status`:
   `PENDING | CONFIRMED | READY | CANCELLED`). Tabelas e colunas em snake_case via `@@map`/`@map`.
-- `src/lib/scheduling/`: função pura `getAvailableSlots(carWash, service, date, now)` que
-  retorna `AvailableSlot[]`. Sem acesso a banco dentro dela, para ser fácil de testar.
+- `src/lib/scheduling/`: função pura `getAvailableSlots(input: AvailabilityInput)` que
+  retorna `AvailableSlot[]` (contrato exato em `docs/api.md`). Sem acesso a banco nem ao
+  relógio dentro dela, para ser fácil de testar.
 - APIs em `src/app/api/` (rotas em inglês: `/api/services`, `/api/slots`, `/api/bookings`,
   `/api/bookings/[id]/cancel`, `/confirm`, `/ready`).
 - `docs/api.md`: contrato de cada endpoint (método, rota, corpo, respostas, erros).

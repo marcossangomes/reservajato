@@ -1,0 +1,38 @@
+import { formatDuration, formatPrice } from "@/app/l/[slug]/_lib/format";
+import type { Service } from "@/app/l/[slug]/_lib/api";
+import { copy } from "@/app/l/[slug]/copy";
+import { StepHeading } from "./StepHeading";
+
+interface ServiceStepProps {
+  services: Service[];
+  onSelect: (service: Service) => void;
+}
+
+export function ServiceStep({ services, onSelect }: ServiceStepProps) {
+  return (
+    <section>
+      <StepHeading>{copy.service.title}</StepHeading>
+      <ul className="flex flex-col gap-3">
+        {services.map((service) => (
+          <li key={service.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(service)}
+              className="flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-left active:bg-blue-50"
+            >
+              <span>
+                <span className="block text-base font-semibold">{service.name}</span>
+                <span className="block text-sm text-slate-700">
+                  {formatDuration(service.durationMinutes)}
+                </span>
+              </span>
+              <span className="text-base font-bold text-blue-800">
+                {formatPrice(service.priceCents)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
