@@ -89,16 +89,10 @@ export class NetworkError extends Error {
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_API === "1";
 
-function baseUrl(): string {
-  // Browser: same origin. Server: needs an absolute URL.
-  if (typeof window !== "undefined") return "";
-  return process.env.API_BASE_URL ?? "http://localhost:3000";
-}
-
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl()}/api/public/car-washes${path}`, {
+    response = await fetch(`/api/public/car-washes${path}`, {
       ...init,
       cache: "no-store",
       headers: { "Content-Type": "application/json", ...init?.headers },
@@ -129,17 +123,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const enc = encodeURIComponent;
-
-/** Resolves to `null` when the car wash does not exist (404). */
-export async function getCarWash(slug: string): Promise<CarWashData | null> {
-  if (USE_MOCK) return (await import("./mock")).mockGetCarWash(slug);
-  try {
-    return await request<CarWashData>(`/${enc(slug)}`);
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
-  }
-}
 
 export async function getDays(slug: string, serviceId: string): Promise<Day[]> {
   if (USE_MOCK) return (await import("./mock")).mockGetDays();

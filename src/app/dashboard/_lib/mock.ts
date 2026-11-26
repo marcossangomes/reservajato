@@ -1,5 +1,7 @@
 /**
  * In-memory fake of the owner API, ONLY for development without the backend.
+ * Used by client components only. Server components read the real database through
+ * src/server; the mock covers just the session check in the dashboard layout.
  * Enabled with NEXT_PUBLIC_USE_MOCK_API=1 (off by default). State resets on reload.
  * Login: any e-mail, password "12345678" works; signup slug "joao" answers 409.
  */

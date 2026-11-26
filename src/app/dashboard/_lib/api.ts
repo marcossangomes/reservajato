@@ -109,16 +109,9 @@ export class OwnerApiError extends ApiError {
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_API === "1";
 
-function baseUrl(): string {
-  if (typeof window !== "undefined") return "";
-  return process.env.API_BASE_URL ?? "http://localhost:3000";
-}
-
 interface RequestOptions {
   method?: string;
   body?: unknown;
-  /** Server-side only: raw Cookie header to forward. */
-  cookie?: string;
   /** Do not bounce to /entrar on 401 (login, me). */
   keepOn401?: boolean;
 }
@@ -126,12 +119,11 @@ interface RequestOptions {
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl()}/api${path}`, {
+    response = await fetch(`/api${path}`, {
       method: options.method ?? "GET",
       cache: "no-store",
       headers: {
         ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(options.cookie ? { Cookie: options.cookie } : {}),
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
@@ -158,7 +150,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         bookings?: AffectedBooking[];
       };
     })?.error;
-    if (response.status === 401 && !options.keepOn401 && typeof window !== "undefined") {
+    if (response.status === 401 && !options.keepOn401) {
       // Full navigation on purpose: drops all in-memory owner state.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/entrar";
@@ -177,17 +169,6 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 const mock = () => import("./mock");
 
 // ---- auth ----
-
-/** Resolves to null when there is no valid session. `cookie` is for server use. */
-export async function getSession(cookie?: string): Promise<Session | null> {
-  if (USE_MOCK) return (await mock()).mockMe();
-  try {
-    return await request<Session>("/auth/me", { cookie, keepOn401: true });
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return null;
-    throw error;
-  }
-}
 
 export async function login(email: string, password: string): Promise<Session> {
   if (USE_MOCK) return (await mock()).mockLogin(email, password);
