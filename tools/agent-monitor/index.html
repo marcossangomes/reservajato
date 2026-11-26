@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor dos agentes</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2a2f3a;
+    --text: #e6e8ee; --muted: #8b93a7; --ok: #3fb950; --err: #f85149; --warn: #d29922;
+    --lead: #c9a227; --produto: #a78bfa; --backend: #58a6ff; --frontend: #f778ba; --qa: #3fb950;
+    --other: #8b93a7;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .repo { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .conn { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgb(63 185 80 / .2); }
+  .dot.off { background: var(--err); }
+
+  main { padding: 16px 20px 40px; display: grid; gap: 16px; }
+  .agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c, var(--other));
+    border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; cursor: pointer; }
+  .card.selected { outline: 2px solid var(--c); }
+  .card .top { display: flex; align-items: center; gap: 8px; }
+  .card .name { font-weight: 600; text-transform: capitalize; }
+  .card .model { color: var(--muted); font-size: 11px; font-family: var(--mono); margin-left: auto; }
+  .card .task { color: var(--muted); font-size: 12px; }
+  .card .now { font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .stats { display: flex; gap: 12px; color: var(--muted); font-size: 12px; }
+  .pill { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+  .pill.active { background: rgb(63 185 80 / .15); color: var(--ok); }
+  .pill.waiting { background: rgb(210 153 34 / .15); color: var(--warn); }
+  .pill.done { background: rgb(88 166 255 / .12); color: var(--backend); }
+  .pill.active::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--ok); margin-right: 5px; vertical-align: 1px; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  .columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .columns { grid-template-columns: 1fr; } }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 200px; }
+  section.panel h2 { font-size: 13px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line);
+    color: var(--muted); font-weight: 600; display: flex; gap: 8px; align-items: center; }
+  section.panel h2 .hint { font-weight: 400; margin-left: auto; font-size: 12px; }
+  .feed, .files { max-height: calc(100vh - 330px); min-height: 300px; overflow: auto; }
+
+  .ev { display: grid; grid-template-columns: 64px 92px 18px 1fr; gap: 8px; padding: 6px 14px;
+    border-bottom: 1px solid #20242d; align-items: start; }
+  .ev.new { animation: flash 1.5s ease-out; }
+  @keyframes flash { from { background: rgb(88 166 255 / .14); } to { background: transparent; } }
+  .ev .t { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .ev .who { font-size: 12px; font-weight: 600; color: var(--c); text-transform: capitalize;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev .st { font-size: 12px; text-align: center; }
+  .ev .body { min-width: 0; }
+  .ev .verb { color: var(--muted); }
+  .ev code { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+  .ev .note { color: var(--muted); font-size: 12px; }
+  .ev .detail { color: var(--err); font-family: var(--mono); font-size: 12px; margin-top: 3px; white-space: pre-wrap; }
+  .ev.text .body { background: var(--panel-2); border-radius: 8px; padding: 6px 10px; white-space: pre-wrap; }
+  .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--muted);
+    border-top-color: transparent; border-radius: 50%; animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  .file { display: flex; gap: 10px; padding: 6px 14px; border-bottom: 1px solid #20242d; cursor: pointer;
+    font-family: var(--mono); font-size: 12px; align-items: center; }
+  .file:hover { background: var(--panel-2); }
+  .file .code { width: 22px; text-align: center; border-radius: 4px; font-weight: 700; }
+  .code.A, .code.\?\? { color: var(--ok); } .code.M { color: var(--warn); } .code.D { color: var(--err); }
+  .file .p { flex: 1; word-break: break-all; }
+  .file .ago { color: var(--muted); white-space: nowrap; }
+  .empty { color: var(--muted); padding: 24px 14px; text-align: center; }
+
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11px; border: 1px solid var(--line); background: transparent; color: var(--muted);
+    border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+  .chip.on { color: var(--text); border-color: var(--muted); }
+
+  dialog { width: min(1000px, 94vw); max-height: 86vh; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px; padding: 0; }
+  dialog::backdrop { background: rgb(0 0 0 / .6); }
+  dialog header { position: static; }
+  dialog pre { margin: 0; padding: 14px; overflow: auto; max-height: calc(86vh - 56px);
+    font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+  .add { color: var(--ok); } .del { color: var(--err); } .hunk { color: var(--backend); }
+  button.close { margin-left: auto; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monitor dos agentes</h1>
+  <span class="repo" id="repo"></span>
+  <span class="conn"><span class="dot" id="dot"></span><span id="conn">conectando…</span></span>
+</header>
+<main>
+  <div class="agents" id="agents"><div class="empty">Nenhum agente ativo nas últimas horas.</div></div>
+  <div class="columns">
+    <section class="panel">
+      <h2>Atividade ao vivo <span class="chips" id="filters"></span>
+        <span class="hint">clique num agente para filtrar</span></h2>
+      <div class="feed" id="feed"><div class="empty">Esperando atividade…</div></div>
+    </section>
+    <section class="panel">
+      <h2>Arquivos alterados <span class="hint">clique para ver a mudança</span></h2>
+      <div class="files" id="files"><div class="empty">Nenhuma mudança desde o último commit.</div></div>
+    </section>
+  </div>
+</main>
+<dialog id="diff">
+  <header><strong id="diff-title"></strong><button class="close" id="diff-close">Fechar</button></header>
+  <pre id="diff-body"></pre>
+</dialog>
+<script>
+const state = { agents: new Map(), events: [], files: [], filter: null };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const KNOWN = ["produto", "backend", "frontend", "qa"];
+const color = (agent) => agent?.kind === "lead" ? "var(--lead)"
+  : KNOWN.includes(agent?.name) ? `var(--${agent.name})` : "var(--other)";
+const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour12: false });
+const ago = (ms) => {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}min`;
+  return `${Math.floor(s / 3600)}h`;
+};
+const STATUS_LABEL = { active: "trabalhando", waiting: "aguardando", done: "concluiu", idle: "parado" };
+const STATUS_ICON = {
+  pending: '<span class="spin" title="em andamento"></span>',
+  ok: '<span style="color:var(--ok)" title="ok">✓</span>',
+  error: '<span style="color:var(--err)" title="erro">✗</span>',
+  denied: '<span style="color:var(--warn)" title="permissão negada">⛔</span>',
+};
+
+function renderAgents() {
+  const list = [...state.agents.values()].sort((a, b) =>
+    (a.kind === "lead") - (b.kind === "lead") || b.lastAt - a.lastAt);
+  if (!list.length) return;
+  $("agents").innerHTML = list.map((a) => `
+    <div class="card ${state.filter === a.key ? "selected" : ""}" style="--c:${color(a)}" data-key="${esc(a.key)}">
+      <div class="top"><span class="name">${esc(a.name)}</span>
+        <span class="pill ${a.status}">${STATUS_LABEL[a.status] || a.status}</span>
+        <span class="model">${esc((a.model || "").replace(/^claude-/, ""))}</span></div>
+      <div class="task">${esc(a.task)}</div>
+      <div class="now" title="${esc(a.current)}">${esc(a.current || "—")}</div>
+      <div class="stats"><span>${a.toolCount} ações</span><span>${a.filesTouched.length} arquivos</span>
+        ${a.errors ? `<span style="color:var(--err)">${a.errors} erros</span>` : ""}
+        <span style="margin-left:auto">há ${ago(a.lastAt)}</span></div>
+    </div>`).join("");
+  $("filters").innerHTML = state.filter
+    ? `<button class="chip on" id="clear">${esc(state.agents.get(state.filter)?.name)} ✕</button>` : "";
+}
+
+function eventHtml(ev, isNew) {
+  const agent = state.agents.get(ev.agent);
+  const who = `<span class="who" style="--c:${color(agent)}">${esc(agent?.name || "?")}</span>`;
+  if (ev.kind === "text") {
+    return `<div class="ev text ${isNew ? "new" : ""}" data-id="${ev.id}"><span class="t">${time(ev.at)}</span>
+      ${who}<span class="st">💬</span><div class="body">${esc(ev.text)}</div></div>`;
+  }
+  return `<div class="ev ${isNew ? "new" : ""}" data-id="${ev.id}"><span class="t">${time(ev.at)}</span>${who}
+    <span class="st">${STATUS_ICON[ev.status] || ""}</span>
+    <div class="body"><span class="verb">${esc(ev.verb)}</span> <code>${esc(ev.target)}</code>
+      ${ev.note ? `<div class="note">${esc(ev.note)}</div>` : ""}
+      ${ev.detail ? `<div class="detail">${esc(ev.detail)}</div>` : ""}</div></div>`;
+}
+
+const visible = (ev) => !state.filter || ev.agent === state.filter;
+
+function renderFeed() {
+  const rows = state.events.filter(visible).slice(-400).reverse();
+  $("feed").innerHTML = rows.length ? rows.map((ev) => eventHtml(ev, false)).join("")
+    : '<div class="empty">Esperando atividade…</div>';
+}
+
+function addEvent(ev) {
+  state.events.push(ev);
+  if (state.events.length > 1500) state.events.shift();
+  if (!visible(ev)) return;
+  const feed = $("feed");
+  feed.querySelector(".empty")?.remove();
+  feed.insertAdjacentHTML("afterbegin", eventHtml(ev, true));
+}
+
+function updateEvent(ev) {
+  const i = state.events.findIndex((e) => e.id === ev.id);
+  if (i >= 0) state.events[i] = ev;
+  const row = document.querySelector(`.ev[data-id="${ev.id}"]`);
+  if (row) row.outerHTML = eventHtml(ev, false);
+}
+
+function renderFiles() {
+  $("files").innerHTML = state.files.length ? state.files.map((f) => `
+    <div class="file" data-path="${esc(f.path)}"><span class="code ${esc(f.code)}">${f.code === "??" ? "+" : esc(f.code)}</span>
+      <span class="p">${esc(f.path)}</span><span class="ago">${f.mtime ? "há " + ago(f.mtime) : ""}</span></div>`).join("")
+    : '<div class="empty">Nenhuma mudança desde o último commit.</div>';
+}
+
+function setAgents(list) {
+  state.agents = new Map(list.map((a) => [a.key, a]));
+  renderAgents();
+}
+
+async function showDiff(filePath) {
+  $("diff-title").textContent = filePath;
+  $("diff-body").textContent = "carregando…";
+  $("diff").showModal();
+  const text = await (await fetch(`/diff?path=${encodeURIComponent(filePath)}`)).text();
+  $("diff-body").innerHTML = text.split("\n").map((line) => {
+    const cls = line.startsWith("@@") ? "hunk" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "";
+    return cls ? `<span class="${cls}">${esc(line)}</span>` : esc(line);
+  }).join("\n");
+}
+
+document.addEventListener("click", (e) => {
+  const card = e.target.closest(".card");
+  if (card) { state.filter = state.filter === card.dataset.key ? null : card.dataset.key; renderAgents(); renderFeed(); return; }
+  if (e.target.id === "clear") { state.filter = null; renderAgents(); renderFeed(); return; }
+  const file = e.target.closest(".file");
+  if (file) showDiff(file.dataset.path);
+});
+$("diff-close").onclick = () => $("diff").close();
+
+function connect() {
+  const source = new EventSource("/events");
+  source.onopen = () => { $("dot").className = "dot on"; $("conn").textContent = "ao vivo"; };
+  source.onerror = () => { $("dot").className = "dot off"; $("conn").textContent = "reconectando…"; };
+  source.onmessage = (msg) => {
+    const data = JSON.parse(msg.data);
+    if (data.type === "snapshot") {
+      $("repo").textContent = data.repo;
+      state.events = data.events; state.files = data.files;
+      setAgents(data.agents); renderFeed(); renderFiles();
+    } else if (data.type === "agents") setAgents(data.agents);
+    else if (data.type === "event") addEvent(data.event);
+    else if (data.type === "event-update") updateEvent(data.event);
+    else if (data.type === "git") { state.files = data.files; renderFiles(); }
+  };
+}
+connect();
+setInterval(renderFiles, 10_000);
+</script>
+</body>
+</html>

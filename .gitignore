@@ -8,3 +8,13 @@ playwright-report/
 test-results/
 *.log
 .claude/settings.local.json
+
+# next.js extras
+/out/
+/build
+.DS_Store
+*.pem
+*.tsbuildinfo
+next-env.d.ts
+
+/src/generated/prisma

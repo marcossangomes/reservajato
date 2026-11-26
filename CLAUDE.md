@@ -37,6 +37,7 @@ Cada agente só edita a própria pasta. Precisa mudar a de outro? Peça a ele.
 | backend  | `prisma/`, `src/server/`, `src/app/api/`, `src/lib/scheduling/` |
 | frontend | `src/app/` (exceto `api/`), `src/components/`, `public/`        |
 | qa       | `tests/`, `e2e/`                                                |
+| ninguém  | `tools/` (ferramentas locais do líder, ex.: monitor dos agentes) |
 
 O contrato entre backend e frontend fica em `docs/api.md` (backend escreve, frontend lê).
 
