@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sala do time · Lavajato.app</title>
+<style>
+  :root {
+    --bg: #0b1530; --floor-a: #12214a; --floor-b: #0f1c40; --wall: #081a3e; --panel: #142650;
+    --line: #23386e; --text: #e7eefc; --muted: #93a6cf; --brand: #1a5fe5; --accent: #2bc4c4;
+    --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; overflow-x: hidden; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--wall); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .stats { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+  .stat b { font-variant-numeric: tabular-nums; }
+  .clock { font-variant-numeric: tabular-nums; color: var(--muted); }
+  button.autopilot { cursor: pointer; color: var(--text); font: inherit; font-size: 13px; }
+  button.autopilot.on { background: rgba(34,197,94,.2); border-color: var(--ok); }
+  button.autopilot.off { background: rgba(239,68,68,.15); border-color: var(--bad); }
+
+  .room { position: relative; margin: 20px auto; max-width: 1200px; padding: 0 16px; }
+  .floor {
+    position: relative; border-radius: 24px; padding: 64px 24px 32px; min-height: 560px;
+    background:
+      repeating-conic-gradient(var(--floor-a) 0 25%, var(--floor-b) 0 50%) 0 0 / 64px 64px;
+    border: 2px solid var(--line); box-shadow: inset 0 0 80px rgba(0,0,0,.45);
+  }
+  .wall { position: absolute; inset: 0 0 auto 0; height: 44px; border-radius: 22px 22px 0 0;
+    background: linear-gradient(#0a1f4d, #081a3e); border-bottom: 3px solid #1a5fe5; display: flex; align-items: center; justify-content: center; gap: 28px; color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  .wall .logo { color: #fff; font-weight: 800; letter-spacing: 0; text-transform: none; font-size: 15px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 26px; position: relative; z-index: 1; }
+  svg.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+
+  .desk { position: relative; background: rgba(20, 38, 80, .85); border: 1px solid var(--line); border-radius: 18px; padding: 16px; min-height: 230px; transition: border-color .3s, box-shadow .3s, transform .3s; }
+  .desk.active { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(43,196,196,.18), 0 10px 30px rgba(0,0,0,.35); }
+  .desk.error { border-color: var(--bad); box-shadow: 0 0 0 3px rgba(239,68,68,.25); animation: shake .5s; }
+  .desk.done { border-color: var(--ok); }
+  .top { display: flex; gap: 14px; align-items: center; }
+  .avatar { position: relative; width: 72px; height: 72px; flex: none; }
+  .avatar .head { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 36px; background: var(--c); border: 3px solid rgba(255,255,255,.18); box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+  .active .avatar .head { animation: bob 0.9s ease-in-out infinite; }
+  .idle .avatar .head, .offline .avatar .head { filter: grayscale(.7) brightness(.7); }
+  .avatar .mood { position: absolute; right: -6px; bottom: -4px; font-size: 22px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+  .avatar .zzz { position: absolute; right: -10px; top: -14px; font-weight: 800; color: var(--muted); display: none; animation: zz 2.4s ease-in-out infinite; }
+  .idle .zzz, .offline .zzz { display: block; }
+  .who h2 { margin: 0; font-size: 17px; }
+  .who .role { color: var(--muted); font-size: 12px; }
+  .badge { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; background: #22355f; color: var(--muted); }
+  .badge.active { background: rgba(43,196,196,.18); color: var(--accent); }
+  .badge.waiting { background: rgba(245,158,11,.18); color: var(--warn); }
+  .badge.done { background: rgba(34,197,94,.18); color: var(--ok); }
+
+  .stress { margin-top: 14px; }
+  .stress .label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .bar { height: 10px; border-radius: 999px; background: #0b1530; overflow: hidden; border: 1px solid var(--line); margin-top: 4px; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 999px; transition: width .8s ease, background .8s; }
+  .doing { margin-top: 12px; font-size: 12.5px; color: var(--text); background: #0b1530; border-radius: 10px; padding: 8px 10px; min-height: 36px; font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .doing .cursor { display: inline-block; width: 7px; background: var(--accent); animation: blink 1s steps(1) infinite; margin-left: 2px; }
+  .metrics { display: flex; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .metrics b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  .bubble { position: absolute; left: 14px; right: 14px; bottom: calc(100% - 6px); background: #fff; color: #0b1530; border-radius: 14px; padding: 8px 12px; font-size: 13px; box-shadow: 0 10px 24px rgba(0,0,0,.4); opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .3s, transform .3s; pointer-events: none; z-index: 5; max-height: 110px; overflow: hidden; }
+  .bubble::after { content: ""; position: absolute; left: 36px; bottom: -8px; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  .bubble.show { opacity: 1; transform: none; }
+  .bubble .mention { color: var(--brand); font-weight: 700; }
+
+  .ticker { margin: 0 auto 30px; max-width: 1200px; padding: 0 16px; }
+  .ticker h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
+  .log { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; max-height: 180px; overflow: auto; font-size: 13px; }
+  .log div { padding: 3px 0; border-bottom: 1px dashed #22355f; }
+  .log div:last-child { border: 0; }
+  .log .t { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+
+  .plane { position: absolute; font-size: 20px; z-index: 6; pointer-events: none; transition: left 1.1s cubic-bezier(.5,0,.3,1), top 1.1s cubic-bezier(.5,0,.3,1), opacity .3s; }
+
+  @keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
+  @keyframes zz { 0% { opacity: 0; transform: translate(0,6px) } 40% { opacity: 1 } 100% { opacity: 0; transform: translate(8px,-10px) } }
+  @keyframes blink { 50% { opacity: 0 } }
+  @keyframes shake { 20%,60% { transform: translateX(-4px) } 40%,80% { transform: translateX(4px) } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧽 Sala do time</h1>
+  <a href="/">← monitor detalhado</a>
+  <a href="/fluxo">🔗 fluxo</a>
+  <span class="clock" id="clock"></span>
+  <div class="stats">
+    <span class="stat">ativos <b id="s-active">0</b></span>
+    <span class="stat">ferramentas <b id="s-tools">0</b></span>
+    <span class="stat">erros <b id="s-errors">0</b></span>
+    <span class="stat">msgs #geral <b id="s-msgs">0</b></span>
+    <span class="stat" id="s-conn">conectando…</span>
+    <button class="stat autopilot" id="autopilot" type="button" title="Liga/desliga o loop autônomo do líder">🤖 piloto automático: …</button>
+  </div>
+</header>
+
+<div class="room">
+  <div class="floor" id="floor">
+    <div class="wall"><span>☕ copa</span><span class="logo">Lavajato.app · time de agentes</span><span>📋 quadro de tarefas</span></div>
+    <svg class="links" id="links"></svg>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<div class="ticker">
+  <h3>Últimos acontecimentos</h3>
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+const TEAM = [
+  { id: "lider", name: "Líder", role: "coordena o time", emoji: "🧭", color: "#1a5fe5" },
+  { id: "produto", name: "Produto", role: "histórias e escopo", emoji: "📋", color: "#7c3aed" },
+  { id: "design", name: "Diana", role: "design e marca", emoji: "🎨", color: "#db2777" },
+  { id: "backend", name: "Backend", role: "API, banco e agenda", emoji: "🛠️", color: "#0891b2" },
+  { id: "frontend", name: "Frontend", role: "telas e reserva", emoji: "💻", color: "#2563eb" },
+  { id: "qa", name: "QA", role: "testes e aprovação", emoji: "🔎", color: "#16a34a" },
+  { id: "seguranca", name: "Sérgio", role: "segurança / OWASP", emoji: "🛡️", color: "#b45309" },
+  { id: "devops", name: "DevOps", role: "CI, Vercel e SRE", emoji: "⚙️", color: "#6366f1" },
+];
+const ROLE_IDS = TEAM.map((m) => m.id);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fmt = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour12: false });
+
+const state = { agents: new Map(), events: [], chat: [] };
+
+function roleOf(agent) {
+  if (!agent) return null;
+  if (agent.kind === "lead") return "lider";
+  const name = String(agent.name || "").toLowerCase();
+  if (ROLE_IDS.includes(name)) return name;
+  const prefix = ROLE_IDS.find((r) => name.startsWith(r));
+  return prefix || null;
+}
+
+function buildRoom() {
+  $("grid").innerHTML = TEAM.map((m) => `
+    <div class="desk offline" id="desk-${m.id}" style="--c:${m.color}">
+      <div class="bubble" id="bubble-${m.id}"></div>
+      <div class="top">
+        <div class="avatar"><div class="head">${m.emoji}</div><span class="mood" id="mood-${m.id}">😌</span><span class="zzz">z<small>z</small></span></div>
+        <div class="who"><h2>${m.name}</h2><div class="role">${m.role}</div><span class="badge" id="badge-${m.id}">fora</span></div>
+      </div>
+      <div class="stress">
+        <div class="label"><span>nível de estresse</span><span id="stress-txt-${m.id}">0%</span></div>
+        <div class="bar"><i id="stress-${m.id}"></i></div>
+      </div>
+      <div class="doing" id="doing-${m.id}">—</div>
+      <div class="metrics"><span>🔧 <b id="tools-${m.id}">0</b></span><span>⚠️ <b id="err-${m.id}">0</b></span><span>📄 <b id="files-${m.id}">0</b></span><span>💬 <b id="msgs-${m.id}">0</b></span></div>
+    </div>`).join("");
+}
+
+function memberStats(id, now) {
+  const agents = [...state.agents.values()].filter((a) => roleOf(a) === id);
+  const keys = new Set(agents.map((a) => a.key));
+  const events = state.events.filter((e) => keys.has(e.agent));
+  const recent = events.filter((e) => now - e.at < 10 * 60_000);
+  const recentErrors = recent.filter((e) => e.status === "error" || e.status === "denied").length;
+  const burst = events.filter((e) => e.kind === "tool" && now - e.at < 2 * 60_000).length;
+  const pending = events.filter((e) => e.status === "pending" && now - e.at > 60_000).length;
+  const lastPost = Math.max(0, ...state.chat.filter((m) => m.from === id).map((m) => Date.parse(m.at)));
+  const unanswered = state.chat.filter((m) => m.from !== id && Date.parse(m.at) > lastPost &&
+    (m.mentions || []).includes(id) && now - Date.parse(m.at) < 60 * 60_000).length;
+  const status = agents.some((a) => a.status === "active") ? "active"
+    : agents.some((a) => a.status === "waiting") ? "waiting"
+    : agents.some((a) => a.status === "done") ? "done"
+    : agents.length ? "idle" : "offline";
+  let stress = recentErrors * 14 + unanswered * 12 + burst * 1.5 + pending * 10 + (status === "active" ? 8 : 0);
+  stress = Math.max(0, Math.min(100, Math.round(stress)));
+  const latest = agents.sort((a, b) => b.lastAt - a.lastAt)[0];
+  return {
+    status, stress,
+    doing: latest?.current || (latest?.task ? `tarefa: ${latest.task}` : ""),
+    tools: agents.reduce((s, a) => s + (a.toolCount || 0), 0),
+    errors: agents.reduce((s, a) => s + (a.errors || 0), 0),
+    files: new Set(agents.flatMap((a) => a.filesTouched || [])).size,
+    msgs: state.chat.filter((m) => m.from === id).length,
+  };
+}
+
+const MOODS = [[85, "🤯"], [65, "😰"], [45, "😬"], [25, "🙂"], [0, "😌"]];
+const LABELS = { active: "trabalhando", waiting: "esperando", done: "entregou", idle: "parado", offline: "fora" };
+const stressColor = (v) => v >= 65 ? "var(--bad)" : v >= 40 ? "var(--warn)" : "var(--ok)";
+
+function render() {
+  const now = Date.now();
+  let active = 0, tools = 0, errors = 0;
+  for (const m of TEAM) {
+    const s = memberStats(m.id, now);
+    const desk = $(`desk-${m.id}`);
+    const hadError = desk.dataset.errors && Number(desk.dataset.errors) < s.errors;
+    desk.className = `desk ${s.status}${hadError ? " error" : ""}`;
+    desk.dataset.errors = s.errors;
+    $(`badge-${m.id}`).className = `badge ${s.status}`;
+    $(`badge-${m.id}`).textContent = LABELS[s.status];
+    $(`mood-${m.id}`).textContent = s.status === "offline" ? "💤" : s.status === "done" && s.stress < 25 ? "😎" : MOODS.find(([t]) => s.stress >= t)[1];
+    const bar = $(`stress-${m.id}`);
+    bar.style.width = `${Math.max(3, s.stress)}%`;
+    bar.style.background = stressColor(s.stress);
+    $(`stress-txt-${m.id}`).textContent = `${s.stress}%`;
+    $(`doing-${m.id}`).innerHTML = s.doing ? `${esc(s.doing)}${s.status === "active" ? '<span class="cursor">&nbsp;</span>' : ""}` : "—";
+    $(`tools-${m.id}`).textContent = s.tools;
+    $(`err-${m.id}`).textContent = s.errors;
+    $(`files-${m.id}`).textContent = s.files;
+    $(`msgs-${m.id}`).textContent = s.msgs;
+    if (s.status === "active") active++;
+    tools += s.tools; errors += s.errors;
+  }
+  $("s-active").textContent = active;
+  $("s-tools").textContent = tools;
+  $("s-errors").textContent = errors;
+  $("s-msgs").textContent = state.chat.length;
+}
+
+const bubbleTimers = {};
+function say(message) {
+  if (!ROLE_IDS.includes(message.from)) return;
+  const bubble = $(`bubble-${message.from}`);
+  const text = esc(message.text.length > 220 ? `${message.text.slice(0, 219)}…` : message.text)
+    .replace(/@([a-z]+)/g, '<span class="mention">@$1</span>');
+  bubble.innerHTML = text;
+  bubble.classList.add("show");
+  clearTimeout(bubbleTimers[message.from]);
+  bubbleTimers[message.from] = setTimeout(() => bubble.classList.remove("show"), 9000);
+  const targets = (message.mentions || []).includes("todos") ? ROLE_IDS.filter((r) => r !== message.from) : (message.mentions || []);
+  targets.forEach((to, i) => setTimeout(() => fly(message.from, to), 250 * i));
+}
+
+function center(id) {
+  const floor = $("floor").getBoundingClientRect();
+  const r = $(`desk-${id}`).getBoundingClientRect();
+  return { x: r.left - floor.left + r.width / 2, y: r.top - floor.top + 40 };
+}
+
+function fly(from, to) {
+  if (!ROLE_IDS.includes(to) || from === to) return;
+  const a = center(from), b = center(to);
+  const svg = $("links");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const mx = (a.x + b.x) / 2, my = Math.min(a.y, b.y) - 60;
+  path.setAttribute("d", `M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "rgba(43,196,196,.55)");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-dasharray", "6 6");
+  svg.appendChild(path);
+  const plane = document.createElement("div");
+  plane.className = "plane";
+  plane.textContent = "✉️";
+  plane.style.left = `${a.x - 10}px`; plane.style.top = `${a.y - 10}px`;
+  $("floor").appendChild(plane);
+  requestAnimationFrame(() => requestAnimationFrame(() => { plane.style.left = `${b.x - 10}px`; plane.style.top = `${b.y - 10}px`; }));
+  setTimeout(() => { plane.style.opacity = "0"; }, 1200);
+  setTimeout(() => { plane.remove(); path.remove(); }, 2600);
+}
+
+function log(text, at = Date.now()) {
+  const row = document.createElement("div");
+  row.innerHTML = `<span class="t">${fmt(at)}</span>${text}`;
+  $("log").prepend(row);
+  while ($("log").children.length > 60) $("log").lastChild.remove();
+}
+
+function nameOf(agentKey) {
+  const id = roleOf(state.agents.get(agentKey));
+  return TEAM.find((m) => m.id === id)?.name || "agente";
+}
+
+function connect() {
+  const source = new EventSource("/events");
+  source.onopen = () => { $("s-conn").textContent = "🟢 ao vivo"; };
+  source.onerror = () => { $("s-conn").textContent = "🔴 reconectando…"; };
+  source.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "snapshot") {
+      state.agents = new Map(msg.agents.map((a) => [a.key, a]));
+      state.events = msg.events;
+      state.chat = msg.chat || [];
+      $("log").innerHTML = "";
+      state.chat.slice(-12).forEach((m) => log(`<b>${esc(TEAM.find((t) => t.id === m.from)?.name || m.from)}</b>: ${esc(m.text.slice(0, 140))}`, Date.parse(m.at)));
+    } else if (msg.type === "agents") {
+      state.agents = new Map(msg.agents.map((a) => [a.key, a]));
+    } else if (msg.type === "event") {
+      state.events.push(msg.event);
+      if (state.events.length > 1500) state.events.splice(0, 300);
+      if (msg.event.kind === "tool" && ["Edit", "Write"].includes(msg.event.tool)) {
+        log(`✏️ <b>${esc(nameOf(msg.event.agent))}</b> ${esc(msg.event.verb)} ${esc(msg.event.target)}`, msg.event.at);
+      }
+    } else if (msg.type === "event-update") {
+      const ev = state.events.find((x) => x.id === msg.event.id);
+      if (ev) Object.assign(ev, msg.event);
+      if (msg.event.status === "error" || msg.event.status === "denied") {
+        log(`⚠️ <b>${esc(nameOf(msg.event.agent))}</b> teve um erro em ${esc(msg.event.verb)} ${esc(msg.event.target)}`, msg.event.doneAt);
+      }
+    } else if (msg.type === "chat") {
+      state.chat.push(msg.message);
+      say(msg.message);
+      log(`💬 <b>${esc(TEAM.find((t) => t.id === msg.message.from)?.name || msg.message.from)}</b>: ${esc(msg.message.text.slice(0, 140))}`, Date.parse(msg.message.at));
+    }
+    render();
+  };
+}
+
+async function autopilot(toggle) {
+  const button = $("autopilot");
+  const current = button.dataset.enabled === "1";
+  if (toggle && current && !confirm("Desligar o piloto automático? O loop para no próximo ciclo.")) return;
+  const res = await fetch(toggle ? `/autopilot?enabled=${current ? 0 : 1}` : "/autopilot", { method: toggle ? "POST" : "GET" });
+  const s = await res.json();
+  button.dataset.enabled = s.enabled ? "1" : "0";
+  button.className = `stat autopilot ${s.enabled ? "on" : "off"}`;
+  button.textContent = s.enabled ? `🤖 piloto automático: LIGADO (${s.used}/${s.agentsPerHour} agentes/h)` : "🤖 piloto automático: desligado";
+}
+$("autopilot").addEventListener("click", () => autopilot(true));
+setInterval(() => autopilot(false), 5000);
+autopilot(false);
+
+buildRoom();
+connect();
+setInterval(render, 2000);
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("pt-BR", { hour12: false }); }, 1000);
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@
     --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2a2f3a;
     --text: #e6e8ee; --muted: #8b93a7; --ok: #3fb950; --err: #f85149; --warn: #d29922;
     --lead: #c9a227; --produto: #a78bfa; --backend: #58a6ff; --frontend: #f778ba; --qa: #3fb950;
+    --design: #2dd4bf; --seguranca: #fb923c; --devops: #818cf8; --lider: #c9a227;
     --other: #8b93a7;
     --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   }
@@ -43,8 +44,26 @@
     background: var(--ok); margin-right: 5px; vertical-align: 1px; animation: pulse 1.2s infinite; }
   @keyframes pulse { 50% { opacity: .25; } }
 
-  .columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(260px, .9fr); gap: 16px; }
+  @media (max-width: 1280px) { .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .columns .files-panel { grid-column: 1 / -1; } }
   @media (max-width: 900px) { .columns { grid-template-columns: 1fr; } }
+
+  .chat { max-height: calc(100vh - 330px); min-height: 300px; overflow: auto; padding: 6px 0; }
+  .msg { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 7px 14px; }
+  .msg.new { animation: flash 1.5s ease-out; }
+  .msg.mentions-me { background: rgb(201 162 39 / .07); }
+  .avatar { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+    font-weight: 700; font-size: 13px; color: #0f1115; background: var(--c); text-transform: uppercase; }
+  .msg .meta { display: flex; gap: 8px; align-items: baseline; }
+  .msg .from { font-weight: 700; color: var(--c); text-transform: capitalize; }
+  .msg .when { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+  .msg .text { white-space: pre-wrap; word-break: break-word; }
+  .msg .mention { color: var(--lead); font-weight: 600; background: rgb(201 162 39 / .12);
+    border-radius: 4px; padding: 0 3px; }
+  .msg.cont { padding-top: 0; }
+  .msg.cont .avatar, .msg.cont .meta { display: none; }
+  .msg.cont .text { grid-column: 2; }
   section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-height: 200px; }
   section.panel h2 { font-size: 13px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line);
     color: var(--muted); font-weight: 600; display: flex; gap: 8px; align-items: center; }
@@ -98,17 +117,23 @@
 <header>
   <h1>Monitor dos agentes</h1>
   <span class="repo" id="repo"></span>
+  <a href="/sala" style="color:#2bc4c4;font-weight:600;text-decoration:none">🏢 sala do time</a>
+  <a href="/fluxo" style="color:#2bc4c4;font-weight:600;text-decoration:none">🔗 fluxo</a>
   <span class="conn"><span class="dot" id="dot"></span><span id="conn">conectando…</span></span>
 </header>
 <main>
   <div class="agents" id="agents"><div class="empty">Nenhum agente ativo nas últimas horas.</div></div>
   <div class="columns">
     <section class="panel">
+      <h2># geral <span class="hint" id="chat-count">conversa entre os agentes</span></h2>
+      <div class="chat" id="chat"><div class="empty">Ninguém falou no canal ainda.</div></div>
+    </section>
+    <section class="panel">
       <h2>Atividade ao vivo <span class="chips" id="filters"></span>
         <span class="hint">clique num agente para filtrar</span></h2>
       <div class="feed" id="feed"><div class="empty">Esperando atividade…</div></div>
     </section>
-    <section class="panel">
+    <section class="panel files-panel">
       <h2>Arquivos alterados <span class="hint">clique para ver a mudança</span></h2>
       <div class="files" id="files"><div class="empty">Nenhuma mudança desde o último commit.</div></div>
     </section>
@@ -119,11 +144,14 @@
   <pre id="diff-body"></pre>
 </dialog>
 <script>
-const state = { agents: new Map(), events: [], files: [], filter: null };
+const state = { agents: new Map(), events: [], files: [], filter: null, chat: [] };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const KNOWN = ["produto", "backend", "frontend", "qa"];
+const KNOWN = ["produto", "backend", "frontend", "qa", "design", "seguranca", "devops"];
+const MEMBER_COLOR = (name) => name === "lider" ? "var(--lead)"
+  : KNOWN.includes(name) ? `var(--${name})` : "var(--other)";
+const MEMBER_LABEL = { lider: "líder", seguranca: "segurança" };
 const color = (agent) => agent?.kind === "lead" ? "var(--lead)"
   : KNOWN.includes(agent?.name) ? `var(--${agent.name})` : "var(--other)";
 const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour12: false });
@@ -198,6 +226,35 @@ function updateEvent(ev) {
   if (row) row.outerHTML = eventHtml(ev, false);
 }
 
+function msgHtml(m, prev, isNew) {
+  const cont = prev && prev.from === m.from && Date.parse(m.at) - Date.parse(prev.at) < 120_000;
+  const text = esc(m.text).replace(/@([a-zà-ú]+)/gi, '<span class="mention">@$1</span>');
+  const label = MEMBER_LABEL[m.from] || m.from;
+  return `<div class="msg ${cont ? "cont" : ""} ${isNew ? "new" : ""}" style="--c:${MEMBER_COLOR(m.from)}">
+    <div class="avatar">${esc(label.slice(0, 2))}</div>
+    <div><div class="meta"><span class="from">${esc(label)}</span><span class="when">${time(Date.parse(m.at))}</span></div>
+    <div class="text">${text}</div></div></div>`;
+}
+
+function renderChat() {
+  const box = $("chat");
+  box.innerHTML = state.chat.length
+    ? state.chat.map((m, i) => msgHtml(m, state.chat[i - 1], false)).join("")
+    : '<div class="empty">Ninguém falou no canal ainda.</div>';
+  $("chat-count").textContent = `${state.chat.length} mensagens`;
+  box.scrollTop = box.scrollHeight;
+}
+
+function addChat(m) {
+  const box = $("chat");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  state.chat.push(m);
+  box.querySelector(".empty")?.remove();
+  box.insertAdjacentHTML("beforeend", msgHtml(m, state.chat[state.chat.length - 2], true));
+  $("chat-count").textContent = `${state.chat.length} mensagens`;
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
 function renderFiles() {
   $("files").innerHTML = state.files.length ? state.files.map((f) => `
     <div class="file" data-path="${esc(f.path)}"><span class="code ${esc(f.code)}">${f.code === "??" ? "+" : esc(f.code)}</span>
@@ -239,10 +296,12 @@ function connect() {
     if (data.type === "snapshot") {
       $("repo").textContent = data.repo;
       state.events = data.events; state.files = data.files;
-      setAgents(data.agents); renderFeed(); renderFiles();
+      state.chat = data.chat || [];
+      setAgents(data.agents); renderFeed(); renderFiles(); renderChat();
     } else if (data.type === "agents") setAgents(data.agents);
     else if (data.type === "event") addEvent(data.event);
     else if (data.type === "event-update") updateEvent(data.event);
+    else if (data.type === "chat") addChat(data.message);
     else if (data.type === "git") { state.files = data.files; renderFiles(); }
   };
 }

@@ -39,6 +39,10 @@ const clients = new Set();
 let eventSeq = 0;
 let gitFiles = [];
 let gitSignature = "";
+const CHAT_FILE = path.join(REPO_ROOT, ".team", "channels", "geral.jsonl");
+const MAX_CHAT = 500;
+const chat = [];
+const chatState = { offset: 0, partial: "" };
 
 const clip = (text, max) => {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
@@ -213,6 +217,12 @@ function agentFor(filePath) {
       agent.name = meta.agentType || agent.name;
       agent.task = meta.description || "";
       agent.model = meta.model || "";
+      // Generic agents playing a team role are launched with a "role: task" description.
+      const role = /^([a-z]+):\s*(.+)$/.exec(agent.task);
+      if (role && ["general-purpose", "claude"].includes(meta.agentType)) {
+        agent.name = role[1];
+        agent.task = role[2];
+      }
     } catch {
       // Meta file not written yet; keep defaults.
     }
@@ -358,11 +368,92 @@ function sendDiff(res, requestedPath) {
   );
 }
 
+/** Tails the #geral channel written by tools/team-chat/chat.mjs. */
+function pollChat() {
+  let size;
+  try {
+    size = fs.statSync(CHAT_FILE).size;
+  } catch {
+    return;
+  }
+  if (size < chatState.offset) {
+    chatState.offset = 0;
+    chat.length = 0;
+  }
+  if (size === chatState.offset) return;
+  const fd = fs.openSync(CHAT_FILE, "r");
+  const buffer = Buffer.alloc(size - chatState.offset);
+  fs.readSync(fd, buffer, 0, buffer.length, chatState.offset);
+  fs.closeSync(fd);
+  chatState.offset = size;
+  const lines = (chatState.partial + buffer.toString("utf8")).split("\n");
+  chatState.partial = lines.pop() ?? "";
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    try {
+      const message = JSON.parse(line);
+      chat.push(message);
+      if (chat.length > MAX_CHAT) chat.shift();
+      broadcast({ type: "chat", message });
+    } catch {
+      // Ignore malformed lines.
+    }
+  }
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (url.pathname === "/") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     fs.createReadStream(path.join(HERE, "index.html")).pipe(res);
+    return;
+  }
+  if (url.pathname === "/autopilot") {
+    // Kill switch shared with tools/team-chat/autopilot.mjs. Only the local monitor page may toggle it.
+    const file = path.join(REPO_ROOT, ".team", "autopilot.json");
+    let state = { enabled: false, agentsPerHour: 3, until: null, launches: [] };
+    try {
+      state = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+      // Not created yet: autopilot is off.
+    }
+    if (req.method === "POST") {
+      if (req.headers.origin && req.headers.origin !== `http://localhost:${PORT}` && req.headers.origin !== `http://127.0.0.1:${PORT}`) {
+        res.writeHead(403).end("forbidden");
+        return;
+      }
+      const enable = url.searchParams.get("enabled") === "1";
+      state.enabled = enable;
+      if (enable) state.until = new Date(Date.now() + 8 * 3_600_000).toISOString();
+      state.changedAt = new Date().toISOString();
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`);
+    }
+    const expired = state.until && Date.now() > Date.parse(state.until);
+    const used = (state.launches || []).filter((l) => Date.now() - Date.parse(l.at) < 3_600_000).length;
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ enabled: Boolean(state.enabled && !expired), agentsPerHour: state.agentsPerHour, used, until: state.until }));
+    return;
+  }
+  if (url.pathname === "/fluxo") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    fs.createReadStream(path.join(HERE, "flow.html")).pipe(res);
+    return;
+  }
+  if (url.pathname === "/tasks") {
+    let board = { tasks: [] };
+    try {
+      board = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, ".team", "tasks.json"), "utf8"));
+    } catch {
+      // No board yet.
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(board.tasks || []));
+    return;
+  }
+  if (url.pathname === "/sala") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    fs.createReadStream(path.join(HERE, "room.html")).pipe(res);
     return;
   }
   if (url.pathname === "/events") {
@@ -378,6 +469,7 @@ const server = http.createServer((req, res) => {
       agents: serializeAgents(),
       events: events.slice(-SNAPSHOT_EVENTS),
       files: gitFiles,
+      chat,
     };
     res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
     req.on("close", () => clients.delete(res));
@@ -395,12 +487,14 @@ setInterval(() => {
 }, 1000);
 setInterval(() => broadcast({ type: "agents", agents: serializeAgents() }), 1000);
 setInterval(pollGit, 2000);
+setInterval(pollChat, 700);
 setInterval(() => {
   for (const res of clients) res.write(": ping\n\n");
 }, 15_000);
 
 for (const file of discoverTranscripts()) tailFile(file);
 pollGit();
+pollChat();
 server.listen(PORT, HOST, () => {
   console.log(`Agent monitor: http://localhost:${PORT}`);
   console.log(`Watching transcripts in ${PROJECTS_DIR}`);

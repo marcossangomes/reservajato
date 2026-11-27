@@ -2,6 +2,41 @@
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
   },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/sensors.py\"",
+            "timeout": 90
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/sensors.py\""
+          }
+        ]
+      }
+    ]
+  },
   "permissions": {
     "allow": [
       "Bash(npm run *)",
@@ -11,13 +46,39 @@
       "Bash(npx vitest *)",
       "Bash(git status*)",
       "Bash(git diff*)",
-      "Bash(git log*)"
+      "Bash(git log*)",
+      "Bash(node tools/team-chat/*)",
+      "Bash(node tools/agent-monitor/server.mjs)",
+      "Bash(node --no-sparkplug node_modules/*)",
+      "Bash(npx tsc*)",
+      "Bash(npx eslint*)",
+      "Bash(npx next build*)",
+      "Bash(npx next start*)",
+      "Bash(NEXT_DIST_DIR=* npm run build*)",
+      "Bash(NEXT_DIST_DIR=* npm run start*)",
+      "Bash(NEXT_DIST_DIR=* npx next *)",
+      "Bash(curl * http://localhost:*)",
+      "Bash(curl http://localhost:*)",
+      "Bash(docker start lavajato-db)",
+      "Bash(docker ps*)",
+      "Bash(lsof -ti tcp:*)"
     ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
       "Bash(rm -rf *)",
       "Bash(git push*)"
+    ],
+    "ask": [
+      "Bash(git commit*)",
+      "Bash(git reset*)",
+      "Bash(git checkout*)",
+      "Bash(npx prisma migrate reset*)",
+      "Bash(npx prisma db push*)",
+      "Bash(docker stop*)",
+      "Bash(docker rm*)",
+      "Bash(vercel*)",
+      "Bash(npx vercel*)"
     ]
   }
 }

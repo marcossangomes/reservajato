@@ -31,15 +31,42 @@ Ficam em `docs/backlog.md`.
 ## Quem é dono de cada pasta
 Cada agente só edita a própria pasta. Precisa mudar a de outro? Peça a ele.
 
-| Agente   | Pastas                                                      |
-|----------|-------------------------------------------------------------|
-| produto  | `docs/`                                                         |
-| backend  | `prisma/`, `src/server/`, `src/app/api/`, `src/lib/scheduling/` |
-| frontend | `src/app/` (exceto `api/`), `src/components/`, `public/`        |
-| qa       | `tests/`, `e2e/`                                                |
-| ninguém  | `tools/` (ferramentas locais do líder, ex.: monitor dos agentes) |
+| Agente    | Pastas                                                          |
+|-----------|-----------------------------------------------------------------|
+| produto   | `docs/` (exceto `docs/api.md`, `docs/design/`, `docs/security/`)  |
+| design    | `docs/design/`, `public/brand/`, `src/styles/`                  |
+| backend   | `prisma/`, `src/server/`, `src/app/api/`, `src/lib/scheduling/`, `docs/api.md`, `next.config.ts`, `src/proxy.ts` |
+| frontend  | `src/app/` (exceto `api/`), `src/components/`, `public/` (exceto `public/brand/`) |
+| qa        | `tests/`, `e2e/`, `playwright.config.ts`                        |
+| seguranca | `docs/security/` (só relatórios; quem corrige é o dono da pasta)  |
+| devops    | `.github/`, `vercel.json`, `docs/ops/`                          |
+| ninguém   | `tools/` (ferramentas locais do líder: monitor e chat dos agentes) |
 
 O contrato entre backend e frontend fica em `docs/api.md` (backend escreve, frontend lê).
+
+## Comunicação: canal #geral
+O time conversa no canal **#geral**, que o dono do produto acompanha ao vivo no monitor
+(`http://localhost:4545`). Escreva em português, curto e direto, como num Slack de trabalho.
+- Postar: `npm run -s chat -- post <seu-nome> "mensagem"` (nomes: `lider`, `produto`, `design`,
+  `backend`, `frontend`, `qa`, `seguranca`, `devops`). Marque quem precisa agir com `@nome` (ou `@todos`).
+- Ler: `npm run -s chat -- read 40` (tudo) ou `npm run -s chat -- read --for <seu-nome>` (o que é pra você).
+- Quando postar: ao começar ("começando X"), ao pedir algo a outro agente (em vez de editar a
+  pasta dele), ao responder um pedido, ao mudar um contrato (`docs/api.md`, tokens de design)
+  e ao terminar (resumo de 2–4 linhas).
+- Leia o canal no início e entre as etapas maiores do seu trabalho; responda quem te marcou.
+- Nunca poste segredos (senhas, tokens, conteúdo de `.env`).
+
+## Ciclo de uma entrega (cadeia)
+Veja ao vivo em `http://localhost:4545/fluxo`. Siga esta ordem; não pule etapas:
+1. **Usuário** pede/decide → 2. **lider** faz triagem, fixa o contrato e cria tarefas
+   (`npm run -s tasks -- list`) → 3. **produto** escreve a história com critérios de aceite →
+4. **design** (só se há tela nova) → 5. **backend** e **frontend** em paralelo contra `docs/api.md` →
+6. **design** revisa telas → 7. **seguranca** audita → 8. **qa** testa só a mudança e aprova ou
+   devolve → 9. **devops** valida CI/deploy/ops (quando aplicável) → 10. **lider** entrega ao usuário (commit/deploy só com o usuário).
+
+Voltas: QA reprova → dono da pasta corrige → QA de novo. Achado de segurança → dono corrige →
+seguranca reverifica. Ajuste de design → frontend → design revisa. Decisão de produto, preço,
+hospedagem, commit/deploy ou apagar dados → para e marca `@lider`.
 
 ## Definição de pronto
 Uma tarefa só está pronta quando a **qa** aprova: testes passando (`npm test`,
