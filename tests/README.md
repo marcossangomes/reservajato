@@ -6,7 +6,7 @@ Dona: qa. Tudo que é código aqui fica em inglês; esta documentação fica em 
 |---|---|---|
 | `tests/scheduling/` | Função pura `getAvailableSlots` (US03, US05, US06.4 a–f) | Não |
 | `tests/api/` | Route handlers da API pública e do dono (US01, US02.4/5, US03.5/6, US06, US07, US08) | Sim, `lavajato_test` |
-| `e2e/` | Fluxo no celular (360x740) com `next build && next start` na porta 3100 | Sim, `lavajato_test` |
+| `e2e/` | Fluxo no celular (360x740) com `next build && next start` na porta 3100, build em `.next-qa` (nunca `.next`) e `BOOKING_TOKEN_SECRET` de teste | Sim, `lavajato_test` |
 | `tests/helpers/` | Fuso (`localToUtc`, `toLocalTime`…) e fixtures do cenário P8 | — |
 
 ## Banco de testes `lavajato_test`
@@ -34,8 +34,9 @@ DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate status
   agente de IA. Só uma pessoa roda, e só se o banco de testes ficar inconsistente.
 - **Nunca** use a URL do banco de desenvolvimento (`.env`) nesses comandos.
 - A limpeza entre testes (`resetDatabase` em `tests/api/helpers/testDatabase.ts`) faz `DELETE`
-  tabela por tabela, dos filhos para os pais (`booking` → `session` → `customer` → `time_off` →
-  `business_hours` → `service` → `bay` → `owner` → `car_wash`), numa transação. Não usa `TRUNCATE`:
+  tabela por tabela, dos filhos para os pais (`notification` → `booking` → `session` → `customer` → `time_off` →
+  `business_hours` → `service` → `bay` → `owner` → `car_wash`, mais `rate_limit_hit` e `app_secret`),
+  numa transação. Não usa `TRUNCATE`:
   ele regrava e faz fsync de cada tabela e levava segundos por teste no volume Docker/WSL.
   Se aparecer uma tabela nova no schema, o helper falha avisando que precisa entrar na lista.
 - Testes de integração e E2E **nunca** rodam ao mesmo tempo: os dois usam o `lavajato_test`.

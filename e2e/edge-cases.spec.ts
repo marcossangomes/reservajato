@@ -14,7 +14,7 @@ import {
   openPublicPage,
   visibleSlotTimes,
 } from "./support/flows";
-import { NOT_READY_SLUG, PAST_CUSTOMER, POLISHING, scenarioDays } from "./support/scenario";
+import { NOT_READY_SLUG, PAST_CUSTOMER, PENDING_SUMMARY_HEADING, POLISHING, scenarioDays } from "./support/scenario";
 
 const days = scenarioDays();
 const OFFLINE_MESSAGE = "Sem conexão. Tente de novo";
@@ -68,7 +68,7 @@ test.describe("public page edge cases", () => {
 
     await expect(page.getByRole("alert").filter({ hasText: "conexão" })).toHaveText(OFFLINE_MESSAGE);
     await expect(page.getByRole("heading", { name: "Seus dados" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Reserva enviada!" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toHaveCount(0);
     await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Cliente Offline");
     await expect(page.getByLabel("WhatsApp", { exact: true })).toHaveValue("(11) 93333-0001");
     expect(await apiSlotTimes(request, days.customer)).toContain("10:40"); // nothing was booked
@@ -76,7 +76,7 @@ test.describe("public page edge cases", () => {
     // Back online: the same form books normally.
     await page.unroute("**/api/public/car-washes/*/bookings");
     await page.getByRole("button", { name: "Reservar" }).click();
-    await expect(page.getByRole("heading", { name: "Reserva enviada!" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toBeVisible();
   });
 });
 
@@ -103,12 +103,12 @@ test.describe("owner agenda edge cases", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Sim, cancelar reserva" }).click();
 
     await expect(card.getByRole("alert")).toHaveText(OFFLINE_MESSAGE);
-    await expect(card).toContainText("Aguardando confirmação");
+    await expect(card.getByText("Aguardando", { exact: true })).toBeVisible();
     await expect(card).not.toContainText("Cancelada");
 
     await page.unroute("**/api/owner/bookings/*/cancel");
     await page.reload();
     await openAgendaDay(page, days.cancel);
-    await expect(bookingCard(page, "Cliente Rede")).toContainText("Aguardando confirmação");
+    await expect(bookingCard(page, "Cliente Rede").getByText("Aguardando", { exact: true })).toBeVisible();
   });
 });

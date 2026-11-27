@@ -98,7 +98,7 @@ export async function bookThroughApi(
     },
   });
   expect(response.status(), await response.text()).toBe(201);
-  return ((await response.json()) as { booking: { id: string; bayName: string } }).booking;
+  return ((await response.json()) as { booking: { id: string; bayName: string; manageToken: string } }).booking;
 }
 
 /** Local "HH:mm" of the public slots of a day, straight from the API. */

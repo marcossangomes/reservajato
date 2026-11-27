@@ -36,6 +36,8 @@ function assertTestDatabase(): void {
  * ON DELETE RESTRICT). Names follow the @@map of prisma/schema.prisma.
  */
 const TABLES_CHILDREN_FIRST = [
+  // notification references booking (ON DELETE CASCADE), deleted first anyway to keep the order explicit.
+  "notification",
   "booking",
   "session",
   "customer",
@@ -45,6 +47,9 @@ const TABLES_CHILDREN_FIRST = [
   "bay",
   "owner",
   "car_wash",
+  // Standalone tables (no foreign keys): rate-limit counters and the generated HMAC key.
+  "rate_limit_hit",
+  "app_secret",
 ];
 
 let verifiedTables = false;

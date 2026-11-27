@@ -8,6 +8,7 @@ import {
   CAR_WASH_NAME,
   CONFLICT_TIME,
   E2E_DATABASE_URL,
+  EXPIRED_BOOKING_ID,
   OWNER_EMAIL,
   OWNER_PASSWORD,
   NOT_READY_SLUG,
@@ -17,6 +18,7 @@ import {
   SIMPLE_WASH,
   SLUG,
   TIME_ZONE,
+  addDays as addLocalDays,
   localIso,
   scenarioDays,
 } from "./support/scenario";
@@ -80,6 +82,8 @@ export default async function globalSetup(): Promise<void> {
           serviceId: simpleWash.id,
           bayId: box1.id,
           customerId: seededCustomer.id,
+          customerName: seededCustomer.name,
+          customerWhatsapp: seededCustomer.whatsapp,
           startsAt: new Date(startsAt),
           endsAt: addMinutesIso(startsAt, SIMPLE_WASH.durationMinutes),
           durationMinutes: SIMPLE_WASH.durationMinutes,
@@ -101,8 +105,33 @@ export default async function globalSetup(): Promise<void> {
         serviceId: simpleWash.id,
         bayId: box1.id,
         customerId: pastCustomer.id,
+        customerName: pastCustomer.name,
+        customerWhatsapp: pastCustomer.whatsapp,
         startsAt: new Date(pastStart),
         endsAt: addMinutesIso(pastStart, SIMPLE_WASH.durationMinutes),
+        durationMinutes: SIMPLE_WASH.durationMinutes,
+        priceCents: SIMPLE_WASH.priceCents,
+        status: "READY",
+        idempotencyKey: randomUUID(),
+      },
+    });
+
+    // US11.4 / SEC-05: a booking that ended 31 days ago, so its private link has expired.
+    const expiredCustomer = await db.customer.create({
+      data: { carWashId: carWash.id, name: "Cliente Expirado", whatsapp: "11977770002" },
+    });
+    const expiredStart = localIso(addLocalDays(days.yesterday, -30), "09:00");
+    await db.booking.create({
+      data: {
+        id: EXPIRED_BOOKING_ID,
+        carWashId: carWash.id,
+        serviceId: simpleWash.id,
+        bayId: box1.id,
+        customerId: expiredCustomer.id,
+        customerName: expiredCustomer.name,
+        customerWhatsapp: expiredCustomer.whatsapp,
+        startsAt: new Date(expiredStart),
+        endsAt: addMinutesIso(expiredStart, SIMPLE_WASH.durationMinutes),
         durationMinutes: SIMPLE_WASH.durationMinutes,
         priceCents: SIMPLE_WASH.priceCents,
         status: "READY",

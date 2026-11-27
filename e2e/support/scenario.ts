@@ -7,8 +7,14 @@
  * which weekday today is.
  */
 
+import { createHmac } from "node:crypto";
+
 export const E2E_PORT = 3100;
 export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
+/** Build output folder of the E2E server (NEXT_DIST_DIR); never the default .next. */
+export const E2E_DIST_DIR = ".next-qa";
+/** Test-only HMAC key: production builds refuse to start without a 32+ character secret. */
+export const E2E_BOOKING_TOKEN_SECRET = "e2e-only-booking-token-secret-0123456789";
 export const E2E_DATABASE_URL = "postgresql://lavajato:dev@localhost:5432/lavajato_test?schema=public";
 
 export const TIME_ZONE = "America/Sao_Paulo";
@@ -20,6 +26,22 @@ export const OWNER_WHATSAPP = "11999990000";
 /** CarWash without services, bays or business hours (US01.6). */
 export const NOT_READY_SLUG = "e2e-sem-servico";
 export const PAST_CUSTOMER = "Cliente Passado";
+
+/** Fixed id of the seeded booking that ended 31 days ago: its /reserva link must be expired (US11.4). */
+export const EXPIRED_BOOKING_ID = "e2e-expired-booking";
+
+/**
+ * Manage token of a booking with the E2E secret: `<id>.<HMAC-SHA256 base64url>` (docs/api.md), with the
+ * purpose subkey of src/server/secret.ts (the app code cannot be imported here: Playwright does not
+ * resolve the "@/" alias). If the two drift, the expired-link spec fails on the 200 page, not silently.
+ */
+export function manageTokenFor(bookingId: string): string {
+  const subkey = createHmac("sha256", Buffer.from(E2E_BOOKING_TOKEN_SECRET)).update("purpose:booking-manage").digest();
+  return `${bookingId}.${createHmac("sha256", subkey).update(bookingId).digest("base64url")}`;
+}
+
+/** Heading of the summary when the booking is born PENDING (US06.1a; auto-confirm is off). */
+export const PENDING_SUMMARY_HEADING = "Reserva recebida — o lava-jato vai confirmar";
 
 /** Service names are user-facing data, so they read like a real Brazilian car wash. */
 export const SIMPLE_WASH = { name: "Lavagem simples", durationMinutes: 40, priceCents: 4000 };

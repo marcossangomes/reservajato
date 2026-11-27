@@ -11,7 +11,7 @@ import {
   slotButton,
   visibleSlotTimes,
 } from "./support/flows";
-import { CONFLICT_TIME, OWNER_WHATSAPP, SIMPLE_WASH, scenarioDays } from "./support/scenario";
+import { CONFLICT_TIME, OWNER_WHATSAPP, PENDING_SUMMARY_HEADING, SIMPLE_WASH, scenarioDays } from "./support/scenario";
 
 const days = scenarioDays();
 
@@ -40,11 +40,12 @@ test.describe("US04 / US05 / US06 customer books on the phone", () => {
     await expect(page.getByLabel("WhatsApp", { exact: true })).toHaveValue("(11) 98888-7777");
     await page.getByRole("button", { name: "Reservar" }).click();
 
-    await expect(page.getByRole("heading", { name: "Reserva enviada!" })).toBeVisible();
-    await expect(page.getByText("Aguardando confirmação do lava-jato")).toBeVisible();
-    await expect(page.getByText(`${SIMPLE_WASH.name} (40 min)`)).toBeVisible();
-    await expect(page.getByText("09:00", { exact: true })).toBeVisible();
-    await expect(page.getByText("R$ 40,00")).toBeVisible();
+    await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toBeVisible();
+    const summary = page.getByRole("region", { name: "Resumo da reserva" });
+    await expect(summary.getByText("Aguardando confirmação do lava-jato")).toBeVisible();
+    await expect(summary.getByText(`${SIMPLE_WASH.name} (40 min)`)).toBeVisible();
+    await expect(summary.getByText("09:00", { exact: true })).toBeVisible();
+    await expect(summary.getByText("R$ 40,00")).toBeVisible();
     const whatsapp = page.getByRole("link", { name: "Falar com o lava-jato no WhatsApp" });
     await expect(whatsapp).toHaveAttribute("href", new RegExp(`^https://wa\\.me/55${OWNER_WHATSAPP}\\?text=`));
   });
@@ -68,7 +69,7 @@ test.describe("US04 / US05 / US06 customer books on the phone", () => {
     await expect(page.getByText("Informe o WhatsApp com DDD (10 ou 11 números).")).toBeVisible();
     await expect(page.getByLabel("WhatsApp", { exact: true })).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByRole("heading", { name: "Seus dados" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Reserva enviada!" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toHaveCount(0);
   });
 
   test("keeps the chosen service when going back from the slots to the days", async ({ page }) => {
@@ -99,7 +100,7 @@ test.describe("US04 / US05 / US06 customer books on the phone", () => {
       await goToDetails(other, days.conflict, CONFLICT_TIME);
       await fillCustomer(other, "Cliente Rapido", "11966660002");
       await other.getByRole("button", { name: "Reservar" }).click();
-      await expect(other.getByRole("heading", { name: "Reserva enviada!" })).toBeVisible();
+      await expect(other.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toBeVisible();
     } finally {
       await otherContext.close();
     }
@@ -125,7 +126,7 @@ test.describe("US05.10 the phone timezone does not change the times", () => {
     await chooseSlot(page, "08:20");
     await fillCustomer(page, "Cliente Tokyo", "11955550001");
     await page.getByRole("button", { name: "Reservar" }).click();
-    await expect(page.getByRole("heading", { name: "Reserva enviada!" })).toBeVisible();
-    await expect(page.getByText("08:20", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Resumo da reserva" }).getByText("08:20", { exact: true })).toBeVisible();
   });
 });

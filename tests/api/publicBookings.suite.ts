@@ -483,7 +483,9 @@ describe.skipIf(!isTestDatabaseConfigured())("public booking API (lavajato_test 
   });
 
   describe("US06.6 returning customer is reused, not duplicated", () => {
-    it("reuses the customer with the same WhatsApp in the same CarWash and updates the name", async () => {
+    // SEC-04 (docs/api.md): the public form never rewrites Customer.name; each booking keeps its
+    // own name snapshot, so the customer row keeps the first name and is still not duplicated.
+    it("reuses the customer with the same WhatsApp in the same CarWash and snapshots the name per booking", async () => {
       p8 = await createP8CarWash();
       const first = await postBooking(p8.slug, bookingBody(p8.simpleWashId, at(WEDNESDAY_DEC_9, "09:00")));
       const second = await postBooking(
@@ -497,9 +499,11 @@ describe.skipIf(!isTestDatabaseConfigured())("public booking API (lavajato_test 
 
       const customers = await db.customer.findMany({ where: { carWashId: p8.carWashId } });
       expect(customers).toHaveLength(1);
-      expect(customers[0].name).toBe("Maria Silva");
-      const bookings = await db.booking.findMany({ where: { carWashId: p8.carWashId } });
+      expect(customers[0].name).toBe("Maria");
+      const bookings = await db.booking.findMany({ where: { carWashId: p8.carWashId }, orderBy: { startsAt: "asc" } });
       expect(bookings.map((booking) => booking.customerId)).toEqual([customers[0].id, customers[0].id]);
+      expect(bookings.map((booking) => booking.customerName)).toEqual(["Maria", "Maria Silva"]);
+      expect(bookings.map((booking) => booking.customerWhatsapp)).toEqual([MARIA.whatsapp, MARIA.whatsapp]);
     });
 
     it("keeps customers separate between two CarWashes with the same WhatsApp", async () => {

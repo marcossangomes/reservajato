@@ -25,6 +25,8 @@ export interface BookingDto {
   localDate: string;
   localTime: string;
   bayName: string;
+  /** Private link token for /reserva/{token} (US11). */
+  manageToken: string;
   service: { name: string; durationMinutes: number; priceCents: number };
 }
 
@@ -56,6 +58,8 @@ export interface BookingRequestBody {
   customer?: { name?: string; whatsapp?: string };
   plate?: string;
   carModel?: string;
+  /** US14: consent for WhatsApp notices (optional, defaults to false). */
+  whatsappOptIn?: boolean;
   idempotencyKey?: string;
 }
 

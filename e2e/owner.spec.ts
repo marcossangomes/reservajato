@@ -55,7 +55,7 @@ test.describe("US07 / US08 owner handles the bookings of the day", () => {
     const card = bookingCard(page, "Cliente Confirmar");
     await expect(card).toContainText("09:00");
     await expect(card).toContainText("09:40");
-    await expect(card).toContainText("Aguardando confirmação");
+    await expect(card.getByText("Aguardando", { exact: true })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "aguardando confirmação" })).toContainText("1 reserva");
     await expect(card.getByRole("link", { name: "Abrir WhatsApp de Cliente Confirmar" })).toHaveAttribute(
       "href",
@@ -91,7 +91,7 @@ test.describe("US07 / US08 owner handles the bookings of the day", () => {
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Não, manter" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(card).toContainText("Aguardando confirmação"); // one tap does not cancel
+    await expect(card.getByText("Aguardando", { exact: true })).toBeVisible(); // one tap does not cancel
 
     await card.getByRole("button", { name: "Cancelar" }).click();
     await dialog.getByLabel("Motivo (opcional)").fill("Cliente desistiu");

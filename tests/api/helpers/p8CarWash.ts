@@ -78,6 +78,7 @@ export interface ExistingBookingOptions {
   endTime: string; // local "HH:mm"
   status?: BookingStatus;
   customerWhatsapp?: string;
+  customerName?: string;
 }
 
 let existingCustomerCounter = 0;
@@ -91,9 +92,10 @@ export function nextFixtureWhatsapp(): string {
 /** Inserts a booking directly in the database (bypassing the API), with its own customer. */
 export async function insertBooking(fixture: P8CarWash, options: ExistingBookingOptions) {
   const whatsapp = options.customerWhatsapp ?? nextFixtureWhatsapp();
+  const name = options.customerName ?? "Existing customer";
   const customer = await db.customer.upsert({
     where: { carWashId_whatsapp: { carWashId: fixture.carWashId, whatsapp } },
-    create: { carWashId: fixture.carWashId, name: "Existing customer", whatsapp },
+    create: { carWashId: fixture.carWashId, name, whatsapp },
     update: {},
   });
   const startsAt = localToUtc(options.date, options.startTime, P8_TIME_ZONE);
@@ -104,6 +106,9 @@ export async function insertBooking(fixture: P8CarWash, options: ExistingBooking
       serviceId: options.serviceId,
       bayId: options.bayId,
       customerId: customer.id,
+      // Snapshot of the customer data, as createBooking stores it (SEC-04).
+      customerName: name,
+      customerWhatsapp: whatsapp,
       startsAt,
       endsAt,
       durationMinutes: Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000),
