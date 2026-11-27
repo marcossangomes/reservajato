@@ -10,9 +10,20 @@ const db = new PrismaClient();
 
 async function hashPassword(password) {
   const salt = randomBytes(16);
-  const key = await scryptAsync(password, salt, 64);
-  return `scrypt$${salt.toString("hex")}$${key.toString("hex")}`;
+  const key = await scryptAsync(password, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
+  return `scrypt$N=131072,r=8,p=1$${salt.toString("hex")}$${key.toString("hex")}`;
 }
+
+const profile = {
+  addressLine: "Rua das Palmeiras, 450",
+  neighborhood: "Vila Mariana",
+  city: "São Paulo",
+  state: "SP",
+  instagram: "lavajatodojoao",
+  whatsappNotificationsEnabled: true,
+  about:
+    "Lavagem completa e polimento com produtos de qualidade. Atendimento com hora marcada, sem fila.",
+};
 
 async function main() {
   const carWash = await db.carWash.upsert({
@@ -22,8 +33,9 @@ async function main() {
       name: "Lava-Jato do João",
       timezone: "America/Sao_Paulo",
       ownerWhatsapp: "11999990000",
+      ...profile,
     },
-    update: {},
+    update: profile,
   });
 
   const email = "dono@exemplo.com";

@@ -3,6 +3,11 @@ import type { AvailableSlot, BusinessHoursRule, Weekday } from "@/lib/scheduling
 import { addDays, localToUtc, toLocalDate, weekdayOf } from "@/lib/scheduling/timezone";
 import { db } from "@/server/db";
 
+/** Minimum notice: no slot starting before `now + MIN_LEAD_MINUTES` is offered or accepted. */
+export const MIN_LEAD_MINUTES = 60;
+
+const earliestStartFor = (now: Date) => new Date(now.getTime() + MIN_LEAD_MINUTES * 60_000);
+
 export interface CarWashContext {
   id: string;
   timezone: string;
@@ -58,6 +63,7 @@ export async function slotsForDate(
     timezone: carWash.timezone,
     date,
     now,
+    earliestStart: earliestStartFor(now),
     serviceDurationMinutes: durationMinutes,
     bayIds: data.bayIds,
     businessHours: data.businessHours,
@@ -90,6 +96,7 @@ export async function listDays(carWash: CarWashContext, durationMinutes: number,
         timezone: carWash.timezone,
         date,
         now,
+        earliestStart: earliestStartFor(now),
         serviceDurationMinutes: durationMinutes,
         bayIds: data.bayIds,
         businessHours: data.businessHours,

@@ -1,3 +1,4 @@
+import { localDateSchema } from "@/server/dates";
 import { z } from "zod";
 import { toLocalTime } from "@/lib/scheduling/timezone";
 import { handle, json, validationError } from "@/server/http";
@@ -6,14 +7,14 @@ import { findActiveService, findCarWashBySlug } from "@/server/public/carWash";
 
 const querySchema = z.object({
   serviceId: z.string({ error: "Escolha um serviço." }).min(1, "Escolha um serviço."),
-  date: z.string({ error: "Data inválida." }).regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida."),
+  date: localDateSchema(),
 });
 
 export async function GET(
   request: Request,
   ctx: RouteContext<"/api/public/car-washes/[slug]/slots">,
 ) {
-  return handle(async () => {
+  return handle(request, async () => {
     const { slug } = await ctx.params;
     const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) throw validationError(query.error);

@@ -6,7 +6,7 @@ export async function POST(
   request: Request,
   ctx: RouteContext<"/api/owner/bookings/[id]/cancel">,
 ) {
-  return handle(async () => {
+  return handle(request, async () => {
     const session = await requireOwner(request);
     const { id } = await ctx.params;
     const body = await readJson(request, true);

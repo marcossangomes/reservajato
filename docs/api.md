@@ -43,6 +43,7 @@ export interface AvailabilityInput {
   bookings: ExistingBooking[];
   slotStepMinutes?: number; // default 20; slot starts are local multiples of this from 00:00
   bookingWindowDays?: number; // default 14; dates after today + 14 (local) return []
+  earliestStart?: Date; // optional: slots starting before this UTC instant are dropped (API passes now + 60 min)
 }
 
 export interface AvailableSlot {
@@ -84,7 +85,47 @@ Convenções:
   `{ "error": { "code": "SLOT_TAKEN", "message": "Esse horário acabou de ser reservado. Escolha outro.", "fields": { "whatsapp": "..." } } }`
   (`message` em português, pronta para mostrar ao usuário; `fields` só em erros de validação).
 - Códigos: `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 SLOT_TAKEN`,
-  `409 SLUG_TAKEN`, `409 EMAIL_TAKEN`, `409 INVALID_TRANSITION`, `422 SLOT_UNAVAILABLE`.
+  `409 SLUG_TAKEN`, `409 EMAIL_TAKEN`, `409 INVALID_TRANSITION`, `422 SLOT_UNAVAILABLE`,
+  `403 FORBIDDEN_ORIGIN`, `429 TOO_MANY_ATTEMPTS`, `422 CANCEL_WINDOW_CLOSED`,
+  `409 TOO_MANY_ACTIVE_BOOKINGS`, `401 INVALID_PASSWORD` (exclusão de conta com senha errada),
+  `413 PAYLOAD_TOO_LARGE`.
+- `413 PAYLOAD_TOO_LARGE`: corpo acima de 16 KB em qualquer rota com JSON (públicas, auth e dono); recusado antes de
+  parsear (por `Content-Length` ou durante a leitura). `message`: "Requisição grande demais."
+- `429 TOO_MANY_ATTEMPTS`: vem com o header `Retry-After` (segundos) e `message` pronta, ex.:
+  "Muitas tentativas. Tente de novo em 15 minutos." Os limites são contados no banco e são atômicos (a tentativa é
+  gravada e contada na mesma operação, com lock por bucket: requisições paralelas nunca passam do limite; valem para todas
+  as instâncias): login 5 falhas por (e-mail + IP), 50 por e-mail e 30 por IP em 15 min (login com sucesso zera as falhas
+  do e-mail; bloqueado = 429 sem checar a senha); signup 5 contas criadas por IP por hora e, em separado, 20 tentativas
+  por IP por hora que falham com `EMAIL_TAKEN`/`SLUG_TAKEN`; `POST` de reserva pública 20 reservas novas por IP por hora
+  por lava-jato e, somando todos os clientes, no máximo 30 reservas públicas novas por lava-jato por hora (mesmo
+  `429 TOO_MANY_ATTEMPTS`; constante `MAX_PUBLIC_BOOKINGS_PER_CAR_WASH_PER_HOUR`) (repetição idempotente não conta); `POST /api/public/bookings/{token}/cancel` 20 por IP por hora;
+  `DELETE /api/owner/account` 5 tentativas por dono em 15 min.
+- `403 FORBIDDEN_ORIGIN` (CSRF): em `POST/PUT/PATCH/DELETE`, se o header `Origin` vier e o host dele for
+  diferente do `Host` da requisição. Sem `Origin` (clientes de API, testes) a requisição passa. O navegador
+  envia `Origin` sozinho em `fetch` do mesmo site; o frontend não precisa fazer nada.
+- `409 TOO_MANY_ACTIVE_BOOKINGS` (só no `POST` de reserva pública): no máximo 3 reservas futuras `PENDING`/`CONFIRMED`
+  por WhatsApp por lava-jato. `message` neutra (não confirma que o número tem reservas): "Não foi possível concluir
+  esta reserva online. Fale com o lava-jato pelo WhatsApp para agendar." A tela mostra a `message` e oferece o botão do WhatsApp do lava-jato (`ownerWhatsapp`).
+- IP do cliente (usado só nos limites; guardado em `rate_limit_hit` como HMAC, nunca em texto claro):
+  1. se a env `CLIENT_IP_HEADER` estiver definida (ex.: `cf-connecting-ip`, `x-real-ip`), vale esse header;
+  2. senão `X-Forwarded-For` contado da DIREITA, pulando `TRUSTED_PROXY_HOPS` entradas (padrão 1): cada proxy confiável
+     acrescenta o IP que viu, então a entrada logo à esquerda deles é o cliente real; o que estiver mais à esquerda
+     pode ter sido forjado e é ignorado;
+  3. senão `x-real-ip`, senão `"unknown"`.
+  Configuração: **Vercel**: nada. Com a env `VERCEL` definida (automática) e sem `CLIENT_IP_HEADER`/`TRUSTED_PROXY_HOPS`,
+  vale `x-vercel-forwarded-for` (a Vercel sobrescreve; o cliente não forja) e, se faltar, `x-real-ip`; o `X-Forwarded-For`
+  é ignorado (SEC-02). Suposição, sem acesso à documentação online: esses dois headers são definidos pela plataforma. **Cloudflare** direto na
+  frente do app: `CLIENT_IP_HEADER=cf-connecting-ip`. **Nginx** na frente (com `proxy_set_header X-Forwarded-For
+  $proxy_add_x_forwarded_for`): `TRUSTED_PROXY_HOPS=1`. Cloudflare + Nginx: `CLIENT_IP_HEADER=cf-connecting-ip`.
+  O app só pode ser alcançável pelo proxy; exposto direto, o cliente forja o IP.
+- Respostas da API trazem `Cache-Control: no-store`. Eventos de segurança (`login_failed`, `rate_limited`,
+  `forbidden_origin`, `account_deleted`, `maintenance_unauthorized`) saem como JSON de uma linha em `console.warn`
+  (sem senha, token nem IP em claro).
+- Datas fora de 2000–2100 (data ou instante) dão `400 VALIDATION_ERROR`.
+- Variáveis de ambiente de produção: `BOOKING_TOKEN_SECRET` (obrigatória, 32+ caracteres; sem ela o app não gera tokens
+  nem limita tentativas), `CRON_SECRET` (habilita a manutenção), `TRUSTED_PROXY_HOPS` e `CLIENT_IP_HEADER` (opcionais, acima).
+- Headers de segurança em todas as rotas (`next.config.ts`): `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY`,
+  `Permissions-Policy`, CSP só com `frame-ancestors/base-uri/form-action/object-src` e HSTS em produção.
 - Chaves de `error.fields` são planas, com o nome do campo do formulário: `name`, `whatsapp`,
   `plate`, `carModel`, `serviceId`, `startsAt` (nunca `customer.name`).
 - `weekday`: 0 = domingo … 6 = sábado (igual a `Date#getDay()`).
@@ -96,8 +137,13 @@ Convenções:
 ### Público (cliente, sem login)
 
 `GET /api/public/car-washes/{slug}`
-→ `200 { carWash: { slug, name, ownerWhatsapp, timezone, acceptingBookings }, services: [{ id, name, durationMinutes, priceCents }] }`
+→ `200 { carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state, instagram, about, autoConfirmBookings, whatsappNotificationsEnabled, acceptingBookings }, businessHours: [{ weekday, opensAt, closesAt, breakStart, breakEnd }], services: [{ id, name, durationMinutes, priceCents }] }`
+`addressLine`, `neighborhood`, `city`, `state`, `instagram` (handle sem `@`, minúsculas) e `about` são `string | null`.
+`businessHours` ordenado por `weekday`; dia ausente = fechado; mesmo formato do `GET /api/owner/business-hours`.
 → `404 NOT_FOUND`. `acceptingBookings` é `false` se faltar `Service` ativo, `Bay` ativo ou `BusinessHours` (US01.6).
+Antecedência mínima fixa de 60 min (`MIN_LEAD_MINUTES`): `slots` e `days` não consideram horário que começa antes de
+`agora + 60 min` (hoje vira `full` se não sobrar nada) e o `POST` nesses horários devolve `422 SLOT_UNAVAILABLE`.
+`autoConfirmBookings`: se `true`, a reserva pública já nasce `CONFIRMED`; se `false`, `PENDING` (a pendente segura o horário).
 Com `acceptingBookings: false`: `days` devolve todos `closed`, `slots` devolve `[]` e `POST bookings` → `422 SLOT_UNAVAILABLE`.
 
 Não há endpoint público de leitura de reserva no MVP (recarregar a tela de confirmação perde o
@@ -113,32 +159,91 @@ Sempre hoje + 14 dias (15 itens). `closed` = sem `BusinessHours` ou `TimeOff` de
 → `400 VALIDATION_ERROR` para data mal formatada, `404 NOT_FOUND` para serviço inexistente/inativo.
 
 `POST /api/public/car-washes/{slug}/bookings`
-Corpo: `{ serviceId, startsAt, customer: { name, whatsapp }, plate?, carModel?, idempotencyKey }`
-(`whatsapp` só dígitos com DDD, 10–11; `idempotencyKey` um UUID gerado pelo navegador por tentativa de reserva).
-→ `201 { booking: { id, status: "PENDING", startsAt, endsAt, localDate, localTime, bayName, service: { name, durationMinutes, priceCents } } }`
-→ mesmo `idempotencyKey` repetido → `200` com a mesma reserva (US06.5).
+Corpo: `{ serviceId, startsAt, customer: { name, whatsapp }, plate?, carModel?, whatsappOptIn?, idempotencyKey }`
+(`whatsappOptIn`: boolean opcional, padrão `false`; consentimento para avisos por WhatsApp, ver "Avisos por WhatsApp")
+(`whatsapp` só dígitos com DDD, 10–11; `idempotencyKey` obrigatoriamente um UUID, ex. `crypto.randomUUID()`, gerado pelo navegador por tentativa de reserva; outro formato = `400` com `fields.idempotencyKey`).
+→ `201 { booking: { id, status: "PENDING" | "CONFIRMED", startsAt, endsAt, localDate, localTime, bayName, manageToken, service: { name, durationMinutes, priceCents } } }`
+(`status` é `CONFIRMED` se o lava-jato ligou `autoConfirmBookings`). `manageToken` é o segredo do link privado `/reserva/{manageToken}`
+(formato `<id>.<HMAC-SHA256 base64url>`, não adivinhável; HMAC com chave de `BOOKING_TOKEN_SECRET` ou, se ausente, uma chave
+aleatória gerada uma vez e guardada na tabela `app_secret`; nada secreto fica na reserva). A repetição idempotente (200) devolve o MESMO token.
+→ mesmo `idempotencyKey` repetido com o mesmo WhatsApp, serviço e horário → `200` com a mesma reserva (US06.5). Se algum dos três
+  diferir da reserva original → `400 VALIDATION_ERROR` com `fields.idempotencyKey` (o token não é devolvido).
 → `409 SLOT_TAKEN` (perdeu a corrida), `422 SLOT_UNAVAILABLE` (horário nunca foi válido: fechado,
 almoço, passado, fora da granularidade, fora da janela), `400 VALIDATION_ERROR` (campos).
+→ `429 TOO_MANY_ATTEMPTS` acima de 20 reservas novas por IP por hora neste lava-jato, ou de 30 por hora no lava-jato todo.
 → `404 NOT_FOUND` se o `serviceId` não existe, está inativo ou é de outro lava-jato.
 → `400 VALIDATION_ERROR` com `fields.idempotencyKey` se a chave já foi usada em outro lava-jato.
+
+`GET /api/public/bookings/{token}`
+O link expira 30 dias após o fim da reserva (`endsAt`): depois disso o `GET` e o `cancel` respondem `404 NOT_FOUND` e
+`getPublicBooking` devolve `null`. A página `/reserva/{token}` deve tratar isso como "link expirado".
+→ `200 { booking: { id, status, startsAt, endsAt, localDate, localTime, bayName, service: { name, durationMinutes, priceCents }, customer: { name }, carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state }, cancelledBy, whatsappOptIn, canCancel, cancelDeadline } }`
+→ `404 NOT_FOUND` (token inválido). Não expõe WhatsApp, placa nem modelo do cliente.
+`cancelledBy`: `"OWNER" | "CUSTOMER" | null` (`null` se não cancelada).
+`cancelDeadline = startsAt - 2h`; `canCancel` = status `PENDING`/`CONFIRMED` e agora < `cancelDeadline`.
+
+`POST /api/public/bookings/{token}/cancel` (sem corpo)
+→ `200 { booking }` (mesmo formato do GET, `status: "CANCELLED"`; o horário é liberado na hora).
+→ `409 INVALID_TRANSITION` se não está `PENDING`/`CONFIRMED`; `422 CANCEL_WINDOW_CLOSED` se falta menos de 2 h;
+`404 NOT_FOUND` token inválido; `429 TOO_MANY_ATTEMPTS`. Grava `cancelledBy: "CUSTOMER"`.
+
+`PUT /api/public/bookings/{token}/notifications` corpo `{ whatsappOptIn: boolean }`
+→ `200 { whatsappOptIn }`. Mesmo token, expiração de 30 dias e rate limit (20/h por IP) do cancel. Ao desligar, avisos `PENDING` da reserva viram `SKIPPED`.
+→ `400 VALIDATION_ERROR` (`fields.whatsappOptIn`), `404 NOT_FOUND` (token inválido/expirado/reserva anonimizada), `429 TOO_MANY_ATTEMPTS`.
+
+#### Avisos por WhatsApp (US14)
+Mensagens (`NotificationKind`): `BOOKING_RECEIVED` (nasce `PENDING`), `BOOKING_CONFIRMED` (dono confirma, ou nasce confirmada com `autoConfirmBookings`),
+`BOOKING_CANCELLED_BY_OWNER`, `CAR_READY`, `REMINDER` (1 h antes; só `CONFIRMED`; só se a reserva foi criada mais de 2 h antes do início).
+Cancelamento pelo cliente não envia. Só envia com `Booking.whatsappOptIn = true` E `CarWash.whatsappNotificationsEnabled = true`; falha de envio nunca afeta a reserva.
+Outbox na tabela `notification` (`UNIQUE(booking_id, kind)`; status `PENDING|SENT|FAILED|SKIPPED`; até 3 tentativas, espera de 5 min e 30 min).
+O aviso é enfileirado na mesma transação da mudança de status e despachado logo depois (`after()`); o cron é a rede de segurança.
+Se ao enviar o estado da reserva já mudou (ex.: lembrete de reserva cancelada), vira `SKIPPED`.
+`GET|POST /api/internal/notifications/dispatch` (Bearer `CRON_SECRET`, 404 sem o segredo) → `200 { dispatched: { remindersQueued, sent, failed, retried, skipped } }`.
+Telefone guardado só com dígitos; enviado como E.164 (`+55` + dígitos). Purga de 12 meses apaga as `notification` e zera `whatsappOptIn` das reservas anonimizadas.
 
 ### Dono (login com cookie de sessão `httpOnly`)
 
 `POST /api/auth/signup` `{ carWashName, slug, email, password, ownerWhatsapp }` → `201 { owner, carWash }` + cookie
-`POST /api/auth/login` `{ email, password }` → `200 { owner, carWash }` + cookie; erro `401` "E-mail ou senha incorretos".
+`POST /api/auth/login` `{ email, password }` → `200 { owner, carWash }` + cookie; erro `401` "E-mail ou senha incorretos";
+`429 TOO_MANY_ATTEMPTS` quando bloqueado (ver limites acima). `signup` também pode devolver `429`.
 `POST /api/auth/logout` → `204`. `GET /api/auth/me` → `200 { owner, carWash }` ou `401`.
 
 Todas as rotas abaixo exigem sessão (`401` sem ela) e só enxergam o `CarWash` do dono (`404` para dados de outro).
 
 `GET /api/owner/bookings?date=YYYY-MM-DD`
-→ `200 { date, pendingCount, bookings: [{ id, status, startsAt, endsAt, localTime, localEndTime, bay: { id, name }, service: { id, name }, customer: { name, whatsapp }, plate, carModel }] }` (ordenado por início; inclui canceladas).
+→ `200 { date, pendingCount, bookings: [{ id, status, startsAt, endsAt, localTime, localEndTime, bay: { id, name }, service: { id, name }, customer: { name, whatsapp }, plate, carModel, cancelReason, cancelledBy, whatsappOptIn }] }` (ordenado por início; inclui canceladas).
 `POST /api/owner/bookings/{id}/confirm` · `/ready` · `/cancel` (corpo opcional `{ reason }` no cancel)
 → `200 { booking }` com o status novo; `409 INVALID_TRANSITION` se a transição não é permitida.
 
-Cada reserva do dono traz também `localDate` e `cancelReason` (`null` se não cancelada).
+Cada reserva do dono traz também `localDate`, `cancelReason` (`null` se não cancelada) e `cancelledBy` (`"OWNER" | "CUSTOMER" | null`).
 `confirm`: só de `PENDING`; `ready`: só de `CONFIRMED`; `cancel`: de `PENDING`/`CONFIRMED`. O `UPDATE` é
 condicional ao status, então duas abas simultâneas: uma ganha, a outra recebe `409`.
 `confirm` / `ready` / `cancel` devolvem `{ booking }` completo, no mesmo formato de um item da lista acima.
+
+Exclusão de conta (LGPD):
+- `DELETE /api/owner/account` `{ password }` → `204` e cookie de sessão limpo. Apaga o dono, o lava-jato e TODOS os dados
+  (serviços, boxes, horários, bloqueios, clientes, reservas) em cascata, sem volta. Senha errada → `401 INVALID_PASSWORD`
+  com `fields.password` (não é sessão expirada: não redirecionar para o login); `429` após 5 tentativas em 15 min.
+  Fluxo sugerido na tela: confirmar digitando a senha, mostrar o aviso de que é irreversível e, no `204`, ir para a home.
+
+Retenção de dados (job de manutenção, `src/server/maintenance/purge.ts`):
+- Reservas: 12 meses após o início, `customer.name` vira "Cliente anonimizado", WhatsApp vira `""`, placa e modelo viram `null`
+  (status e horários ficam). O `Customer` sem reserva é apagado. Sessões expiradas e `rate_limit_hit` com mais de 24 h são apagados.
+- Roda de forma oportunista (no máximo 1 vez por hora por instância) e em `GET` ou `POST /api/internal/maintenance` com
+  `Authorization: Bearer ${CRON_SECRET}` (compatível com o Vercel Cron) → `200 { purged: { anonymizedBookings,
+  deletedCustomers, deletedSessions, deletedRateLimitHits } }`; `401` com segredo errado; `404` se `CRON_SECRET` não existe.
+- O nome e o WhatsApp mostrados no painel e em `/reserva` vêm da própria reserva (cópia feita na criação); o formulário
+  público nunca altera reservas antigas.
+
+Perfil do lava-jato (dados públicos de confiança):
+- `GET /api/owner/car-wash` → `200 { carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state, instagram, about, autoConfirmBookings } }`
+- `PUT /api/owner/car-wash` `{ name, ownerWhatsapp, autoConfirmBookings, addressLine?, neighborhood?, city?, state?, instagram?, about? }`
+  → `200 { carWash }` (mesmo formato). Substitui tudo: campo ausente, `null`, vazio ou só espaços vira `null`. O `slug` não é editável.
+- Validação (`400`, `fields` planos): `autoConfirmBookings` boolean obrigatório; `name` 2–80; `ownerWhatsapp` como no signup; `addressLine` 3–120, `city` 2–60,
+  `state` uma das 27 UFs (aceita minúsculas, guarda maiúsculas), `neighborhood` ≤ 60 e sempre opcional.
+  Endereço é tudo-ou-nada: se `addressLine`, `city` ou `state` vier preenchido, os três são obrigatórios
+  (erro no campo que faltou). `instagram` aceita `handle`, `@handle` ou URL `instagram.com/handle`
+  (com ou sem `https://`/`www.`, barra final); guarda só o handle em minúsculas (`^[a-z0-9._]{1,30}$`). `about` ≤ 280.
 
 Serviços:
 - `GET /api/owner/services` → `{ services: [{ id, name, durationMinutes, priceCents, active }] }`
@@ -166,6 +271,9 @@ Bloqueios:
 - `DELETE /api/owner/time-off/{id}` → `204`
 - `allDay` é `true` quando o bloqueio cobre exatamente de 00:00 local de um dia a 00:00 local de outro dia.
 
+`GET /api/owner/car-wash` e `PUT /api/owner/car-wash` agora incluem `whatsappNotificationsEnabled: boolean` (padrão `true`).
+No PUT o campo é opcional: ausente mantém o valor atual.
+
 Autenticação: `fields` do signup: `carWashName`, `slug`, `email`, `password`, `ownerWhatsapp`.
 
 ### Uso a partir de páginas (server components)
@@ -174,4 +282,32 @@ Páginas renderizadas no servidor NÃO chamam a própria API por HTTP. Elas impo
 `src/server/` (somente leitura para o frontend):
 - `getPublicCarWash(slug)` → mesmo corpo do `GET /api/public/car-washes/{slug}` ou `null`.
 - `getCurrentOwner()` → `{ owner, carWash }` ou `null`, lendo o cookie via `cookies()` de `next/headers`.
+- `getPublicBooking(token)` (`src/server/public/booking.ts`) → mesmo corpo do `GET /api/public/bookings/{token}` ou `null`
+  (também `null` quando o link expirou).
+- `src/proxy.ts` responde 404 real para `/l/{slug}` de slug inexistente e `/reserva/{token}` inválido ou expirado.
+- Cache da página pública: use `cacheTag(`car-wash:${slug}`)` no lookup em cache de `/l/[slug]`. O backend chama
+  `revalidateTag("car-wash:{slug}", { expire: 0 })` a cada mutação do dono (perfil, serviços, boxes, horários, bloqueios, conta).
 Componentes de cliente (`"use client"`) continuam chamando a API por `fetch` com caminho relativo.
+
+## Deploy (Vercel)
+
+Hospedagem decidida: Vercel + PostgreSQL gerenciado. Variáveis de ambiente (Production):
+
+| Variável | Obrigatória | Uso |
+|----------|-------------|-----|
+| `DATABASE_URL` | sim | conexão PostgreSQL (use a URL com pooler se o provedor oferecer) |
+| `BOOKING_TOKEN_SECRET` | sim | 32+ caracteres aleatórios; assina os links `/reserva/{token}` e o HMAC dos limites. Trocar invalida os links já enviados |
+| `CRON_SECRET` | sim | habilita `/api/internal/maintenance`; a Vercel a envia como `Authorization: Bearer ${CRON_SECRET}` nas chamadas do cron |
+| `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` | não | na Vercel deixe vazias (usa `x-vercel-forwarded-for`); defina só se houver outro proxy na frente |
+
+| `WHATSAPP_PROVIDER` | não | `log` (padrão: só registra no log, nada é enviado) ou `meta` |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG` | com `meta` | credenciais da WhatsApp Cloud API; idioma padrão `pt_BR` |
+| `APP_BASE_URL` | sim, para os links | URL pública (ex.: `https://lavajato.app`); monta o link `/reserva/{token}` nas mensagens |
+
+Templates Meta (nomes em `src/server/notifications/templates.ts`), todos com 4 variáveis: `{{1}}` primeiro nome, `{{2}}` lava-jato, `{{3}}` data e hora (ex. `28/11 às 09:00`), `{{4}}` link.
+
+Cron de avisos: `*/10 * * * *` em `/api/internal/notifications/dispatch`. Cron de frequência menor que diária exige o plano Pro da
+Vercel (o Hobby só aceita 1x/dia e o deploy falha); no Hobby use um cron externo chamando o endpoint com o Bearer.
+
+Cron: `vercel.json` na raiz chama `GET /api/internal/maintenance` todo dia às 06:00 UTC (purga LGPD, sessões e limites
+vencidos). Migrações: rodar `npx prisma migrate deploy` no build ou no pipeline (não `migrate dev`).

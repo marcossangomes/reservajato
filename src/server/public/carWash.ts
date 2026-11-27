@@ -17,13 +17,13 @@ export async function findActiveService(carWashId: string, serviceId: string) {
 export async function getPublicCarWash(slug: string) {
   const carWash = await db.carWash.findUnique({ where: { slug } });
   if (!carWash) return null;
-  const [services, bayCount, hoursCount] = await Promise.all([
+  const [services, bayCount, hours] = await Promise.all([
     db.service.findMany({
       where: { carWashId: carWash.id, active: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
     db.bay.count({ where: { carWashId: carWash.id, active: true } }),
-    db.businessHours.count({ where: { carWashId: carWash.id } }),
+    db.businessHours.findMany({ where: { carWashId: carWash.id }, orderBy: { weekday: "asc" } }),
   ]);
   return {
     carWash: {
@@ -31,8 +31,23 @@ export async function getPublicCarWash(slug: string) {
       name: carWash.name,
       ownerWhatsapp: carWash.ownerWhatsapp,
       timezone: carWash.timezone,
-      acceptingBookings: services.length > 0 && bayCount > 0 && hoursCount > 0,
+      addressLine: carWash.addressLine,
+      neighborhood: carWash.neighborhood,
+      city: carWash.city,
+      state: carWash.state,
+      instagram: carWash.instagram,
+      about: carWash.about,
+      autoConfirmBookings: carWash.autoConfirmBookings,
+      whatsappNotificationsEnabled: carWash.whatsappNotificationsEnabled,
+      acceptingBookings: services.length > 0 && bayCount > 0 && hours.length > 0,
     },
+    businessHours: hours.map((h) => ({
+      weekday: h.weekday,
+      opensAt: h.opensAt,
+      closesAt: h.closesAt,
+      breakStart: h.breakStart,
+      breakEnd: h.breakEnd,
+    })),
     services: services.map((s) => ({
       id: s.id,
       name: s.name,

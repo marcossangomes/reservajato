@@ -20,14 +20,48 @@ enum BookingStatus {
   @@map("booking_status")
 }
 
+enum CancelledBy {
+  OWNER
+  CUSTOMER
+
+  @@map("cancelled_by")
+}
+
+enum NotificationKind {
+  BOOKING_RECEIVED
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED_BY_OWNER
+  CAR_READY
+  REMINDER
+
+  @@map("notification_kind")
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+
+  @@map("notification_status")
+}
+
 model CarWash {
-  id            String   @id @default(cuid())
-  slug          String   @unique
-  name          String
-  timezone      String   @default("America/Sao_Paulo")
-  ownerWhatsapp String   @map("owner_whatsapp")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                           String   @id @default(cuid())
+  slug                         String   @unique
+  name                         String
+  timezone                     String   @default("America/Sao_Paulo")
+  ownerWhatsapp                String   @map("owner_whatsapp")
+  addressLine                  String?  @map("address_line")
+  neighborhood                 String?
+  city                         String?
+  state                        String? // two-letter UF, uppercase
+  instagram                    String? // handle without "@", lowercase
+  about                        String?
+  autoConfirmBookings          Boolean  @default(false) @map("auto_confirm_bookings")
+  whatsappNotificationsEnabled Boolean  @default(true) @map("whatsapp_notifications_enabled")
+  createdAt                    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   owner         Owner?
   services      Service[]
@@ -129,30 +163,38 @@ model Customer {
 }
 
 model Booking {
-  id              String        @id @default(cuid())
-  carWashId       String        @map("car_wash_id")
-  serviceId       String        @map("service_id")
-  bayId           String        @map("bay_id")
-  customerId      String        @map("customer_id")
-  startsAt        DateTime      @map("starts_at") @db.Timestamptz(3)
-  endsAt          DateTime      @map("ends_at") @db.Timestamptz(3)
-  durationMinutes Int           @map("duration_minutes") // copied from Service at creation
-  priceCents      Int           @map("price_cents") // copied from Service at creation
-  status          BookingStatus @default(PENDING)
-  idempotencyKey  String        @unique @map("idempotency_key")
-  plate           String?
-  carModel        String?       @map("car_model")
-  confirmedAt     DateTime?     @map("confirmed_at") @db.Timestamptz(3)
-  readyAt         DateTime?     @map("ready_at") @db.Timestamptz(3)
-  cancelledAt     DateTime?     @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason    String?       @map("cancel_reason")
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String        @id @default(cuid())
+  carWashId        String        @map("car_wash_id")
+  serviceId        String        @map("service_id")
+  bayId            String        @map("bay_id")
+  customerId       String?       @map("customer_id") // null after anonymization
+  customerName     String        @default("") @map("customer_name") // snapshot taken at creation
+  customerWhatsapp String        @default("") @map("customer_whatsapp") // snapshot taken at creation
+  anonymizedAt     DateTime?     @map("anonymized_at") @db.Timestamptz(3)
+  whatsappOptIn    Boolean       @default(false) @map("whatsapp_opt_in") // customer consent for WhatsApp notices
+  whatsappOptInAt  DateTime?     @map("whatsapp_opt_in_at") @db.Timestamptz(3)
+  whatsappOptOutAt DateTime?     @map("whatsapp_opt_out_at") @db.Timestamptz(3)
+  startsAt         DateTime      @map("starts_at") @db.Timestamptz(3)
+  endsAt           DateTime      @map("ends_at") @db.Timestamptz(3)
+  durationMinutes  Int           @map("duration_minutes") // copied from Service at creation
+  priceCents       Int           @map("price_cents") // copied from Service at creation
+  status           BookingStatus @default(PENDING)
+  idempotencyKey   String        @unique @map("idempotency_key")
+  plate            String?
+  carModel         String?       @map("car_model")
+  confirmedAt      DateTime?     @map("confirmed_at") @db.Timestamptz(3)
+  readyAt          DateTime?     @map("ready_at") @db.Timestamptz(3)
+  cancelledAt      DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason     String?       @map("cancel_reason")
+  cancelledBy      CancelledBy?  @map("cancelled_by")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  carWash  CarWash  @relation(fields: [carWashId], references: [id], onDelete: Cascade)
-  service  Service  @relation(fields: [serviceId], references: [id])
-  bay      Bay      @relation(fields: [bayId], references: [id])
-  customer Customer @relation(fields: [customerId], references: [id])
+  carWash       CarWash        @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  service       Service        @relation(fields: [serviceId], references: [id])
+  bay           Bay            @relation(fields: [bayId], references: [id])
+  customer      Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  notifications Notification[]
 
   @@index([bayId, startsAt])
   @@index([carWashId, startsAt])
@@ -170,4 +212,44 @@ model Session {
 
   @@index([ownerId])
   @@map("session")
+}
+
+/// One row per counted attempt, shared by every app instance. Old rows are purged opportunistically.
+model RateLimitHit {
+  id        String   @id @default(cuid())
+  bucket    String // e.g. "login:email:<sha256>", "login:ip:<ip>"
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([bucket, createdAt])
+  @@index([createdAt])
+  @@map("rate_limit_hit")
+}
+
+/// Server-side secrets generated on first use (e.g. the HMAC key of booking manage tokens).
+model AppSecret {
+  name      String   @id
+  value     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("app_secret")
+}
+
+/// Outbox of customer notifications. UNIQUE(booking_id, kind) guarantees a notice is never sent twice.
+model Notification {
+  id                String             @id @default(cuid())
+  bookingId         String             @map("booking_id")
+  kind              NotificationKind
+  status            NotificationStatus @default(PENDING)
+  attempts          Int                @default(0)
+  lastError         String?            @map("last_error")
+  providerMessageId String?            @map("provider_message_id")
+  sendAfter         DateTime           @default(now()) @map("send_after") @db.Timestamptz(3)
+  sentAt            DateTime?          @map("sent_at") @db.Timestamptz(3)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, kind])
+  @@index([status, sendAfter])
+  @@map("notification")
 }

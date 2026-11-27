@@ -69,6 +69,9 @@ export function getAvailableSlots(input: AvailabilityInput): AvailableSlot[] {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
     throw new RangeError("now must be a valid Date");
   }
+  if (input.earliestStart !== undefined && Number.isNaN(input.earliestStart.getTime())) {
+    throw new RangeError("earliestStart must be a valid Date");
+  }
   const seenWeekdays = new Set<number>();
   for (const item of businessHours) {
     if (seenWeekdays.has(item.weekday)) {
@@ -96,6 +99,7 @@ export function getAvailableSlots(input: AvailabilityInput): AvailableSlot[] {
     for (let minutes = firstStart; minutes + serviceDurationMinutes <= segmentEnd; minutes += step) {
       const startsAt = localToUtc(date, minutes, timezone);
       if (startsAt.getTime() <= now.getTime()) continue;
+      if (input.earliestStart && startsAt.getTime() < input.earliestStart.getTime()) continue;
       const endsAt = new Date(startsAt.getTime() + durationMs);
 
       const blocked = timeOff.some(

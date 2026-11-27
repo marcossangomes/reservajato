@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { addDays, localToUtc, parseLocalDate, toLocalTime } from "@/lib/scheduling/timezone";
+import { instantSchema, localDateSchema } from "@/server/dates";
+import { addDays, localToUtc, toLocalTime } from "@/lib/scheduling/timezone";
 import { db } from "@/server/db";
 import { ApiError, parse } from "@/server/http";
 import type { OwnerSession } from "@/server/auth/session";
@@ -9,22 +10,12 @@ const reason = z.string().trim().max(200, "Motivo muito longo.").optional();
 
 const bodySchema = z.union([
   z.object({
-    date: z
-      .string({ error: "Data inválida." })
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.")
-      .refine((value) => {
-        try {
-          parseLocalDate(value);
-          return true;
-        } catch {
-          return false;
-        }
-      }, "Data inválida."),
+    date: localDateSchema(),
     reason,
   }),
   z.object({
-    startsAt: z.iso.datetime({ error: "Início inválido." }),
-    endsAt: z.iso.datetime({ error: "Fim inválido." }),
+    startsAt: instantSchema("Início inválido."),
+    endsAt: instantSchema("Fim inválido."),
     reason,
   }),
 ]);

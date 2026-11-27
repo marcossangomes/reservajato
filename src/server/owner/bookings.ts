@@ -1,21 +1,13 @@
 import { z } from "zod";
-import { addDays, localToUtc, parseLocalDate } from "@/lib/scheduling/timezone";
+import { localDateSchema } from "@/server/dates";
+import { addDays, localToUtc } from "@/lib/scheduling/timezone";
 import { db } from "@/server/db";
+import { enqueueNotification, scheduleDispatch } from "@/server/notifications/outbox";
 import { ApiError, parse } from "@/server/http";
 import type { OwnerSession } from "@/server/auth/session";
 import { ownerBookingInclude, serializeOwnerBooking } from "./serialize";
 
-const dateSchema = z
-  .string({ error: "Data inválida." })
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.")
-  .refine((value) => {
-    try {
-      parseLocalDate(value);
-      return true;
-    } catch {
-      return false;
-    }
-  }, "Data inválida.");
+const dateSchema = localDateSchema();
 
 export async function listDayBookings(session: OwnerSession, rawDate: string | null) {
   const date = parse(z.object({ date: dateSchema }), { date: rawDate ?? undefined }).date;
@@ -60,14 +52,21 @@ export async function transitionBooking(
   const rule = TRANSITIONS[action];
   const body = action === "cancel" ? parse(cancelBodySchema, rawBody) : undefined;
 
-  const result = await db.booking.updateMany({
-    where: { id, carWashId: carWash.id, status: { in: [...rule.from] } },
-    data: {
-      status: rule.to,
-      [rule.stamp]: new Date(),
-      ...(action === "cancel" && { cancelReason: body?.reason || null }),
-    },
+  const NOTICE_KIND = { confirm: "BOOKING_CONFIRMED", ready: "CAR_READY", cancel: "BOOKING_CANCELLED_BY_OWNER" } as const;
+  // The status change and its notice are queued together; a failed notice never undoes the change.
+  const result = await db.$transaction(async (tx) => {
+    const updated = await tx.booking.updateMany({
+      where: { id, carWashId: carWash.id, status: { in: [...rule.from] } },
+      data: {
+        status: rule.to,
+        [rule.stamp]: new Date(),
+        ...(action === "cancel" && { cancelReason: body?.reason || null, cancelledBy: "OWNER" as const }),
+      },
+    });
+    if (updated.count > 0) await enqueueNotification(tx, id, NOTICE_KIND[action]);
+    return updated;
   });
+  if (result.count > 0) scheduleDispatch();
 
   const booking = await db.booking.findFirst({
     where: { id, carWashId: carWash.id },

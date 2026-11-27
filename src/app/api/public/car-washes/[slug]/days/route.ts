@@ -9,7 +9,7 @@ export async function GET(
   request: Request,
   ctx: RouteContext<"/api/public/car-washes/[slug]/days">,
 ) {
-  return handle(async () => {
+  return handle(request, async () => {
     const { slug } = await ctx.params;
     const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) throw validationError(query.error);

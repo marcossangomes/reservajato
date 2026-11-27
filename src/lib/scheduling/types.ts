@@ -32,6 +32,7 @@ export interface AvailabilityInput {
   timeOff: TimeOffRange[];
   bookings: ExistingBooking[];
   slotStepMinutes?: number; // default 20; slot starts are local multiples of this from 00:00
+  earliestStart?: Date; // optional UTC instant; slots starting before it are dropped (e.g. now + minimum lead)
   bookingWindowDays?: number; // default 14; dates after today + 14 (local) return []
 }
 

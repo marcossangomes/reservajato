@@ -1,9 +1,13 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { instantSchema } from "@/server/dates";
 import { toLocalDate, toLocalTime } from "@/lib/scheduling/timezone";
 import { db } from "@/server/db";
 import { ApiError, validationError } from "@/server/http";
 import { slotsForDate } from "@/server/public/availability";
+import { manageTokenFor } from "@/server/booking/manageToken";
+import { enqueueNotification, scheduleDispatch } from "@/server/notifications/outbox";
+import { consumeHits, refundHits } from "@/server/rateLimit";
 import { findActiveService, findCarWashBySlug } from "@/server/public/carWash";
 
 // Plates are normalized (uppercase, no hyphen or spaces) before validation: ABC1234 or ABC1D23.
@@ -11,7 +15,7 @@ const PLATE_PATTERN = /^[A-Z]{3}\d{4}$|^[A-Z]{3}\d[A-Z]\d{2}$/;
 
 export const createBookingSchema = z.object({
   serviceId: z.string({ error: "Escolha um serviço." }).min(1, "Escolha um serviço."),
-  startsAt: z.iso.datetime({ error: "Horário inválido." }),
+  startsAt: instantSchema("Horário inválido."),
   customer: z.object(
     {
       name: z
@@ -38,10 +42,10 @@ export const createBookingSchema = z.object({
     .max(80, "Modelo muito longo.")
     .optional()
     .or(z.literal("").transform(() => undefined)),
+  whatsappOptIn: z.boolean({ error: "Valor inválido." }).optional().default(false),
   idempotencyKey: z
     .string({ error: "Chave de envio inválida." })
-    .min(8, "Chave de envio inválida.")
-    .max(100, "Chave de envio inválida."),
+    .uuid("Chave de envio inválida."),
 });
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
@@ -49,7 +53,8 @@ export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 const bookingInclude = { bay: true, service: true } as const;
 type BookingWithRelations = Prisma.BookingGetPayload<{ include: typeof bookingInclude }>;
 
-function serialize(booking: BookingWithRelations, timezone: string) {
+async function serialize(booking: BookingWithRelations, timezone: string) {
+  const manageToken = await manageTokenFor(booking.id);
   return {
     id: booking.id,
     status: booking.status,
@@ -58,6 +63,7 @@ function serialize(booking: BookingWithRelations, timezone: string) {
     localDate: toLocalDate(booking.startsAt, timezone),
     localTime: toLocalTime(booking.startsAt, timezone),
     bayName: booking.bay.name,
+    manageToken: manageToken,
     service: {
       name: booking.service.name,
       durationMinutes: booking.durationMinutes,
@@ -78,7 +84,15 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-export async function createPublicBooking(slug: string, rawBody: unknown, now: Date) {
+const BOOKING_WINDOW_MS = 60 * 60 * 1000;
+const BOOKING_MAX_PER_IP = 20; // generous: mobile carriers share IPs (CGNAT)
+
+const MAX_ACTIVE_BOOKINGS_PER_WHATSAPP = 3;
+/** Ceiling of new public bookings per car wash per hour, across all clients (SEC-03). */
+export const MAX_PUBLIC_BOOKINGS_PER_CAR_WASH_PER_HOUR = 30;
+
+/** `ipKey` (hashed client IP) enables the per-IP limit of new bookings per car wash; omit it to skip the limit. */
+export async function createPublicBooking(slug: string, rawBody: unknown, now: Date, ipKey?: string) {
   const parsed = createBookingSchema.safeParse(rawBody);
   if (!parsed.success) throw validationError(parsed.error);
   const input = parsed.data;
@@ -94,9 +108,49 @@ export async function createPublicBooking(slug: string, rawBody: unknown, now: D
         idempotencyKey: "Chave de envio inválida.",
       });
     }
-    return { status: 200, booking: serialize(existing, carWash.timezone) };
+    // Only hand the manage token back when the replay matches the original request.
+    const sameRequest =
+      existing.customerWhatsapp === input.customer.whatsapp &&
+      existing.serviceId === input.serviceId &&
+      existing.startsAt.getTime() === new Date(input.startsAt).getTime();
+    if (!sameRequest) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Chave de envio inválida.", {
+        idempotencyKey: "Chave de envio inválida.",
+      });
+    }
+    return { status: 200, booking: await serialize(existing, carWash.timezone) };
   }
 
+  // Idempotent replays returned above and do not count; only new bookings do. The hit is charged
+  // atomically before the work and given back when no new booking comes out of it.
+  const hitIds = await consumeHits([
+    {
+      bucket: `booking:${carWash.id}:total`,
+      limit: MAX_PUBLIC_BOOKINGS_PER_CAR_WASH_PER_HOUR,
+      windowMs: BOOKING_WINDOW_MS,
+    },
+    ...(ipKey
+      ? [{ bucket: `booking:${carWash.id}:ip:${ipKey}`, limit: BOOKING_MAX_PER_IP, windowMs: BOOKING_WINDOW_MS }]
+      : []),
+  ]);
+  try {
+    const result = await placeBooking(carWash, input, now, findExisting);
+    if (result.status !== 201) await refundHits(hitIds);
+    return result;
+  } catch (error) {
+    await refundHits(hitIds);
+    throw error;
+  }
+}
+
+type CarWashRow = NonNullable<Awaited<ReturnType<typeof findCarWashBySlug>>>;
+
+async function placeBooking(
+  carWash: CarWashRow,
+  input: CreateBookingInput,
+  now: Date,
+  findExisting: () => Promise<BookingWithRelations | null>,
+) {
   const service = await findActiveService(carWash.id, input.serviceId);
   const startsAt = new Date(input.startsAt);
   const localDate = toLocalDate(startsAt, carWash.timezone);
@@ -123,36 +177,63 @@ export async function createPublicBooking(slug: string, rawBody: unknown, now: D
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const created = await db.$transaction(async (tx) => {
+          // Serialize bookings of the same phone number so the active-booking cap cannot be raced.
+          await tx.$executeRaw(
+            Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`whatsapp:${carWash.id}:${input.customer.whatsapp}`}))`,
+          );
+          const activeCount = await tx.booking.count({
+            where: {
+              carWashId: carWash.id,
+              customerWhatsapp: input.customer.whatsapp,
+              status: { in: ["PENDING", "CONFIRMED"] },
+              startsAt: { gt: now },
+            },
+          });
+          if (activeCount >= MAX_ACTIVE_BOOKINGS_PER_WHATSAPP) {
+            throw new ApiError(
+              409,
+              "TOO_MANY_ACTIVE_BOOKINGS",
+              "Não foi possível concluir esta reserva online. Fale com o lava-jato pelo WhatsApp para agendar.",
+            );
+          }
           const customer = await tx.customer.upsert({
             where: { carWashId_whatsapp: { carWashId: carWash.id, whatsapp: input.customer.whatsapp } },
             create: { carWashId: carWash.id, name: input.customer.name, whatsapp: input.customer.whatsapp },
-            update: { name: input.customer.name },
+            update: {}, // never rewrite the name from the public form: bookings keep their own snapshot
           });
-          return tx.booking.create({
+          const booking = await tx.booking.create({
             data: {
               carWashId: carWash.id,
               serviceId: service.id,
               bayId,
               customerId: customer.id,
+              customerName: input.customer.name,
+              customerWhatsapp: input.customer.whatsapp,
               startsAt: slot.startsAt,
               endsAt: slot.endsAt,
               durationMinutes: service.durationMinutes,
               priceCents: service.priceCents,
-              status: "PENDING",
+              status: carWash.autoConfirmBookings ? "CONFIRMED" : "PENDING",
+              confirmedAt: carWash.autoConfirmBookings ? new Date() : null,
               idempotencyKey: input.idempotencyKey,
               plate: input.plate ?? null,
               carModel: input.carModel ?? null,
+              whatsappOptIn: input.whatsappOptIn,
+              whatsappOptInAt: input.whatsappOptIn ? new Date() : null,
             },
             include: bookingInclude,
           });
+          await enqueueNotification(tx, booking.id, carWash.autoConfirmBookings ? "BOOKING_CONFIRMED" : "BOOKING_RECEIVED");
+          return booking;
         });
-        return { status: 201, booking: serialize(created, carWash.timezone) };
+        scheduleDispatch();
+        return { status: 201, booking: await serialize(created, carWash.timezone) };
       } catch (error) {
         if (isExclusionViolation(error)) break; // bay taken, try the next one
         if (isUniqueViolation(error)) {
           // Same idempotency key raced in, or concurrent customer upsert: look again, else retry once.
           const raced = await findExisting();
-          if (raced) return { status: 200, booking: serialize(raced, carWash.timezone) };
+          if (raced) return { status: 200, booking: await serialize(raced, carWash.timezone) };
           continue;
         }
         throw error;

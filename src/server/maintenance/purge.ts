@@ -1,0 +1,61 @@
+import { db } from "@/server/db";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Personal data in a booking is anonymized this long after the booking started (12 months). */
+const BOOKING_RETENTION_DAYS = 365;
+const RATE_LIMIT_RETENTION_MS = DAY_MS;
+
+export const ANONYMIZED_NAME = "Cliente anonimizado";
+
+export interface PurgeResult {
+  anonymizedBookings: number;
+  deletedNotifications: number;
+  deletedCustomers: number;
+  deletedSessions: number;
+  deletedRateLimitHits: number;
+}
+
+/**
+ * Retention job (LGPD). Idempotent and safe to run concurrently:
+ * - bookings that started more than 12 months ago lose name, WhatsApp, plate, car model and cancel reason (status
+ *   and times stay for metrics);
+ * - customers without any booking left are deleted (a one-day grace protects a customer that is
+ *   being created together with its first booking);
+ * - expired sessions and rate-limit rows older than 24 h are deleted.
+ */
+export async function purgeExpiredData(now: Date): Promise<PurgeResult> {
+  const bookingCutoff = new Date(now.getTime() - BOOKING_RETENTION_DAYS * DAY_MS);
+  // Notices of bookings about to be anonymized go first (they reference a phone number indirectly).
+  const notifications = await db.notification.deleteMany({
+    where: { booking: { startsAt: { lt: bookingCutoff }, anonymizedAt: null } },
+  });
+  const anonymized = await db.booking.updateMany({
+    where: { startsAt: { lt: bookingCutoff }, anonymizedAt: null },
+    data: {
+      customerName: ANONYMIZED_NAME,
+      customerWhatsapp: "",
+      plate: null,
+      carModel: null,
+      cancelReason: null,
+      whatsappOptIn: false,
+      whatsappOptInAt: null,
+      whatsappOptOutAt: null,
+      customerId: null,
+      anonymizedAt: now,
+    },
+  });
+  const customers = await db.customer.deleteMany({
+    where: { bookings: { none: {} }, createdAt: { lt: new Date(now.getTime() - DAY_MS) } },
+  });
+  const sessions = await db.session.deleteMany({ where: { expiresAt: { lt: now } } });
+  const hits = await db.rateLimitHit.deleteMany({
+    where: { createdAt: { lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_MS) } },
+  });
+  return {
+    anonymizedBookings: anonymized.count,
+    deletedNotifications: notifications.count,
+    deletedCustomers: customers.count,
+    deletedSessions: sessions.count,
+    deletedRateLimitHits: hits.count,
+  };
+}
