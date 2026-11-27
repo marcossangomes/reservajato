@@ -17,6 +17,9 @@ export const CAR_WASH_NAME = "Lava-jato E2E";
 export const OWNER_EMAIL = "owner@e2e-lavajato.test";
 export const OWNER_PASSWORD = "e2e-password-123";
 export const OWNER_WHATSAPP = "11999990000";
+/** CarWash without services, bays or business hours (US01.6). */
+export const NOT_READY_SLUG = "e2e-sem-servico";
+export const PAST_CUSTOMER = "Cliente Passado";
 
 /** Service names are user-facing data, so they read like a real Brazilian car wash. */
 export const SIMPLE_WASH = { name: "Lavagem simples", durationMinutes: 40, priceCents: 4000 };
@@ -73,7 +76,11 @@ export interface ScenarioDays {
   cancel: string;
   block: string;
   timezone: string;
+  noSlots: string;
   sunday: string;
+  /** Yesterday (seeded booking) and the day before (no bookings), for the owner agenda. */
+  yesterday: string;
+  twoDaysAgo: string;
 }
 
 /** Distinct open days from tomorrow on, plus the next Sunday, all inside the window. */
@@ -86,9 +93,20 @@ export function scenarioDays(): ScenarioDays {
     if (weekdayOf(date) === 0) sunday ??= date;
     else open.push(date);
   }
-  if (open.length < 6 || !sunday) throw new Error("E2E scenario: not enough days in the booking window");
-  const [customer, conflict, owner, cancel, block, timezone] = open;
-  return { customer, conflict, owner, cancel, block, timezone, sunday };
+  if (open.length < 7 || !sunday) throw new Error("E2E scenario: not enough days in the booking window");
+  const [customer, conflict, owner, cancel, block, timezone, noSlots] = open;
+  return {
+    customer,
+    conflict,
+    owner,
+    cancel,
+    block,
+    timezone,
+    noSlots,
+    sunday,
+    yesterday: addDays(today, -1),
+    twoDaysAgo: addDays(today, -2),
+  };
 }
 
 /** UTC ISO string of a local date and "HH:mm" in Sao Paulo (fixed -03:00, no DST since 2019). */

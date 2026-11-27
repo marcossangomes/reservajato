@@ -10,7 +10,9 @@ import {
   E2E_DATABASE_URL,
   OWNER_EMAIL,
   OWNER_PASSWORD,
+  NOT_READY_SLUG,
   OWNER_WHATSAPP,
+  PAST_CUSTOMER,
   POLISHING,
   SIMPLE_WASH,
   SLUG,
@@ -87,6 +89,31 @@ export default async function globalSetup(): Promise<void> {
         },
       });
     }
+
+    // US07.8: a past booking, visible when the owner goes back one day.
+    const pastCustomer = await db.customer.create({
+      data: { carWashId: carWash.id, name: PAST_CUSTOMER, whatsapp: "11977770001" },
+    });
+    const pastStart = localIso(days.yesterday, "09:00");
+    await db.booking.create({
+      data: {
+        carWashId: carWash.id,
+        serviceId: simpleWash.id,
+        bayId: box1.id,
+        customerId: pastCustomer.id,
+        startsAt: new Date(pastStart),
+        endsAt: addMinutesIso(pastStart, SIMPLE_WASH.durationMinutes),
+        durationMinutes: SIMPLE_WASH.durationMinutes,
+        priceCents: SIMPLE_WASH.priceCents,
+        status: "READY",
+        idempotencyKey: randomUUID(),
+      },
+    });
+
+    // US01.6: a CarWash that was just created (no service, bay or business hours).
+    await db.carWash.create({
+      data: { slug: NOT_READY_SLUG, name: "Lava-jato Novo E2E", timezone: TIME_ZONE, ownerWhatsapp: "11999990001" },
+    });
   } finally {
     await db.$disconnect();
   }

@@ -17,6 +17,7 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 import "./publicBookings.suite";
 import "./owner.suite";
+import "./ownerSettings.suite";
 
 if (!isTestDatabaseConfigured()) {
   console.warn(

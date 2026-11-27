@@ -14,6 +14,10 @@ import { POST as readyRoute } from "@/app/api/owner/bookings/[id]/ready/route";
 import { GET as listBookingsRoute } from "@/app/api/owner/bookings/route";
 import { DELETE as deleteTimeOffRoute } from "@/app/api/owner/time-off/[id]/route";
 import { GET as listTimeOffRoute, POST as createTimeOffRoute } from "@/app/api/owner/time-off/route";
+import { POST as signupRoute } from "@/app/api/auth/signup/route";
+import { GET as getBusinessHoursRoute, PUT as putBusinessHoursRoute } from "@/app/api/owner/business-hours/route";
+import { PATCH as patchServiceRoute } from "@/app/api/owner/services/[id]/route";
+import { GET as listServicesRoute, POST as createServiceRoute } from "@/app/api/owner/services/route";
 import { hashPassword } from "@/server/auth/password";
 import type { P8CarWash } from "./p8CarWash";
 import type { ApiErrorBody, ApiResponse } from "./publicApi";
@@ -179,5 +183,59 @@ export async function deleteTimeOff(cookie: string | null, id: string) {
       buildRequest("DELETE", `/api/owner/time-off/${id}`, cookie),
       idContext(id) as Parameters<typeof deleteTimeOffRoute>[1],
     ),
+  );
+}
+
+export interface ServiceDto {
+  id: string;
+  name: string;
+  durationMinutes: number;
+  priceCents: number;
+  active: boolean;
+}
+
+export interface BusinessHoursRuleDto {
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+  breakStart?: string | null;
+  breakEnd?: string | null;
+}
+
+export async function signup(body: unknown) {
+  const response = await toOwnerResponse<{ owner: { id: string; email: string }; carWash: { slug: string } }>(
+    await signupRoute(buildRequest("POST", "/api/auth/signup", null, body)),
+  );
+  return { ...response, cookie: cookieFromSetCookie(response.setCookie) };
+}
+
+export async function listServices(cookie: string | null) {
+  return toOwnerResponse<{ services: ServiceDto[] }>(await listServicesRoute(buildRequest("GET", "/api/owner/services", cookie)));
+}
+
+export async function createService(cookie: string | null, body: unknown) {
+  return toOwnerResponse<{ service: ServiceDto }>(
+    await createServiceRoute(buildRequest("POST", "/api/owner/services", cookie, body)),
+  );
+}
+
+export async function patchService(cookie: string | null, id: string, body: unknown) {
+  return toOwnerResponse<{ service: ServiceDto }>(
+    await patchServiceRoute(
+      buildRequest("PATCH", `/api/owner/services/${id}`, cookie, body),
+      idContext(id) as Parameters<typeof patchServiceRoute>[1],
+    ),
+  );
+}
+
+export async function getBusinessHours(cookie: string | null) {
+  return toOwnerResponse<{ rules: BusinessHoursRuleDto[] }>(
+    await getBusinessHoursRoute(buildRequest("GET", "/api/owner/business-hours", cookie)),
+  );
+}
+
+export async function putBusinessHours(cookie: string | null, rules: BusinessHoursRuleDto[]) {
+  return toOwnerResponse<{ rules: BusinessHoursRuleDto[] }>(
+    await putBusinessHoursRoute(buildRequest("PUT", "/api/owner/business-hours", cookie, { rules })),
   );
 }
