@@ -1,6 +1,6 @@
 /**
  * Calls the public route handlers directly (no HTTP server), with hand-built Requests.
- * Request and response shapes follow docs/api.md ("Público (cliente, sem login)").
+ * Request and response shapes follow the public (no login) section of docs/api.md.
  */
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";

@@ -5,7 +5,8 @@
  * dedicated "lavajato_test" database, so a missing or wrong variable can never
  * wipe the development database.
  */
-import { db } from "@/server/db";
+// Relative path (not "@/server/db") so the Playwright global setup can load it too.
+import { db } from "../../../src/server/db";
 
 export { db };
 

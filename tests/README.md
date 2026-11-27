@@ -6,28 +6,39 @@ Dona: qa. Tudo que é código aqui fica em inglês; esta documentação fica em 
 |---|---|---|
 | `tests/scheduling/` | Função pura `getAvailableSlots` (US03, US05, US06.4 a–f) | Não |
 | `tests/api/` | Route handlers da API pública e do dono (US01, US02.4/5, US03.5/6, US06, US07, US08) | Sim, `lavajato_test` |
+| `e2e/` | Fluxo no celular (360x740) com `next build && next start` na porta 3100 | Sim, `lavajato_test` |
 | `tests/helpers/` | Fuso (`localToUtc`, `toLocalTime`…) e fixtures do cenário P8 | — |
 
 ## Banco de testes `lavajato_test`
 
-Os testes de API usam um banco **separado** no mesmo Postgres do desenvolvimento
-(usuário `lavajato`, senha `dev`). Eles apagam todas as tabelas antes de cada teste
-(`TRUNCATE`), por isso o helper se recusa a rodar se `DATABASE_URL` não apontar
-exatamente para o banco `lavajato_test`.
+Os testes de API e o E2E usam um banco **separado** no mesmo Postgres do desenvolvimento
+(usuário `lavajato`, senha `dev`). Eles apagam os dados antes de cada teste, por isso o helper
+se recusa a rodar se `DATABASE_URL` não apontar exatamente para o banco `lavajato_test`.
 
 ```bash
-export TEST_DATABASE_URL="postgresql://lavajato:dev@localhost:5432/lavajato_test"
+export TEST_DATABASE_URL="postgresql://lavajato:dev@localhost:5432/lavajato_test?schema=public"
 
-# 1. Criar (se não existir) e aplicar as migrações. APAGA os dados do lavajato_test.
-DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate reset --force --skip-seed
+# Banco novo ou vazio: cria as tabelas sem apagar nada.
+DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy
+
+# Migração nova em prisma/migrations/: o mesmo comando aplica só as pendentes.
+DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy
+
+# Conferir:
+DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate status
 ```
 
-- O `migrate reset` cria o banco se ele não existir (o usuário `lavajato` precisa de `CREATEDB`).
-- Rode de novo sempre que entrar uma migração nova em `prisma/migrations/`.
-- O Prisma bloqueia o `migrate reset` quando quem chama é um agente de IA. Nesse caso, uma
-  pessoa precisa rodar o comando ou dar consentimento explícito. Num banco recém-criado e vazio,
-  o equivalente sem apagar nada é `DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate deploy`.
+- Se o banco ainda não existir: `docker exec lavajato-db createdb -U lavajato lavajato_test`
+  (ou deixe o Prisma criar; o usuário `lavajato` precisa de `CREATEDB`).
+- `prisma migrate reset` **apaga tudo** e o Prisma bloqueia esse comando quando quem chama é um
+  agente de IA. Só uma pessoa roda, e só se o banco de testes ficar inconsistente.
 - **Nunca** use a URL do banco de desenvolvimento (`.env`) nesses comandos.
+- A limpeza entre testes (`resetDatabase` em `tests/api/helpers/testDatabase.ts`) faz `DELETE`
+  tabela por tabela, dos filhos para os pais (`booking` → `session` → `customer` → `time_off` →
+  `business_hours` → `service` → `bay` → `owner` → `car_wash`), numa transação. Não usa `TRUNCATE`:
+  ele regrava e faz fsync de cada tabela e levava segundos por teste no volume Docker/WSL.
+  Se aparecer uma tabela nova no schema, o helper falha avisando que precisa entrar na lista.
+- Testes de integração e E2E **nunca** rodam ao mesmo tempo: os dois usam o `lavajato_test`.
 
 ## Como rodar
 
@@ -35,6 +46,7 @@ DATABASE_URL="$TEST_DATABASE_URL" npx prisma migrate reset --force --skip-seed
 npm test                                                  # unidade; API é PULADA sem o banco de testes
 DATABASE_URL="$TEST_DATABASE_URL" npm test                # unidade + API
 DATABASE_URL="$TEST_DATABASE_URL" npx vitest run tests/api  # só API
+npm run e2e                                               # E2E (Playwright); usa o lavajato_test sozinho
 ```
 
 Sem `DATABASE_URL` apontando para `lavajato_test`, a suíte de API aparece como *skipped*
