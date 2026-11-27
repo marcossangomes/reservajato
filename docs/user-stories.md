@@ -15,13 +15,18 @@ Versão 1. Termos de código seguem o glossário do CLAUDE.md (`CarWash`, `Servi
   contando hoje). Fora disso, o dia não é selecionável e a API rejeita.
 - P4. **Dados do cliente:** nome (obrigatório), WhatsApp com DDD (obrigatório, 10 ou 11 dígitos),
   placa (opcional), modelo do carro (opcional). Sem login nem cadastro do cliente.
-- P5. **Status:** toda `Booking` nasce `PENDING`. O dono muda para `CONFIRMED`, depois `READY`,
-  ou para `CANCELLED` (de `PENDING` ou `CONFIRMED`). `READY` e `CANCELLED` são finais.
+- P5. **Status:** a `Booking` nasce `PENDING`, ou `CONFIRMED` se o `CarWash` ligou "Confirmar
+  reservas automaticamente" (D5, padrão desligado). O dono muda `PENDING` para `CONFIRMED`,
+  depois `READY`, ou para `CANCELLED` (de `PENDING` ou `CONFIRMED`). `READY` e `CANCELLED` são finais.
+  `PENDING` não expira (D2): segura o horário até o dono agir.
   `PENDING` e `CONFIRMED` e `READY` ocupam o `Bay`; só `CANCELLED` libera.
 - P6. **Autenticação do dono:** e-mail e senha (mínimo 8 caracteres), uma conta por `CarWash`.
   Sem recuperação de senha, sem login social e sem papéis no MVP.
-- P7. **Cancelamento:** no MVP só o dono cancela. O cliente fala com o dono pelo WhatsApp
-  (o link para o WhatsApp do dono aparece na tela de confirmação).
+- P7. **Cancelamento (D3):** o dono cancela a qualquer momento. O cliente cancela pelo link
+  privado `/reserva/{token}` (US11) até 2 h antes do início; depois disso, só falando com o dono
+  pelo WhatsApp (o link do WhatsApp do dono aparece na tela de confirmação e na página da reserva).
+- P11. **Antecedência mínima (D1):** fixa em 60 min. Um horário só é `AvailableSlot` se
+  início >= agora + 60 min (UTC, no servidor). Não configurável no MVP.
 - P8. **Exemplo de referência** (usado nos critérios): `CarWash` com `BusinessHours` de segunda a
   sábado, abre 08:00, `break` 12:00-13:00, fecha 18:00; domingo fechado. `Service`:
   Lavagem simples 40 min (R$ 40), Polimento 180 min (R$ 250). `Bay`: Box 1 e Box 2.
@@ -113,7 +118,7 @@ Critérios de aceite:
    desabilitado ("Sem horários") porque não há `AvailableSlot` nesse dia. Qualquer dia sem
    `AvailableSlot` para o serviço escolhido também aparece desabilitado.
 4. Dado que o dia 22/12 está a mais de 14 dias de hoje (07/12), então não aparece.
-5. Dado o slug inexistente `/l/xyz`, então vejo página 404 amigável.
+5. Dado o slug inexistente `/l/xyz`, então vejo página 404 amigável com status HTTP 404 (ver US09).
 6. Dado conexão lenta, então a página mostra indicador de carregamento e botões grandes
    (mobile-first); o botão "continuar" nunca fica escondido atrás de outro componente.
 
@@ -133,10 +138,11 @@ Usa a referência P8 e a granularidade P2. Critérios de aceite:
    não aparece (terminaria 18:20).
 3. **Dia fechado.** Dado domingo, ou um dia com `TimeOff` de dia inteiro, então nenhum slot é
    retornado, e a API também não aceita reserva nele (ver US06).
-4. **Passado.** Dado que hoje é segunda 07/12 e agora são 10:10 (America/Sao_Paulo), quando
-   consulto hoje para Lavagem simples, então o primeiro horário é 10:20; nada às 08:00-10:00 e
-   nem às 10:10 ou antes. Um horário só é livre se o início for estritamente depois do instante
-   atual, comparado em UTC no servidor (não no relógio do celular).
+4. **Passado e antecedência (D1).** Dado que hoje é segunda 07/12 e agora são 10:10
+   (America/Sao_Paulo), quando consulto hoje para Lavagem simples, então o primeiro horário é
+   11:20 (início >= 11:10, primeiro múltiplo de 20 min); nada às 08:00-11:00. 11:00 não aparece
+   (antes de agora + 60 min). Dado agora 10:20, então 11:20 aparece (início = agora + 60 min
+   exato é permitido). Comparação em UTC no servidor (não no relógio do celular).
 5. **Sobreposição, um box.** Dado um `CarWash` com só o Box 1 e uma `Booking` ativa de Lavagem
    simples 09:00-09:40, quando consulto Lavagem simples, então 08:20 aparece (termina 09:00) e
    09:40 aparece (começa quando a outra termina); 08:40, 09:00 e 09:20 não aparecem.
@@ -159,9 +165,13 @@ Como cliente, quero informar meus dados e confirmar, para garantir meu horário.
 
 Critérios de aceite:
 1. Dado que escolhi Lavagem simples, 09/12 às 09:00, quando informo nome "Maria" e WhatsApp
-   "(11) 98888-7777" e confirmo, então é criada uma `Booking` `PENDING` no Box 1 (ou no
-   primeiro `Bay` livre) com fim às 09:40, `Customer` associado, e vejo tela de resumo: serviço,
-   dia, horário, preço, "Aguardando confirmação do lava-jato" e o link para o WhatsApp do dono.
+   "(11) 98888-7777" e confirmo, então é criada uma `Booking` no Box 1 (ou no primeiro `Bay`
+   livre) com fim às 09:40 e `Customer` associado, e vejo tela de resumo: serviço, dia, horário,
+   preço, o link do WhatsApp do dono e o link privado `/reserva/{token}` (US11).
+   a) Com "Confirmar reservas automaticamente" desligado (padrão), a `Booking` nasce `PENDING` e a
+   tela diz "Reserva recebida — o lava-jato vai confirmar".
+   b) Com a opção ligada, nasce `CONFIRMED` e a tela diz "Reserva confirmada!".
+   c) Nos dois casos o mesmo `AvailableSlot` fica ocupado.
 2. Dado que deixo nome ou WhatsApp em branco, ou WhatsApp com menos de 10 dígitos, então vejo
    o erro no campo e nada é criado. Placa e modelo são opcionais; se informada, a placa é
    validada (formato antigo ABC-1234 ou Mercosul ABC1D23).
@@ -175,7 +185,8 @@ Critérios de aceite:
    a) domingo ou `TimeOff` de dia inteiro;
    b) 12:20 (almoço) ou Lavagem simples às 11:40 (invade o almoço);
    c) 17:40 com Lavagem simples (passa das 18:00) ou 15:20 com Polimento;
-   d) horário que já passou (hoje 10:10, pedido para 09:00);
+   d) horário que já passou (hoje 10:10, pedido para 09:00) ou com menos de 60 min de
+   antecedência (hoje 10:10, pedido para 11:00): resposta 422;
    e) início fora da granularidade (09:10);
    f) mais de 14 dias à frente;
    g) sobreposição com `Booking` ativa no mesmo `Bay`;
@@ -183,7 +194,8 @@ Critérios de aceite:
 5. Dado que o cliente toca duas vezes em "Reservar" ou perde a conexão e reenvia, então não
    cria `Booking` duplicada (mesma chave de idempotência por envio).
 6. Dado que o `Customer` já reservou antes com o mesmo WhatsApp neste `CarWash`, então o
-   cadastro é reaproveitado (nome atualizado) em vez de duplicado.
+   cadastro é reaproveitado em vez de duplicado. O nome digitado fica guardado só na própria
+   reserva: reservas antigas continuam com o nome original (proteção SEC-04).
 7. Dado erro de rede, então o cliente vê "Sem conexão. Tente de novo", os dados digitados
    continuam preenchidos, e não vê tela de sucesso sem a reserva existir de fato.
 
@@ -226,19 +238,188 @@ Critérios de aceite:
 4. Dado que a reserva cancelada continua visível no histórico da agenda, riscada e com status
    "Cancelada", mas não ocupa `Bay`.
 5. Dado que cancelo e reabro a lista, então a ação é registrada com data/hora e quem fez
-   (dono); o motivo é opcional.
+   (dono ou cliente, ver US11); o motivo é opcional. Cancelada pelo cliente aparece como
+   "Cancelada pelo cliente".
 6. Dado que o cancelamento falha por erro de rede, então o status na tela continua o real
    (sem mostrar "Cancelada" sem ter cancelado).
 
 ---
 
-## Decisões em aberto (precisam do dono do produto)
+## US09. Página do lava-jato como mini-site (`/l/{slug}`)
 
-- D1. Antecedência mínima para reservar (ex.: 60 min antes)? Hoje vale só "início depois de
-  agora".
-- D2. Reserva `PENDING` expira se o dono não confirmar? Hoje ela ocupa o horário indefinidamente.
-- D3. Cliente poder cancelar sozinho (link na confirmação)? Hoje só o dono cancela (P7).
-- D4. Limite de 14 dias e granularidade de 20 min fixos para todos, ou configuráveis por
-  `CarWash`? Hoje fixos.
-- D5. Reserva `PENDING` já deveria nascer `CONFIRMED` (confirmação automática) se o dono
-  preferir? Hoje não.
+Como cliente, quero ver quem é o lava-jato antes de reservar, para confiar e reservar com segurança.
+
+Critérios de aceite:
+1. Dado um `CarWash` completo, quando abro `/l/{slug}`, então vejo: nome, bairro/cidade, botão
+   "Falar no WhatsApp", link do Instagram, "Sobre", serviços com preço e duração, horário da
+   semana (com almoço e dias fechados) e endereço com "Ver no mapa".
+2. O botão de WhatsApp fica visível sem rolar até o agendamento (antes de reservar) e abre
+   `wa.me` com o número do dono e mensagem pré-preenchida citando o nome do lava-jato.
+3. Dado desktop (largura >= 1024 px), então são duas colunas: informações de um lado e o
+   agendamento ao lado. Dado celular, então o agendamento vem primeiro e as informações depois.
+4. Dado que um dado não foi preenchido (sem Instagram, Sobre, endereço ou bairro), então a seção
+   ou item correspondente não aparece, sem título vazio nem "undefined".
+5. Dado horário da semana, então cada dia mostra abertura-fechamento e almoço (ex.: "Seg 08:00-18:00,
+   almoço 12:00-13:00"); dias sem `BusinessHours` mostram "Fechado".
+6. "Ver no mapa" abre o mapa com o endereço completo, em nova aba; só aparece com endereço completo.
+7. Dado slug inexistente, então a resposta tem status HTTP 404 de verdade (não 200 com texto de erro)
+   e uma página amigável com link para a home.
+8. Dado `CarWash` sem `Service`, `Bay` ou `BusinessHours`, então vale US01.6 e as informações
+   públicas continuam visíveis.
+9. A página carrega leve em 4G ruim: sem imagens obrigatórias, texto aparece antes do agendamento
+   terminar de carregar. Título da aba e descrição trazem o nome do lava-jato.
+
+## US10. Dono edita os dados do lava-jato
+
+Como dono, quero editar nome, contato e endereço, para minha página parecer profissional.
+
+Critérios de aceite:
+1. Dado `/dashboard`, então há uma tela "Dados do lava-jato" com nome, WhatsApp, endereço (rua,
+   bairro, cidade, UF), Instagram e Sobre, e a opção "Confirmar reservas automaticamente" (D5,
+   padrão desligada).
+2. `GET /api/owner/car-wash` devolve os dados do próprio `CarWash`; `PUT /api/owner/car-wash` os
+   salva (formato em `docs/api.md`). Sem login: 401. O dono nunca lê nem altera outro `CarWash`.
+3. Nome e WhatsApp (10 ou 11 dígitos) são obrigatórios; em branco ou inválido: erro no campo e nada muda.
+4. Endereço é tudo-ou-nada: rua + cidade + UF juntos (bairro opcional). Só parte preenchida: erro
+   e nada é salvo. Tudo vazio: aceito, e a seção de endereço some da página pública.
+5. Instagram aceita `@joao`, `joao` ou `https://instagram.com/joao`; é guardado normalizado e
+   exibido como `@joao` com link para o perfil. URL de outro domínio é rejeitada.
+6. "Sobre" aceita até 280 caracteres; 281 é rejeitado, com contador visível na tela.
+7. O slug não é editável aqui (o link divulgado não quebra).
+8. Ligar "Confirmar reservas automaticamente" afeta só reservas novas; as `PENDING` existentes não mudam.
+9. Texto salvo é exibido como texto puro na página pública (`<script>` digitado não executa).
+
+## US11. Link privado de gestão da reserva (D3)
+
+Como cliente, quero acompanhar e cancelar minha reserva por um link, para não depender do WhatsApp.
+
+Critérios de aceite:
+1. Dada uma reserva criada, então a tela de confirmação mostra o link `/reserva/{token}`; o token
+   é longo e imprevisível (não sequencial, não derivado de id ou telefone).
+2. Dado o link, quando abro, então vejo status em português ("Aguardando confirmação",
+   "Confirmada", "Carro pronto", "Cancelada pelo cliente", "Cancelada pelo lava-jato"), serviço,
+   dia, horário, preço, nome do lava-jato e botão de WhatsApp do dono. Sem login.
+3. A página não mostra WhatsApp, placa nem dados de outros clientes além do necessário; o
+   cabeçalho pede para não indexar (`noindex`) e para não guardar cache.
+4. Token inexistente ou malformado: HTTP 404 com mensagem amigável, sem revelar se o token existiu.
+5. Dado `PENDING` ou `CONFIRMED` com início a mais de 2 h de agora, então há botão "Cancelar
+   reserva" com confirmação ("Cancelar sua reserva de 09:00?").
+6. Dado cancelamento válido, então a `Booking` vira `CANCELLED`, o horário volta a aparecer como
+   livre na hora (regra 5 do CLAUDE.md) e o cliente vê "Reserva cancelada".
+7. Dado início em 2 h ou menos (exatamente 2 h ainda permite), `READY` ou já `CANCELLED`, então
+   não há botão; a página diz "Para cancelar agora, fale com o lava-jato" com WhatsApp do dono, e a
+   API rejeita (422) o cancelamento direto.
+8. No painel do dono, a reserva aparece "Cancelada pelo cliente" (distinta de cancelada pelo dono),
+   com data/hora do cancelamento.
+9. Cancelar duas vezes (duplo toque, reenvio) não gera erro ao cliente nem altera o registro.
+10. Falha de rede ao cancelar: a tela continua mostrando o status real.
+
+## US12. Segurança da conta e do sistema
+
+Como dono, quero que minha conta e minha agenda estejam protegidas, para ninguém abusar do sistema.
+
+Critérios de aceite:
+1. **Login.** 5 falhas para o mesmo e-mail a partir do mesmo IP em 15 min bloqueiam esse par
+   e-mail+IP; 50 falhas para o mesmo e-mail (somando todos os IPs) em 15 min bloqueiam o e-mail; 30
+   falhas por IP em 15 min bloqueiam o IP. (Contar por e-mail+IP evita que um atacante trave o
+   login do dono de propósito.) Bloqueado: `429`, mensagem em português e cabeçalho
+   `Retry-After` (segundos). Após a janela, volta a funcionar. Login correto não é bloqueado antes do limite.
+2. **Cadastro.** Mais de 5 cadastros por IP em 1 h: `429` com mensagem e `Retry-After`.
+3. **Reservas novas.** Mais de 20 por IP em 1 h no mesmo `CarWash`: `429` com mensagem e
+   `Retry-After`; outro `CarWash` ou outro IP não é afetado. Reenvio idempotente (US06.5) não conta duas vezes.
+4. **Cancelamento público.** Mais de 20 por IP em 1 h: `429` com mensagem e `Retry-After`.
+5. A mensagem de `429` é amigável ("Muitas tentativas. Tente de novo em X minutos") e a tela
+   mostra o mesmo texto.
+6. **Mensagem de login.** E-mail inexistente e senha errada retornam o mesmo status e a mesma
+   mensagem "E-mail ou senha incorretos", com tempo de resposta semelhante. Cadastro com e-mail
+   já usado não deve permitir descobrir contas além do erro do campo definido em US01.3.
+7. **Headers de segurança** em respostas de página e API: `X-Content-Type-Options: nosniff`,
+   proteção contra iframe (`X-Frame-Options` ou `frame-ancestors`), `Referrer-Policy`,
+   `Content-Security-Policy` e HSTS em produção.
+8. **Origem cruzada.** Requisição que muda estado (POST, PUT, PATCH, DELETE) em `/api/*` com
+   `Origin` de outro site recebe `403` e nada muda. Mesma origem funciona; GETs não são afetados.
+9. Cookie de sessão `httpOnly`, `SameSite` e `Secure` em produção. Erros internos não mostram
+   stack nem detalhes de banco ao usuário.
+
+## US13. Site institucional e confiança
+
+Como visitante (dono em potencial ou cliente), quero uma home clara e textos legais, para confiar
+no Lavajato.app como empresa séria.
+
+Critérios de aceite:
+1. A home `/` tem cabeçalho (logo, links, "Entrar", "Criar conta"), "Como funciona" (passos para
+   dono e cliente), "Perguntas frequentes" e rodapé com links de `/privacidade` e `/termos` e
+   o e-mail de suporte.
+2. A home e os links do cabeçalho funcionam no celular (menu legível, botões grandes) e sem login.
+3. `/privacidade` e `/termos` existem, respondem 200, em português, no estilo LGPD: quais dados
+   são coletados (nome, WhatsApp, placa, modelo), finalidade (só o agendamento), com quem
+   são compartilhados (o lava-jato escolhido), por quanto tempo, e como pedir correção ou exclusão
+   pelo e-mail de suporte.
+4. O e-mail de suporte provisório é `contato@lavajato.app`, em um único lugar do código/texto (fácil de trocar).
+5. O passo 4 da reserva mostra os avisos exatos: "Sem pagamento antecipado — você paga no local." e
+   "Seus dados são usados só para este agendamento.", com link para `/privacidade`.
+6. Os avisos são verdadeiros: não há campo de pagamento, e os dados não são usados em nada além da reserva.
+7. Nada de prova social inventada: sem depoimentos, número de clientes, avaliações ou selos
+   fictícios em nenhuma página. Só afirmações que o produto cumpre.
+8. Páginas institucionais têm título e descrição próprios; `/dashboard` e `/reserva/*` não são indexáveis.
+
+## US14. Avisos por WhatsApp para o cliente
+
+Como cliente, quero receber avisos da minha reserva no WhatsApp, para não esquecer o horário nem
+ficar voltando ao link. Como dono, quero que isso seja automático, para não avisar um por um.
+
+Premissas: API oficial WhatsApp Cloud (Meta), número central do Lavajato.app; o nome do
+`CarWash` vai no texto. Mensagens são templates aprovados pela Meta. `WHATSAPP_PROVIDER=log`
+(modo de teste) não envia nada, só registra; é o padrão até a Meta aprovar os templates.
+
+Critérios de aceite:
+1. Passo 4 tem checkbox DESMARCADO por padrão: "Quero receber avisos desta reserva pelo
+   WhatsApp". Marcado ou não, a reserva é criada igual; a escolha fica gravada na `Booking`
+   (consentimento com data/hora).
+2. Dado cliente sem consentimento, quando qualquer evento abaixo ocorre, então nenhuma mensagem é
+   enviada nem registrada como envio.
+3. Dado consentimento e `CarWash` com avisos ligados, então cada evento gera uma mensagem ao
+   WhatsApp do cliente: (a) reserva recebida (`PENDING`); (b) reserva confirmada; (c) cancelada pelo
+   lava-jato; (d) carro pronto (`READY`); (e) lembrete 1 h antes do início.
+4. O lembrete (e) só vale para `CONFIRMED` e só se a reserva foi feita mais de 2 h antes do
+   horário. Reserva cancelada ou ainda `PENDING` na hora do lembrete não recebe.
+5. Cancelamento feito pelo próprio cliente (link `/reserva/{token}`) não gera aviso.
+6. Todas as mensagens têm o nome do lava-jato e o link `/reserva/{token}`; não levam placa
+   nem outros dados pessoais.
+7. Na página `/reserva/{token}` há "Parar avisos pelo WhatsApp" (se consentiu). Ao tocar, o
+   consentimento é revogado na hora, a página confirma, e nenhuma mensagem seguinte é enviada.
+   Funciona sem login e com 4G ruim (mensagem de erro clara se falhar).
+8. Em Configurações o dono tem a opção "Enviar avisos por WhatsApp aos clientes", padrão
+   ligada. Desligada, nada é enviado para as reservas desse `CarWash`, mesmo com consentimento.
+9. O envio nunca bloqueia nem desfaz a reserva ou a ação do dono: se o envio falhar ou o
+   provedor estiver fora, criar/confirmar/cancelar/marcar pronto funciona normalmente e a
+   resposta não demora por causa do envio.
+10. Falha de envio fica registrada (erro, tentativa) e é repetida, até 3 tentativas no total.
+    Depois disso o status é falha definitiva; não há 4ª tentativa.
+11. Idempotência: a mesma mensagem (mesmo tipo de evento) nunca é enviada duas vezes para a mesma
+    reserva, mesmo com repetição da ação, nova tentativa do job ou requisições concorrentes
+    (garantido no banco por restrição única, não só no código).
+12. Com `WHATSAPP_PROVIDER=log`, as mensagens ficam registradas (tipo, reserva, status e os 4
+    últimos dígitos do número) e nada sai para a Meta; os testes usam esse modo. O texto da mensagem
+    não é guardado, porque tem o nome do cliente e o link com o token da reserva (decisão do líder,
+    27/11).
+13. Os registros de envio seguem a retenção de 12 meses: na anonimização, telefone e texto são
+    apagados/anonimizados junto com a `Booking`.
+14. `/privacidade` informa o uso do WhatsApp para avisos, a base (consentimento) e como parar.
+15. Fora desta história: responder mensagens, chatbot, número próprio por lava-jato, cobrança
+    do custo das conversas.
+
+Pergunta aberta: quem paga as conversas da Meta (Lavajato.app, dono ou repasse no plano)?
+
+---
+
+## Decisões do dono do produto (tomadas em 27/11/2026)
+
+- D1. **Decidida:** antecedência mínima fixa de 1 h (P11; US05.4, US06.4d).
+- D2. **Decidida:** `PENDING` segura o horário indefinidamente, sem expiração (P5).
+- D3. **Decidida:** o cliente cancela pelo link privado `/reserva/{token}` até 2 h antes do início;
+  depois, só pelo WhatsApp com o dono. Libera o horário na hora; painel mostra "Cancelada pelo
+  cliente" (P7, US11).
+- D4. **Decidida:** 14 dias e intervalos de 20 min fixos (P2, P3).
+- D5. **Decidida:** opção "Confirmar reservas automaticamente" em Configurações, padrão desligada
+  (US06.1, US10).
