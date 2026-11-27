@@ -1,0 +1,6 @@
+{
+  "crons": [
+    { "path": "/api/internal/maintenance", "schedule": "0 6 * * *" },
+    { "path": "/api/internal/notifications/dispatch", "schedule": "*/10 * * * *" }
+  ]
+}

@@ -1,0 +1,58 @@
+# Checklist de Deploy na Vercel e Runbooks SRE
+
+Dono: `devops` (consulte `docs/api.md` para o contrato das variáveis de ambiente).
+
+## 1. Pré-requisitos de infraestrutura
+
+- [ ] **PostgreSQL gerenciado** (ex.: Neon ou Supabase) com **backups automáticos diários** habilitados.
+- [ ] **Connection pooling** configurado para a `DATABASE_URL` usada em runtime na Vercel (serverless), mantendo uma URL direta (`DIRECT_URL` ou pipeline) se o provedor exigir para `prisma migrate deploy`.
+- [ ] **Banco de Preview separado** do banco de produção: nunca apontar `Preview` para o banco `Production` (testes e PRs não podem tocar dados reais).
+
+## 2. Variáveis de ambiente na Vercel (Project → Settings → Environment Variables)
+
+| Variável | Production | Preview | Observações |
+|---|---|---|---|
+| `DATABASE_URL` | obrigatória | obrigatória (DB de staging) | Pooler para serverless |
+| `BOOKING_TOKEN_SECRET` | obrigatória (≥ 32 chars) | obrigatória (valor distinto) | Assina `/reserva/{token}` e HMAC de rate limit; trocar invalida links ativos |
+| `CRON_SECRET` | obrigatória (aleatório longo) | obrigatória | Protege `/api/internal/maintenance` e `/api/internal/notifications/dispatch` |
+| `APP_BASE_URL` | `https://<dominio>` | opcional / URL de preview | Usada para montar o link nas mensagens de WhatsApp |
+| `WHATSAPP_PROVIDER` | `log` até aprovação Meta, depois `meta` | `log` | Em Preview manter sempre `log` para não disparar mensagens reais |
+| `WHATSAPP_ACCESS_TOKEN` | obrigatória quando `meta` | não usar credencial de prod | Token permanente do System User na Meta |
+| `WHATSAPP_PHONE_NUMBER_ID` | obrigatória quando `meta` | — | ID do número central do Lavajato.app |
+| `WHATSAPP_TEMPLATE_LANG` | `pt_BR` | `pt_BR` | Deve bater com os templates aprovados (`docs/whatsapp-setup.md`) |
+| `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` | deixar vazias | deixar vazias | Na Vercel o app usa `x-vercel-forwarded-for` / `x-real-ip` |
+
+## 3. Build, migrações e crons
+
+- **Build Command na Vercel**: `npx prisma generate && npx prisma migrate deploy && npm run build` (ou rodar `prisma migrate deploy` no pipeline antes de promover o deploy; nunca usar `migrate dev`).
+- **Atenção ao `vercel.json` no plano Hobby**:
+  - `vercel.json` agenda:
+    - `/api/internal/maintenance` (`0 6 * * *`, 1x/dia — funciona no Hobby e no Pro)
+    - `/api/internal/notifications/dispatch` (`*/10 * * * *`, a cada 10 min — **exige Vercel Pro**).
+  - Se o projeto estiver no **plano Hobby**, o deploy falha com `*/10 * * * *`: remova essa entrada do `vercel.json` e configure um agendador externo (ex.: cron-job.org) chamando `GET /api/internal/notifications/dispatch` a cada 10 min com `Authorization: Bearer <CRON_SECRET>`.
+
+## 4. Observabilidade e alertas mínimos (SRE)
+
+- **Uptime**: monitorar `GET /entrar` e `GET /l/<slug-teste>` a cada 5 min; alertar após 2 falhas seguidas.
+- **Erros de aplicação**: configurar coleta de erros (ex.: Sentry) com filtro para não capturar PII (`customerWhatsapp`, `plate`, tokens de `/reserva/`).
+- **Saúde dos crons internos**:
+  - `/api/internal/maintenance`: deve retornar `200` diariamente após as 06:00 UTC.
+  - `/api/internal/notifications/dispatch`: monitorar status `200` a cada 10 min e acompanhar contagem de `notification` em `FAILED` ou `PENDING` com `send_after < now() - 15 min`.
+
+## 5. Runbooks rápidos
+
+### A. Banco de dados fora ou conexões esgotadas (`P1001` / `P2024`)
+1. Conferir painel de status do provedor Postgres e uso do pooler.
+2. Verificar se `DATABASE_URL` está usando o endpoint com pooling (`pgbouncer` / pooler).
+3. Se um deploy recente subiu conexão direta ou abriu clientes demais, fazer rollback imediato na Vercel.
+
+### B. Meta WhatsApp API falhando (`notification.status = FAILED`)
+1. Checar `last_error` na tabela `notification` (nunca contém token nem telefone completo):
+   - `meta http 401`: token expirado ou revogado → gerar novo token de System User, atualizar `WHATSAPP_ACCESS_TOKEN` e redeployar.
+   - `meta http 400` / erro de template: template rejeitado ou nome/idioma divergente de `src/server/notifications/templates.ts`.
+   - `meta request timed out`: instabilidade momentânea da Meta; itens até 3 tentativas retentam em 5 min e 30 min.
+2. Como segurança, mudar temporariamente `WHATSAPP_PROVIDER=log` se precisar conter falhas sem bloquear reservas (reservas nunca falham por erro de envio).
+
+### C. `CRON_SECRET` ou `BOOKING_TOKEN_SECRET` vazado
+1. **CRON_SECRET**: rotacionar na Vercel imediatamente e atualizar no agendador externo (se houver).
+2. **BOOKING_TOKEN_SECRET**: rotacionar na Vercel; links `/reserva/{token}` antigos param de funcionar (clientes ainda podem ser atendidos via WhatsApp do lava-jato).
