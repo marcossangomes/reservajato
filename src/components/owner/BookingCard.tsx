@@ -34,7 +34,15 @@ export function BookingCard({ booking, busy, error, onAction }: BookingCardProps
     .join(" · ");
 
   return (
-    <li className={`rounded-xl border-2 p-4 ${statusStyle[booking.status]}`}>
+    <li
+      aria-label={ownerCopy.booking.cardLabel(
+        booking.localTime,
+        booking.customer.name,
+        booking.service.name,
+        ownerCopy.booking.status[booking.status],
+      )}
+      className={`rounded-xl border-2 p-4 ${statusStyle[booking.status]}`}
+    >
       <div className="flex items-start justify-between gap-2">
         <p className={`text-lg font-bold ${cancelled ? "line-through" : ""}`}>
           {booking.localTime}&ndash;{booking.localEndTime}

@@ -28,10 +28,17 @@ export function DayStep({ days, notice, onSelect }: DayStepProps) {
               : day.status === "full"
                 ? copy.day.full
                 : null;
+          const ariaLabel = copy.day.ariaLabel(
+            copy.day.weekdaysLong[day.weekday],
+            dayOfMonth,
+            copy.day.monthsLong[month - 1],
+            reason ?? copy.day.available,
+          );
           return (
             <li key={day.date}>
               <button
                 type="button"
+                aria-label={ariaLabel}
                 disabled={disabled}
                 onClick={() => onSelect(day)}
                 className="flex min-h-20 w-full flex-col items-center justify-center rounded-xl border-2 border-slate-300 bg-white px-1 py-2 text-center active:bg-blue-50 disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-600"

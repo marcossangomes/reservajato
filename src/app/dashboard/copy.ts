@@ -71,6 +71,8 @@ export const ownerCopy = {
     ready: "Carro pronto",
     cancel: "Cancelar",
     bay: (name: string) => name,
+    cardLabel: (time: string, customer: string, service: string, status: string) =>
+      `${time} – ${customer} – ${service} – ${status}`,
     whatsappLabel: (name: string) => `Abrir WhatsApp de ${name}`,
     actionError: "Não foi possível atualizar a reserva.",
     transitionError: "Esta reserva mudou de status. Atualizamos a agenda.",

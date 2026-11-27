@@ -28,6 +28,16 @@ export const copy = {
     full: "Sem horários",
     loadError: "Não foi possível carregar os dias.",
     weekdays: ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
+    weekdaysLong: [
+      "domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado",
+    ],
+    monthsLong: [
+      "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+      "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+    ],
+    available: "disponível",
+    ariaLabel: (weekday: string, day: number, month: string, state: string) =>
+      `${weekday}, ${day} de ${month}, ${state}`,
     months: [
       "jan", "fev", "mar", "abr", "mai", "jun",
       "jul", "ago", "set", "out", "nov", "dez",
