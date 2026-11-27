@@ -13,7 +13,7 @@ export function LoadError({ message, onRetry }: LoadErrorProps) {
         <button
           type="button"
           onClick={onRetry}
-          className="mt-4 min-h-12 rounded-lg bg-blue-700 px-6 font-semibold text-white"
+          className="mt-4 min-h-12 rounded-control bg-brand-700 px-6 font-semibold text-white"
         >
           {copy.retry}
         </button>

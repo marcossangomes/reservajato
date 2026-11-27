@@ -3,7 +3,7 @@
  * Used by client components only. Server components read the real database through
  * src/server; the mock covers just the session check in the dashboard layout.
  * Enabled with NEXT_PUBLIC_USE_MOCK_API=1 (off by default). State resets on reload.
- * Login: any e-mail, password "12345678" works; signup slug "joao" answers 409.
+ * Login: any e-mail with a password of 8+ characters works; signup slug "joao" answers 409.
  */
 import {
   ApiError,
@@ -11,6 +11,8 @@ import {
   type AffectedBooking,
   type BookingAction,
   type BookingStatus,
+  type CarWashProfile,
+  type CarWashProfileInput,
   type BusinessHoursRule,
   type CreateTimeOffInput,
   type DayAgenda,
@@ -42,7 +44,7 @@ export async function mockMe(): Promise<Session | null> {
 
 export async function mockLogin(email: string, password: string): Promise<Session> {
   await delay();
-  if (password !== "12345678") {
+  if (password.length < 8) {
     throw new OwnerApiError(401, "UNAUTHENTICATED", "E-mail ou senha incorretos", undefined, []);
   }
   session = {
@@ -89,6 +91,7 @@ function seedBooking(
     localTime: time, localEndTime: endTime,
     bay: { id: bay, name: bay }, service: { id: service, name: service },
     customer: { name, whatsapp: "11988887777" },
+    whatsappOptIn: id !== "b3",
     plate, carModel,
   };
 }
@@ -226,4 +229,65 @@ export async function mockDeleteTimeOff(id: string) {
   await delay(); requireSession();
   const index = timeOffs.findIndex((t) => t.id === id);
   if (index >= 0) timeOffs.splice(index, 1);
+}
+
+// ---- car wash profile ----
+
+let profile: CarWashProfile = {
+  slug: "joao",
+  name: "Lava-jato do João",
+  ownerWhatsapp: "11988887777",
+  timezone: "America/Sao_Paulo",
+  autoConfirmBookings: false,
+  whatsappNotificationsEnabled: true,
+  addressLine: "Rua das Palmeiras, 120",
+  neighborhood: "Vila Mariana",
+  city: "São Paulo",
+  state: "SP",
+  instagram: "lavajatodojoao",
+  about: "Lavagem e estética automotiva com atendimento rápido e capricho.",
+};
+
+export async function mockGetProfile(): Promise<CarWashProfile> {
+  await delay();
+  requireSession();
+  return { ...profile };
+}
+
+export async function mockSaveProfile(input: CarWashProfileInput): Promise<CarWashProfile> {
+  await delay();
+  requireSession();
+  const clean = (value?: string) => value?.trim() || null;
+  const addressParts = [clean(input.addressLine), clean(input.city), clean(input.state)];
+  const filled = addressParts.filter(Boolean).length;
+  if (filled > 0 && filled < 3) {
+    const fields: Record<string, string> = {};
+    if (!addressParts[0]) fields.addressLine = "Informe a rua e o número.";
+    if (!addressParts[1]) fields.city = "Informe a cidade.";
+    if (!addressParts[2]) fields.state = "Informe o estado (UF).";
+    throw new ApiError(400, "VALIDATION_ERROR", "Confira os dados.", fields);
+  }
+  profile = {
+    ...profile,
+    name: input.name.trim(),
+    ownerWhatsapp: input.ownerWhatsapp,
+    autoConfirmBookings: input.autoConfirmBookings,
+    whatsappNotificationsEnabled: input.whatsappNotificationsEnabled,
+    addressLine: addressParts[0],
+    neighborhood: clean(input.neighborhood),
+    city: addressParts[1],
+    state: addressParts[2]?.toUpperCase() ?? null,
+    instagram: clean(input.instagram)?.replace(/^.*instagram\.com\//i, "").replace(/^@/, "").replace(/\/.*$/, "") ?? null,
+    about: clean(input.about),
+  };
+  return { ...profile };
+}
+
+export async function mockDeleteAccount(password: string): Promise<void> {
+  await delay();
+  requireSession();
+  if (password.length < 8) {
+    throw new OwnerApiError(401, "UNAUTHENTICATED", "Senha incorreta.", { password: "Senha incorreta." }, []);
+  }
+  session = null;
 }

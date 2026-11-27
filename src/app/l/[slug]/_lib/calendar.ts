@@ -13,7 +13,11 @@ function toIcsDate(iso: string): string {
 }
 
 function escapeText(text: string): string {
-  return text.replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n");
+  // RFC 5545 TEXT: escape backslash, comma and semicolon; line breaks (CR, LF, CRLF) become "\\n",
+  // so user-provided text can never inject extra lines (properties) into the file.
+  return text
+    .replace(/([,;\\])/g, "\\$1")
+    .replace(/\r\n|\r|\n/g, "\\n");
 }
 
 /** Builds the content of an .ics file for one event. */

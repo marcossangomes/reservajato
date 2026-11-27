@@ -3,12 +3,34 @@
  * Availability always comes from the API; nothing is computed here.
  */
 
+/** One weekday of the public opening hours. A weekday that is absent is closed (0 = Sunday). */
+export interface PublicBusinessHours {
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+  breakStart?: string | null;
+  breakEnd?: string | null;
+}
+
 export interface CarWash {
   slug: string;
   name: string;
   ownerWhatsapp: string;
   timezone: string;
   acceptingBookings: boolean;
+  /** When true, new bookings arrive already CONFIRMED. Treated as false when missing. */
+  autoConfirmBookings?: boolean;
+  /** When false the car wash sends no WhatsApp notices; the opt-in is hidden. Shown when missing. */
+  whatsappNotificationsEnabled?: boolean;
+  // Optional profile fields: a car wash without them simply hides the section.
+  addressLine?: string | null;
+  neighborhood?: string | null;
+  city?: string | null;
+  state?: string | null;
+  /** Handle without "@" */
+  instagram?: string | null;
+  about?: string | null;
+  businessHours?: PublicBusinessHours[];
 }
 
 export interface Service {
@@ -21,6 +43,8 @@ export interface Service {
 export interface CarWashData {
   carWash: CarWash;
   services: Service[];
+  /** Opening hours as the backend sends them (next to `carWash`). */
+  businessHours?: PublicBusinessHours[];
 }
 
 export type DayStatus = "available" | "closed" | "full";
@@ -43,6 +67,7 @@ export interface CreateBookingInput {
   serviceId: string;
   startsAt: string;
   customer: { name: string; whatsapp: string };
+  whatsappOptIn: boolean;
   plate?: string;
   carModel?: string;
   idempotencyKey: string;
@@ -50,7 +75,9 @@ export interface CreateBookingInput {
 
 export interface Booking {
   id: string;
-  status: "PENDING";
+  status: "PENDING" | "CONFIRMED";
+  /** Secret token of the private link /reserva/{manageToken}. */
+  manageToken?: string;
   startsAt: string;
   endsAt: string;
   localDate: string;
@@ -87,7 +114,6 @@ export class NetworkError extends Error {
   }
 }
 
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_API === "1";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -125,7 +151,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const enc = encodeURIComponent;
 
 export async function getDays(slug: string, serviceId: string): Promise<Day[]> {
-  if (USE_MOCK) return (await import("./mock")).mockGetDays();
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockGetDays();
   const data = await request<{ days: Day[] }>(
     `/${enc(slug)}/days?serviceId=${enc(serviceId)}`,
   );
@@ -137,7 +163,7 @@ export async function getSlots(
   serviceId: string,
   date: string,
 ): Promise<Slot[]> {
-  if (USE_MOCK) return (await import("./mock")).mockGetSlots(slug, serviceId, date);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockGetSlots(slug, serviceId, date);
   const data = await request<{ slots: Slot[] }>(
     `/${enc(slug)}/slots?serviceId=${enc(serviceId)}&date=${enc(date)}`,
   );
@@ -149,7 +175,7 @@ export async function createBooking(
   slug: string,
   input: CreateBookingInput,
 ): Promise<Booking> {
-  if (USE_MOCK) return (await import("./mock")).mockCreateBooking(slug, input);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockCreateBooking(slug, input);
   const data = await request<{ booking: Booking }>(`/${enc(slug)}/bookings`, {
     method: "POST",
     body: JSON.stringify(input),

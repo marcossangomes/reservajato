@@ -56,36 +56,42 @@ export function ServicesPanel() {
         />
       ) : (
         <>
-          <PrimaryButton type="button" onClick={() => setEditing("new")} className="w-full">
-            {ownerCopy.services.new}
-          </PrimaryButton>
+          <div className="flex justify-end">
+            <PrimaryButton type="button" onClick={() => setEditing("new")} className="w-auto">
+              {ownerCopy.services.new}
+            </PrimaryButton>
+          </div>
           {data && data.length === 0 && <p className="py-6 text-center">{ownerCopy.services.empty}</p>}
           <ul className="mt-3 flex flex-col gap-3">
             {data?.map((service) => (
               <li
                 key={service.id}
-                className={`rounded-xl border-2 p-4 ${service.active ? "border-slate-300" : "border-slate-200 bg-slate-100 text-slate-700"}`}
+                className={`rounded-card border border-line bg-white p-4 shadow-card ${service.active ? "" : "bg-slate-100 text-muted"}`}
               >
-                <div className="flex justify-between gap-2">
-                  <p className="font-bold">{service.name}</p>
-                  <p className="font-bold">{formatPrice(service.priceCents)}</p>
+                <div className="lg:flex lg:items-center lg:justify-between lg:gap-4">
+                <div className="lg:min-w-0 lg:flex-1">
+                  <div className="flex justify-between gap-2">
+                    <p className="font-bold">{service.name}</p>
+                    <p className="font-bold tabular-nums">{formatPrice(service.priceCents)}</p>
+                  </div>
+                  <p className="text-muted">
+                    {formatDuration(service.durationMinutes)}
+                    {!service.active && ` · ${ownerCopy.settings.inactive}`}
+                  </p>
                 </div>
-                <p className="text-slate-700">
-                  {formatDuration(service.durationMinutes)}
-                  {!service.active && ` · ${ownerCopy.settings.inactive}`}
-                </p>
-                <div className="mt-3 flex gap-2">
-                  <SecondaryButton type="button" onClick={() => setEditing(service)} className="flex-1">
+                <div className="mt-3 flex gap-2 lg:mt-0">
+                  <SecondaryButton type="button" onClick={() => setEditing(service)} className="flex-1 lg:min-h-10 lg:flex-none lg:px-3 lg:text-sm">
                     {ownerCopy.edit}
                   </SecondaryButton>
                   <SecondaryButton
                     type="button"
                     disabled={busyId === service.id}
                     onClick={() => void toggleActive(service)}
-                    className="flex-1"
+                    className="flex-1 lg:min-h-10 lg:flex-none lg:px-3 lg:text-sm"
                   >
                     {service.active ? ownerCopy.settings.deactivate : ownerCopy.settings.activate}
                   </SecondaryButton>
+                </div>
                 </div>
               </li>
             ))}

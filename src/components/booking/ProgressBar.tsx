@@ -20,7 +20,7 @@ export function ProgressBar({ current, total }: ProgressBarProps) {
         <span
           key={index}
           className={`h-2 flex-1 rounded-full ${
-            index < current ? "bg-blue-700" : "bg-slate-300"
+            index < current ? "bg-brand-700" : "bg-slate-300"
           }`}
         />
       ))}

@@ -1,0 +1,178 @@
+/*
+ * Lavajato.app design tokens (Tailwind v4, CSS-first).
+ * Owner: design. Guide: docs/design/brand.md
+ *
+ * Usage in src/app/globals.css (right after the Tailwind import):
+ *   @import "tailwindcss";
+ *   @import "../styles/theme.css";
+ *
+ * Every token below becomes a utility: --color-brand-600 -> bg-brand-600,
+ * text-brand-600, border-brand-600, ring-brand-600; --radius-card -> rounded-card;
+ * --shadow-card -> shadow-card; --container-site -> max-w-site.
+ * Text contrast values (WCAG 2.x) are documented in the guide.
+ */
+
+@theme {
+  /* ---------------------------------------------------------------------------
+   * Typography. --font-manrope is created by next/font in src/app/layout.tsx.
+   * ------------------------------------------------------------------------- */
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
+  /* Display sizes for marketing headings (body sizes use Tailwind defaults). */
+  --text-display: 3.5rem;
+  --text-display--line-height: 1.05;
+  --text-display--letter-spacing: -0.03em;
+  --text-display--font-weight: 800;
+  --text-headline: 2.25rem;
+  --text-headline--line-height: 1.15;
+  --text-headline--letter-spacing: -0.02em;
+  --text-headline--font-weight: 800;
+
+  /* ---------------------------------------------------------------------------
+   * Brand blue. 600 is THE brand color (logo, primary buttons, links).
+   * ------------------------------------------------------------------------- */
+  --color-brand-50: #f1f7ff;
+  --color-brand-100: #e1eeff;
+  --color-brand-200: #c6ddff;
+  --color-brand-300: #9fc4ff;
+  --color-brand-400: #699fff;
+  --color-brand-500: #3a7bf9;
+  --color-brand-600: #1a5fe5;
+  --color-brand-700: #134ec1;
+  --color-brand-800: #123f99;
+  --color-brand-900: #133476;
+  --color-brand-950: #0b214c;
+
+  /* Accent (water/aqua). Small highlights only, never for primary actions. */
+  --color-accent-50: #ecfeff;
+  --color-accent-100: #cffafe;
+  --color-accent-200: #a5f3fc;
+  --color-accent-300: #67e8f9;
+  --color-accent-400: #22d3ee;
+  --color-accent-500: #06b6d4;
+  --color-accent-600: #0891b2;
+  --color-accent-700: #0e7490;
+  --color-accent-800: #155e75;
+
+  /* ---------------------------------------------------------------------------
+   * Neutrals. The full gray scale is Tailwind's built-in `slate-*`;
+   * these named roles are what screens should use.
+   * ------------------------------------------------------------------------- */
+  --color-ink: #0f172a;          /* headings and body text */
+  --color-muted: #475569;        /* secondary text (AA on white and surface) */
+  --color-subtle: #64748b;       /* captions/placeholder, on white only */
+  --color-line: #e2e8f0;         /* card borders, dividers (decorative) */
+  --color-line-strong: #7c8aa0;  /* input/checkbox borders (3:1 on white) */
+  --color-surface: #f5f8fc;      /* page background behind cards, alternate sections */
+  --color-canvas: #ffffff;       /* cards, header, inputs */
+
+  /* ---------------------------------------------------------------------------
+   * Semantic colors. Text/solid pairs are AA (see guide).
+   * ------------------------------------------------------------------------- */
+  --color-success-50: #f0fdf4;
+  --color-success-100: #dcfce7;
+  --color-success-200: #bbf7d0;
+  --color-success-500: #22c55e;
+  --color-success-600: #16a34a;
+  --color-success-700: #15803d;
+  --color-success-800: #166534;
+
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-200: #fde68a;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #d97706;
+  --color-warning-700: #b45309;
+  --color-warning-800: #92400e;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-200: #fecaca;
+  --color-danger-500: #ef4444;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+  --color-danger-800: #991b1b;
+
+  /* Info reuses the brand blue. */
+  --color-info-50: #f1f7ff;
+  --color-info-100: #e1eeff;
+  --color-info-600: #1a5fe5;
+  --color-info-700: #134ec1;
+  --color-info-800: #123f99;
+
+  /* ---------------------------------------------------------------------------
+   * Shape, depth and layout.
+   * ------------------------------------------------------------------------- */
+  --radius-control: 0.625rem;  /* 10px: buttons, inputs, selects, slot chips */
+  --radius-card: 1rem;         /* 16px: cards, dialogs, panels */
+  --radius-panel: 1.5rem;      /* 24px: hero media, large feature blocks */
+
+  /* Light, cool shadows. No heavy drop shadows. */
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05), 0 1px 3px 0 rgb(15 23 42 / 0.06);
+  --shadow-raised: 0 12px 32px -12px rgb(15 23 42 / 0.18), 0 2px 6px -2px rgb(15 23 42 / 0.06);
+  --shadow-brand: 0 8px 20px -8px rgb(26 95 229 / 0.45);
+
+  /* Named spacing (in addition to the default 0.25rem scale). */
+  --spacing-section: 5rem;     /* vertical padding of marketing sections (desktop) */
+  --spacing-section-sm: 3rem;  /* same, on mobile */
+  --spacing-header: 4rem;      /* site header height */
+
+  --container-site: 72rem;     /* 1152px content width -> max-w-site */
+  --container-reading: 42rem;  /* legal pages, long text -> max-w-reading */
+}
+
+/*
+ * Transitional aliases so screens built with the provisional palette pick up the
+ * brand at once. New code should use brand-* / accent-*; remove when migrated.
+ */
+@theme inline {
+  --color-blue-50: var(--color-brand-50);
+  --color-blue-100: var(--color-brand-100);
+  --color-blue-200: var(--color-brand-200);
+  --color-blue-300: var(--color-brand-300);
+  --color-blue-400: var(--color-brand-400);
+  --color-blue-500: var(--color-brand-500);
+  --color-blue-600: var(--color-brand-600);
+  --color-blue-700: var(--color-brand-700);
+  --color-blue-800: var(--color-brand-800);
+  --color-blue-900: var(--color-brand-900);
+  --color-blue-950: var(--color-brand-950);
+
+  --color-aqua-50: var(--color-accent-50);
+  --color-aqua-100: var(--color-accent-100);
+  --color-aqua-300: var(--color-accent-300);
+  --color-aqua-400: var(--color-accent-400);
+  --color-aqua-500: var(--color-accent-500);
+  --color-aqua-600: var(--color-accent-600);
+  --color-aqua-700: var(--color-accent-700);
+}
+
+/* Base: brand focus ring, tabular numbers for times and prices. */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-brand-100);
+    color: var(--color-brand-900);
+  }
+
+  time,
+  [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+}

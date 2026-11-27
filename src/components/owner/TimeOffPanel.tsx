@@ -50,7 +50,7 @@ export function TimeOffPanel() {
       />
 
       {affected && (
-        <div role="status" className="mt-4 rounded-lg bg-amber-100 px-3 py-2 text-amber-950">
+        <div role="status" className="mt-4 rounded-control bg-warning-100 px-3 py-2 text-warning-800">
           <p className="font-semibold">
             {affected.length > 0 ? ownerCopy.timeOff.affectedTitle : ownerCopy.timeOff.affectedNone}
           </p>
@@ -61,14 +61,14 @@ export function TimeOffPanel() {
       {data && data.length === 0 && <p className="py-6 text-center">{ownerCopy.timeOff.empty}</p>}
       <ul className="mt-4 flex flex-col gap-3">
         {data?.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 rounded-xl border-2 border-slate-300 p-3">
+          <li key={item.id} className="flex items-center justify-between gap-3 rounded-control border border-line p-3">
             <div>
               <p className="font-semibold">
                 {item.allDay
                   ? `${formatDateTime(item.startsAt, timezone).split(" ")[0]} · ${ownerCopy.timeOff.wholeDay}`
                   : `${formatDateTime(item.startsAt, timezone)} – ${formatDateTime(item.endsAt, timezone).split(" ")[1]}`}
               </p>
-              {item.reason && <p className="text-slate-700">{item.reason}</p>}
+              {item.reason && <p className="text-muted">{item.reason}</p>}
             </div>
             <SecondaryButton type="button" disabled={busyId === item.id} onClick={() => void handleDelete(item)}>
               {ownerCopy.remove}

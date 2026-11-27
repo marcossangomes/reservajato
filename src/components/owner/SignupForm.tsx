@@ -7,6 +7,7 @@ import { ApiError, NetworkError, signup } from "@/app/dashboard/_lib/api";
 import { digitsOnly, isValidWhatsapp, maskWhatsapp } from "@/app/l/[slug]/_lib/format";
 import { isValidSlug, sanitizeSlug } from "@/app/dashboard/_lib/format";
 import { ownerCopy } from "@/app/dashboard/copy";
+import { PasswordInput } from "./PasswordInput";
 import { ErrorNotice, FormField, PrimaryButton, inputClass } from "./FormField";
 
 type Field = "carWashName" | "slug" | "email" | "password" | "ownerWhatsapp";
@@ -145,15 +146,13 @@ export function SignupForm() {
         hint={ownerCopy.auth.passwordHint}
         error={errors.password}
       >
-        <input
+        <PasswordInput
           id="signup-password"
-          type="password"
           autoComplete="new-password"
           value={values.password}
-          onChange={(e) => update("password", e.target.value)}
-          aria-invalid={!!errors.password}
-          aria-describedby={describe("password")}
-          className={inputClass(!!errors.password)}
+          onChange={(value) => update("password", value)}
+          invalid={!!errors.password}
+          describedBy={describe("password")}
         />
       </FormField>
 
@@ -175,7 +174,7 @@ export function SignupForm() {
       <PrimaryButton type="submit" disabled={submitting}>
         {submitting ? ownerCopy.loading : ownerCopy.auth.signupSubmit}
       </PrimaryButton>
-      <Link href="/entrar" className="flex min-h-11 items-center justify-center font-semibold text-blue-800 underline">
+      <Link href="/entrar" className="flex min-h-11 items-center justify-center font-semibold text-brand-800 underline">
         {ownerCopy.auth.haveAccount}
       </Link>
     </form>

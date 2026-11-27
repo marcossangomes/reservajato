@@ -13,7 +13,8 @@ import {
   type Service,
   type Slot,
 } from "@/app/l/[slug]/_lib/api";
-import { digitsOnly } from "@/app/l/[slug]/_lib/format";
+import { buildCarWashWhatsappUrl } from "@/app/l/[slug]/_lib/contact";
+import { digitsOnly, formatPrice, formatShortDate } from "@/app/l/[slug]/_lib/format";
 import { copy } from "@/app/l/[slug]/copy";
 import { BookingSummary } from "./BookingSummary";
 import {
@@ -37,6 +38,7 @@ const EMPTY_FORM: CustomerFormValues = {
   whatsapp: "",
   plate: "",
   carModel: "",
+  whatsappOptIn: false,
 };
 
 interface BookingFlowProps {
@@ -62,6 +64,8 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [booking, setBooking] = useState<Booking | null>(null);
+  /** The customer hit the limit of active bookings: offer the car wash WhatsApp. */
+  const [showContact, setShowContact] = useState(false);
 
   // One key per booking attempt, reused on resends (double tap, bad network).
   const idempotencyKeyRef = useRef<string | null>(null);
@@ -144,6 +148,7 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
     submittingRef.current = true;
     setSubmitting(true);
     setFormError(null);
+    setShowContact(false);
     setFieldErrors({});
 
     idempotencyKeyRef.current ??= crypto.randomUUID();
@@ -156,6 +161,7 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
           name: form.name.trim(),
           whatsapp: digitsOnly(form.whatsapp),
         },
+        whatsappOptIn: form.whatsappOptIn,
         ...(form.plate ? { plate: form.plate } : {}),
         ...(form.carModel.trim() ? { carModel: form.carModel.trim() } : {}),
         idempotencyKey: idempotencyKeyRef.current,
@@ -170,7 +176,13 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
         // The server answered, so this attempt is over: next send gets a new key.
         idempotencyKeyRef.current = null;
         const message = error.message || copy.genericError;
-        if (error.status === 409 || error.code === "SLOT_TAKEN" || error.code === "SLOT_UNAVAILABLE") {
+        if (error.code === "TOO_MANY_ACTIVE_BOOKINGS" || error.code === "TOO_MANY_ATTEMPTS" || error.status === 429) {
+          // Not a slot problem: keep the form and show the API message with a way out.
+          setFormError(message);
+          setShowContact(true);
+        } else if (error.status === 413 || error.code === "PAYLOAD_TOO_LARGE") {
+          setFormError(copy.details.errors.tooLarge);
+        } else if (error.code === "SLOT_TAKEN" || error.code === "SLOT_UNAVAILABLE" || error.status === 409) {
           // Slot is gone or was never valid: show fresh times.
           setStep("slot");
           if (day) void loadSlots(service.id, day.date, message);
@@ -179,7 +191,7 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
           const mapped: CustomerFormErrors = {};
           for (const [field, text] of Object.entries(error.fields)) {
             if ((known as readonly string[]).includes(field)) {
-              mapped[field as keyof CustomerFormValues] = text;
+              mapped[field as keyof CustomerFormErrors] = text;
             }
           }
           setFieldErrors(mapped);
@@ -199,17 +211,16 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
   const stepIndex = STEP_ORDER.indexOf(step);
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <header>
-        <p className="text-sm font-medium text-slate-700">{carWash.name}</p>
         {step !== "done" && (
-          <div className="mt-2 flex items-center gap-3">
+          <div className="flex items-center gap-3">
             {step !== "service" && (
               <button
                 type="button"
                 onClick={goBack}
                 disabled={submitting}
-                className="min-h-11 min-w-11 rounded-lg border-2 border-slate-400 px-3 font-semibold"
+                className="min-h-11 min-w-11 rounded-control border border-line-strong px-3 font-semibold"
               >
                 <span aria-hidden="true">&larr; </span>
                 {copy.back}
@@ -217,7 +228,7 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
             )}
             <div className="flex-1">
               <ProgressBar current={stepIndex + 1} total={STEP_ORDER.length} />
-              <p className="mt-1 text-sm text-slate-700">
+              <p className="mt-1 text-sm text-muted">
                 {copy.progressLabel(stepIndex + 1, STEP_ORDER.length)}
                 {" · "}
                 {copy.steps[step]}
@@ -261,6 +272,19 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
           onChange={setForm}
           serverErrors={fieldErrors}
           generalError={formError}
+          summaryLine={
+            service && day && slot
+              ? [
+                  service.name,
+                  formatShortDate(day.date, day.weekday),
+                  slot.localTime,
+                  formatPrice(service.priceCents),
+                ].join(" · ")
+              : undefined
+          }
+          contactUrl={showContact ? buildCarWashWhatsappUrl(carWash) : null}
+          autoConfirm={carWash.autoConfirmBookings === true}
+          showWhatsappOptIn={carWash.whatsappNotificationsEnabled !== false}
           submitting={submitting}
           onSubmit={() => void submit()}
         />

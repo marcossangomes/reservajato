@@ -14,11 +14,11 @@ export function DayStep({ days, notice, onSelect }: DayStepProps) {
     <section>
       <StepHeading>{copy.day.title}</StepHeading>
       {notice && (
-        <p role="alert" className="mb-3 rounded-lg bg-amber-100 px-3 py-2 text-amber-950">
+        <p role="alert" className="mb-3 rounded-control bg-warning-100 px-3 py-2 text-warning-800">
           {notice}
         </p>
       )}
-      <ul className="grid grid-cols-3 gap-2">
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {days.map((day, index) => {
           const { month, day: dayOfMonth } = parseCalendarDate(day.date);
           const disabled = day.status !== "available";
@@ -41,7 +41,7 @@ export function DayStep({ days, notice, onSelect }: DayStepProps) {
                 aria-label={ariaLabel}
                 disabled={disabled}
                 onClick={() => onSelect(day)}
-                className="flex min-h-20 w-full flex-col items-center justify-center rounded-xl border-2 border-slate-300 bg-white px-1 py-2 text-center active:bg-blue-50 disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-600"
+                className="flex min-h-20 w-full flex-col items-center justify-center rounded-control border border-line-strong bg-white px-1 py-2 text-center hover:border-brand-700 active:bg-brand-50 disabled:border-line disabled:bg-slate-100 disabled:text-muted"
               >
                 <span className="text-sm font-medium">
                   {index === 0 ? copy.day.today : copy.day.weekdays[day.weekday]}

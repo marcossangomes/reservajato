@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError, NetworkError, login } from "@/app/dashboard/_lib/api";
 import { ownerCopy } from "@/app/dashboard/copy";
+import { siteCopy } from "@/app/site-copy";
+import { PasswordInput } from "./PasswordInput";
 import { ErrorNotice, FormField, PrimaryButton, inputClass } from "./FormField";
 
 export function LoginForm() {
@@ -26,6 +28,8 @@ export function LoginForm() {
       if (err instanceof NetworkError) setError(ownerCopy.offline);
       // Always the same message: never reveal which field is wrong.
       else if (err instanceof ApiError && err.status === 401) setError(ownerCopy.auth.loginError);
+      // Blocked after too many attempts: the API message says for how long.
+      else if (err instanceof ApiError && err.status === 429) setError(err.message || siteCopy.auth.tooManyAttempts);
       else setError(ownerCopy.genericError);
       setSubmitting(false);
     }
@@ -47,20 +51,18 @@ export function LoginForm() {
         />
       </FormField>
       <FormField id="login-password" label={ownerCopy.auth.password}>
-        <input
+        <PasswordInput
           id="login-password"
-          type="password"
           autoComplete="current-password"
           required
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className={inputClass()}
+          onChange={setPassword}
         />
       </FormField>
       <PrimaryButton type="submit" disabled={submitting}>
         {submitting ? ownerCopy.loading : ownerCopy.auth.loginSubmit}
       </PrimaryButton>
-      <Link href="/cadastro" className="flex min-h-11 items-center justify-center font-semibold text-blue-800 underline">
+      <Link href="/cadastro" className="flex min-h-11 items-center justify-center font-semibold text-brand-800 underline">
         {ownerCopy.auth.noAccount}
       </Link>
     </form>

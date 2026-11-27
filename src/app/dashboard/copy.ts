@@ -40,6 +40,24 @@ export const ownerCopy = {
   nav: {
     agenda: "Agenda",
     settings: "Configurações",
+    menu: "Menu",
+    viewPage: "Ver minha página",
+    viewPageNotReady: "Ver minha página (ainda não aceita reservas)",
+  },
+
+  setup: {
+    title: "Falta pouco para receber reservas",
+    intro: "Complete estes passos para o seu link começar a aceitar reservas.",
+    done: "Feito",
+    pending: "Pendente",
+    recommended: "Recomendado",
+    items: {
+      services: "Cadastrar um serviço",
+      bays: "Cadastrar um box",
+      hours: "Definir o horário de funcionamento",
+      profile: "Completar os dados do lava-jato (endereço)",
+    },
+    notReadyWarning: "Sua página ainda não aceita reservas. Conclua os passos da lista acima.",
   },
 
   agenda: {
@@ -51,6 +69,8 @@ export const ownerCopy = {
       n === 1 ? "1 reserva aguardando confirmação" : `${n} reservas aguardando confirmação`,
     noPending: "Nenhuma reserva pendente",
     empty: "Nenhuma reserva para este dia",
+    emptyBay: "Sem reservas neste box",
+    now: "Agora",
     loadError: "Não foi possível carregar a agenda.",
     refresh: "Atualizar",
     publicLink: "Seu link de reservas",
@@ -61,8 +81,9 @@ export const ownerCopy = {
   },
 
   booking: {
+    cancelledByCustomer: "Cancelada pelo cliente",
     status: {
-      PENDING: "Aguardando confirmação",
+      PENDING: "Aguardando",
       CONFIRMED: "Confirmada",
       READY: "Carro pronto",
       CANCELLED: "Cancelada",
@@ -73,6 +94,8 @@ export const ownerCopy = {
     bay: (name: string) => name,
     cardLabel: (time: string, customer: string, service: string, status: string) =>
       `${time} – ${customer} – ${service} – ${status}`,
+    whatsappNotices: "Avisos WhatsApp",
+    whatsappNoticesLabel: "Cliente aceitou receber avisos pelo WhatsApp",
     whatsappLabel: (name: string) => `Abrir WhatsApp de ${name}`,
     actionError: "Não foi possível atualizar a reserva.",
     transitionError: "Esta reserva mudou de status. Atualizamos a agenda.",
@@ -93,6 +116,7 @@ export const ownerCopy = {
       bays: "Boxes",
       hours: "Horários",
       timeOff: "Bloqueios",
+      profile: "Dados do lava-jato",
     },
     loadError: "Não foi possível carregar.",
     inactive: "Desativado",
@@ -150,5 +174,44 @@ export const ownerCopy = {
     affectedNone: "Bloqueio salvo.",
     wholeDay: "Dia inteiro",
     removeConfirm: "Remover este bloqueio?",
+  },
+
+  profile: {
+    title: "Dados do lava-jato",
+    intro: "Estas informações aparecem na página pública do seu lava-jato.",
+    name: "Nome do lava-jato",
+    whatsapp: "WhatsApp",
+    addressLine: "Endereço (rua e número)",
+    addressHint: "Preencha rua, cidade e UF juntos, ou deixe o endereço em branco.",
+    neighborhood: "Bairro",
+    city: "Cidade",
+    state: "UF",
+    instagram: "Instagram",
+    instagramHint: "Use @seuusuario ou cole o link do perfil.",
+    about: "Sobre",
+    aboutHint: "Até 280 caracteres. Aparece para o cliente: o que você faz de melhor.",
+    saved: "Dados salvos.",
+    nameRequired: "Informe o nome do lava-jato.",
+    addressIncomplete: "Preencha rua, cidade e UF juntos.",
+    stateInvalid: "Informe a sigla do estado, com 2 letras.",
+    aboutTooLong: "O texto precisa ter no máximo 280 caracteres.",
+    dangerTitle: "Zona de perigo",
+    dangerText:
+      "Excluir a conta apaga o lava-jato, as reservas, os clientes e todos os dados. Isso não pode ser desfeito.",
+    deleteAccount: "Excluir minha conta",
+    deleteDialogTitle: "Excluir a conta e todos os dados?",
+    deleteDialogText: "Para confirmar, digite a sua senha. A página pública do lava-jato sai do ar na hora.",
+    deletePassword: "Sua senha",
+    deleteConfirm: "Sim, excluir tudo",
+    deleteKeep: "Não, manter minha conta",
+    deleting: "Excluindo...",
+    deletePasswordRequired: "Informe a sua senha.",
+    deleteError: "Senha incorreta.",
+    autoConfirm: "Confirmar reservas automaticamente",
+    whatsappNotifications: "Enviar avisos por WhatsApp aos clientes",
+    whatsappNotificationsHint:
+      "Reserva recebida, confirmada, cancelada, carro pronto e lembrete 1h antes — só para clientes que aceitarem.",
+    autoConfirmHint:
+      "Ligado: a reserva já chega confirmada para o cliente. Desligado: você confirma cada reserva na agenda.",
   },
 } as const;

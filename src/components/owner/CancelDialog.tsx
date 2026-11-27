@@ -34,7 +34,7 @@ export function CancelDialog({
       onClose={onClose}
       onCancel={(e) => submitting && e.preventDefault()}
       aria-labelledby="cancel-dialog-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl p-5 text-slate-900 backdrop:bg-black/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-card p-5 text-slate-900 backdrop:bg-black/60"
     >
       <h2 id="cancel-dialog-title" className="text-lg font-bold">
         {ownerCopy.cancelDialog.title(customerName, time)}
@@ -47,14 +47,14 @@ export function CancelDialog({
         type="text"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        className="mt-1 min-h-12 w-full rounded-lg border-2 border-slate-400 px-3"
+        className="mt-1 min-h-12 w-full rounded-control border border-line-strong px-3"
       />
       <div className="mt-5 flex flex-col gap-2">
         <button
           type="button"
           disabled={submitting}
           onClick={() => onConfirm(reason.trim())}
-          className="min-h-12 rounded-xl bg-red-800 px-4 font-bold text-white disabled:bg-slate-600"
+          className="min-h-12 rounded-control bg-danger-700 px-4 font-bold text-white disabled:bg-slate-600"
         >
           {submitting ? ownerCopy.cancelDialog.confirming : ownerCopy.cancelDialog.confirm}
         </button>

@@ -35,6 +35,24 @@ export async function mockGetCarWash(slug: string): Promise<CarWashData | null> 
       ownerWhatsapp: "11988887777",
       timezone: "America/Sao_Paulo",
       acceptingBookings: slug === "joao",
+      autoConfirmBookings: false,
+      addressLine: "Rua das Palmeiras, 120",
+      neighborhood: "Vila Mariana",
+      city: "São Paulo",
+      state: "SP",
+      instagram: "lavajatodojoao",
+      about:
+        "Lavagem e estética automotiva com atendimento rápido e capricho. Trabalhamos com produtos de qualidade e cuidamos do seu carro como se fosse nosso.",
+      businessHours: [
+        ...[1, 2, 3, 4, 5].map((weekday) => ({
+          weekday,
+          opensAt: "08:00",
+          closesAt: "18:00",
+          breakStart: "12:00",
+          breakEnd: "13:00",
+        })),
+        { weekday: 6, opensAt: "08:00", closesAt: "14:00", breakStart: null, breakEnd: null },
+      ],
     },
     services,
   };
@@ -106,6 +124,7 @@ export async function mockCreateBooking(
   const booking: Booking = {
     id: crypto.randomUUID(),
     status: "PENDING",
+    manageToken: `mock-${crypto.randomUUID()}`,
     startsAt: input.startsAt,
     endsAt: new Date(startsAt.getTime() + service.durationMinutes * 60000).toISOString(),
     localDate: `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`,

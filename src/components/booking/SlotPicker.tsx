@@ -13,17 +13,18 @@ export function SlotPicker({ slots, notice, onSelect }: SlotPickerProps) {
     <section>
       <StepHeading>{copy.slot.title}</StepHeading>
       {notice && (
-        <p role="alert" className="mb-3 rounded-lg bg-amber-100 px-3 py-2 text-amber-950">
+        <p role="alert" className="mb-3 rounded-control bg-warning-100 px-3 py-2 text-warning-800">
           {notice}
         </p>
       )}
-      <ul className="grid grid-cols-3 gap-2">
+      <p className="mb-3 text-sm text-muted">{copy.bookingCard.minLeadTime}</p>
+      <ul className="grid grid-cols-3 gap-2 lg:grid-cols-4">
         {slots.map((slot) => (
           <li key={slot.startsAt}>
             <button
               type="button"
               onClick={() => onSelect(slot)}
-              className="min-h-12 w-full rounded-xl border-2 border-slate-300 bg-white text-base font-semibold active:bg-blue-50"
+              className="min-h-12 w-full rounded-control border border-line-strong bg-white text-base font-semibold tabular-nums hover:border-brand-700 active:bg-brand-50"
             >
               {slot.localTime}
             </button>

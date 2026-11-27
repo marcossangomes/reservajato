@@ -1,6 +1,7 @@
 import type { BookingAction, OwnerBooking } from "@/app/dashboard/_lib/api";
 import { ownerCopy } from "@/app/dashboard/copy";
-import { displayPlate } from "@/app/l/[slug]/_lib/format";
+import { displayPlate, maskWhatsapp } from "@/app/l/[slug]/_lib/format";
+import { WhatsappIcon } from "@/components/ui/icons";
 import { ErrorNotice } from "./FormField";
 
 interface BookingCardProps {
@@ -8,23 +9,25 @@ interface BookingCardProps {
   busy: boolean;
   error?: string;
   onAction: (booking: OwnerBooking, action: BookingAction) => void;
+  /** Hide the bay name when the card already sits inside that bay's column. */
+  hideBay?: boolean;
 }
 
 const statusStyle: Record<OwnerBooking["status"], string> = {
-  PENDING: "border-amber-600 bg-amber-50",
-  CONFIRMED: "border-blue-700 bg-white",
-  READY: "border-green-800 bg-green-50",
-  CANCELLED: "border-slate-300 bg-slate-100",
+  PENDING: "border-l-4 border-l-warning-500",
+  CONFIRMED: "border-l-4 border-l-brand-600",
+  READY: "border-l-4 border-l-success-600",
+  CANCELLED: "border-l-4 border-l-slate-400 bg-slate-50",
 };
 
 const badgeStyle: Record<OwnerBooking["status"], string> = {
-  PENDING: "bg-amber-200 text-amber-950",
-  CONFIRMED: "bg-blue-100 text-blue-950",
-  READY: "bg-green-200 text-green-950",
-  CANCELLED: "bg-slate-300 text-slate-900",
+  PENDING: "bg-warning-100 text-warning-800",
+  CONFIRMED: "bg-brand-100 text-brand-800",
+  READY: "bg-success-100 text-success-800",
+  CANCELLED: "bg-slate-100 text-muted",
 };
 
-export function BookingCard({ booking, busy, error, onAction }: BookingCardProps) {
+export function BookingCard({ booking, busy, error, onAction, hideBay = false }: BookingCardProps) {
   const cancelled = booking.status === "CANCELLED";
   const canConfirm = booking.status === "PENDING";
   const canReady = booking.status === "CONFIRMED";
@@ -41,10 +44,10 @@ export function BookingCard({ booking, busy, error, onAction }: BookingCardProps
         booking.service.name,
         ownerCopy.booking.status[booking.status],
       )}
-      className={`rounded-xl border-2 p-4 ${statusStyle[booking.status]}`}
+      className={`rounded-card border border-line bg-white p-4 shadow-card ${statusStyle[booking.status]}`}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className={`text-lg font-bold ${cancelled ? "line-through" : ""}`}>
+        <p className={`whitespace-nowrap text-lg font-bold ${cancelled ? "line-through" : ""}`}>
           {booking.localTime}&ndash;{booking.localEndTime}
         </p>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${badgeStyle[booking.status]}`}>
@@ -52,22 +55,36 @@ export function BookingCard({ booking, busy, error, onAction }: BookingCardProps
         </span>
       </div>
 
-      <div className={cancelled ? "text-slate-700 line-through" : ""}>
+      <div className={cancelled ? "text-muted line-through" : ""}>
         <p className="mt-1 font-semibold">{booking.service.name}</p>
         <p>{booking.customer.name}</p>
-        {vehicle && <p className="text-slate-700">{vehicle}</p>}
-        <p className="text-slate-700">{ownerCopy.booking.bay(booking.bay.name)}</p>
+        {vehicle && <p className="text-muted">{vehicle}</p>}
+        {!hideBay && <p className="text-muted">{ownerCopy.booking.bay(booking.bay.name)}</p>}
       </div>
+      {cancelled && booking.cancelledBy === "CUSTOMER" && (
+        <p className="mt-1 font-semibold text-danger-800">{ownerCopy.booking.cancelledByCustomer}</p>
+      )}
 
       <a
         href={`https://wa.me/55${booking.customer.whatsapp}`}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={ownerCopy.booking.whatsappLabel(booking.customer.name)}
-        className="mt-1 inline-flex min-h-11 items-center font-semibold text-blue-800 underline"
+        className="mt-1 inline-flex min-h-11 items-center gap-2 font-semibold tabular-nums text-brand-800 underline"
       >
-        {booking.customer.whatsapp}
+        <WhatsappIcon />
+        {maskWhatsapp(booking.customer.whatsapp)}
       </a>
+      {booking.whatsappOptIn === true && !cancelled && (
+        <p
+          role="img"
+          aria-label={ownerCopy.booking.whatsappNoticesLabel}
+          className="flex items-center gap-1 text-sm text-muted"
+        >
+          <WhatsappIcon className="size-4 text-muted" />
+          <span aria-hidden="true">{ownerCopy.booking.whatsappNotices}</span>
+        </p>
+      )}
 
       {error && (
         <div className="mt-2">
@@ -76,13 +93,13 @@ export function BookingCard({ booking, busy, error, onAction }: BookingCardProps
       )}
 
       {(canConfirm || canReady || canCancel) && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2 lg:justify-end">
           {canConfirm && (
             <button
               type="button"
               disabled={busy}
               onClick={() => onAction(booking, "confirm")}
-              className="min-h-12 flex-1 rounded-xl bg-blue-700 px-4 font-bold text-white disabled:bg-slate-600"
+              className="min-h-12 flex-1 rounded-control lg:flex-none bg-brand-600 px-4 font-semibold text-white lg:px-5 hover:bg-brand-700 disabled:bg-slate-600"
             >
               {ownerCopy.booking.confirm}
             </button>
@@ -92,7 +109,7 @@ export function BookingCard({ booking, busy, error, onAction }: BookingCardProps
               type="button"
               disabled={busy}
               onClick={() => onAction(booking, "ready")}
-              className="min-h-12 flex-1 rounded-xl bg-green-800 px-4 font-bold text-white disabled:bg-slate-600"
+              className="min-h-12 flex-1 rounded-control lg:flex-none bg-success-700 px-4 font-semibold text-white disabled:bg-slate-600"
             >
               {ownerCopy.booking.ready}
             </button>
@@ -102,7 +119,7 @@ export function BookingCard({ booking, busy, error, onAction }: BookingCardProps
               type="button"
               disabled={busy}
               onClick={() => onAction(booking, "cancel")}
-              className="min-h-12 flex-1 rounded-xl border-2 border-red-800 bg-white px-4 font-bold text-red-800 disabled:text-slate-600"
+              className="min-h-12 flex-1 rounded-control lg:flex-none border border-danger-700 bg-white px-4 font-bold text-danger-700 disabled:text-muted"
             >
               {ownerCopy.booking.cancel}
             </button>

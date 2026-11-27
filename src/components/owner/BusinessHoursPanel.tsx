@@ -127,7 +127,7 @@ function HoursForm({ initialRules }: { initialRules: BusinessHoursRule[] }) {
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
       {error && <ErrorNotice>{error}</ErrorNotice>}
       {saved && (
-        <p role="status" className="rounded-lg bg-green-100 px-3 py-2 text-green-950">
+        <p role="status" className="rounded-control bg-success-100 px-3 py-2 text-success-800">
           {ownerCopy.hours.saved}
         </p>
       )}
@@ -136,7 +136,7 @@ function HoursForm({ initialRules }: { initialRules: BusinessHoursRule[] }) {
         const day = drafts[weekday];
         const name = ownerCopy.hours.weekdays[weekday];
         return (
-          <fieldset key={weekday} className="rounded-xl border-2 border-slate-300 p-3">
+          <fieldset key={weekday} className="rounded-control border border-line p-3">
             <legend className="px-1 font-bold">{name}</legend>
             <label className="flex min-h-11 items-center gap-3">
               <input type="checkbox" checked={day.open}
@@ -167,7 +167,7 @@ function HoursForm({ initialRules }: { initialRules: BusinessHoursRule[] }) {
               </div>
             )}
             {rowErrors[weekday] && (
-              <p role="alert" className="mt-2 text-sm font-medium text-red-800">
+              <p role="alert" className="mt-2 text-sm font-medium text-danger-700">
                 {rowErrors[weekday]}
               </p>
             )}
@@ -175,7 +175,7 @@ function HoursForm({ initialRules }: { initialRules: BusinessHoursRule[] }) {
         );
       })}
 
-      <div className="sticky bottom-0 -mx-4 border-t border-slate-200 bg-white px-4 py-3">
+      <div className="sticky bottom-0 -mx-4 border-t border-line bg-white px-4 py-3">
         <PrimaryButton type="submit" disabled={submitting} className="w-full">
           {submitting ? ownerCopy.saving : ownerCopy.save}
         </PrimaryButton>

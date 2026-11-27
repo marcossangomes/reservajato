@@ -19,6 +19,38 @@ export interface OwnerCarWash {
   timezone: string;
 }
 
+/** Editable profile of the car wash (GET/PUT /api/owner/car-wash). Empty fields come as null. */
+export interface CarWashProfile {
+  slug: string;
+  name: string;
+  ownerWhatsapp: string;
+  timezone: string;
+  autoConfirmBookings?: boolean;
+  /** Master switch for WhatsApp notices; treated as true when missing. */
+  whatsappNotificationsEnabled?: boolean;
+  addressLine?: string | null;
+  neighborhood?: string | null;
+  city?: string | null;
+  state?: string | null;
+  /** Handle without "@" */
+  instagram?: string | null;
+  about?: string | null;
+}
+
+export interface CarWashProfileInput {
+  name: string;
+  ownerWhatsapp: string;
+  autoConfirmBookings: boolean;
+  whatsappNotificationsEnabled: boolean;
+  addressLine?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+  /** "@handle" or an instagram.com URL */
+  instagram?: string;
+  about?: string;
+}
+
 export interface Session {
   owner: Owner;
   carWash: OwnerCarWash;
@@ -42,6 +74,10 @@ export interface OwnerBooking {
   bay: { id: string; name: string };
   service: { id: string; name: string };
   customer: { name: string; whatsapp: string };
+  /** Who cancelled, when the booking is CANCELLED. */
+  cancelledBy?: "OWNER" | "CUSTOMER" | null;
+  /** The customer accepted WhatsApp notices for this booking. */
+  whatsappOptIn?: boolean;
   plate: string | null;
   carModel: string | null;
 }
@@ -107,7 +143,6 @@ export class OwnerApiError extends ApiError {
   }
 }
 
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK_API === "1";
 
 interface RequestOptions {
   method?: string;
@@ -166,12 +201,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return body as T;
 }
 
-const mock = () => import("./mock");
 
 // ---- auth ----
 
 export async function login(email: string, password: string): Promise<Session> {
-  if (USE_MOCK) return (await mock()).mockLogin(email, password);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockLogin(email, password);
   return request<Session>("/auth/login", {
     method: "POST",
     body: { email, password },
@@ -180,19 +214,41 @@ export async function login(email: string, password: string): Promise<Session> {
 }
 
 export async function signup(input: SignupInput): Promise<Session> {
-  if (USE_MOCK) return (await mock()).mockSignup(input);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockSignup(input);
   return request<Session>("/auth/signup", { method: "POST", body: input, keepOn401: true });
 }
 
 export async function logout(): Promise<void> {
-  if (USE_MOCK) return (await mock()).mockLogout();
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockLogout();
   await request<void>("/auth/logout", { method: "POST", keepOn401: true });
+}
+
+// ---- account ----
+
+/** Deletes the account and all its data. A wrong password answers with an error message. */
+export async function deleteAccount(password: string): Promise<void> {
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockDeleteAccount(password);
+  await request<void>("/owner/account", { method: "DELETE", body: { password }, keepOn401: true });
+}
+
+// ---- car wash profile ----
+
+export async function getCarWashProfile(): Promise<CarWashProfile> {
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockGetProfile();
+  return (await request<{ carWash: CarWashProfile }>("/owner/car-wash")).carWash;
+}
+
+export async function saveCarWashProfile(input: CarWashProfileInput): Promise<CarWashProfile> {
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockSaveProfile(input);
+  return (
+    await request<{ carWash: CarWashProfile }>("/owner/car-wash", { method: "PUT", body: input })
+  ).carWash;
 }
 
 // ---- bookings ----
 
 export async function getAgenda(date: string): Promise<DayAgenda> {
-  if (USE_MOCK) return (await mock()).mockGetAgenda(date);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockGetAgenda(date);
   return request<DayAgenda>(`/owner/bookings?date=${encodeURIComponent(date)}`);
 }
 
@@ -204,7 +260,7 @@ export async function changeBookingStatus(
   action: BookingAction,
   reason?: string,
 ): Promise<OwnerBooking> {
-  if (USE_MOCK) return (await mock()).mockChangeStatus(id, action);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockChangeStatus(id, action);
   const data = await request<{ booking: OwnerBooking }>(
     `/owner/bookings/${encodeURIComponent(id)}/${action}`,
     {
@@ -218,14 +274,14 @@ export async function changeBookingStatus(
 // ---- services ----
 
 export async function listServices(): Promise<OwnerService[]> {
-  if (USE_MOCK) return (await mock()).mockListServices();
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockListServices();
   return (await request<{ services: OwnerService[] }>("/owner/services")).services;
 }
 
 export async function createService(
   input: Omit<OwnerService, "id" | "active">,
 ): Promise<OwnerService> {
-  if (USE_MOCK) return (await mock()).mockCreateService(input);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockCreateService(input);
   return (await request<{ service: OwnerService }>("/owner/services", { method: "POST", body: input })).service;
 }
 
@@ -233,19 +289,19 @@ export async function updateService(
   id: string,
   patch: Partial<Omit<OwnerService, "id">>,
 ): Promise<OwnerService> {
-  if (USE_MOCK) return (await mock()).mockUpdateService(id, patch);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockUpdateService(id, patch);
   return (await request<{ service: OwnerService }>(`/owner/services/${encodeURIComponent(id)}`, { method: "PATCH", body: patch })).service;
 }
 
 // ---- bays ----
 
 export async function listBays(): Promise<OwnerBay[]> {
-  if (USE_MOCK) return (await mock()).mockListBays();
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockListBays();
   return (await request<{ bays: OwnerBay[] }>("/owner/bays")).bays;
 }
 
 export async function createBay(name: string): Promise<OwnerBay> {
-  if (USE_MOCK) return (await mock()).mockCreateBay(name);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockCreateBay(name);
   return (await request<{ bay: OwnerBay }>("/owner/bays", { method: "POST", body: { name } })).bay;
 }
 
@@ -253,19 +309,19 @@ export async function updateBay(
   id: string,
   patch: { name?: string; active?: boolean },
 ): Promise<OwnerBay> {
-  if (USE_MOCK) return (await mock()).mockUpdateBay(id, patch);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockUpdateBay(id, patch);
   return (await request<{ bay: OwnerBay }>(`/owner/bays/${encodeURIComponent(id)}`, { method: "PATCH", body: patch })).bay;
 }
 
 // ---- business hours ----
 
 export async function getBusinessHours(): Promise<BusinessHoursRule[]> {
-  if (USE_MOCK) return (await mock()).mockGetHours();
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockGetHours();
   return (await request<{ rules: BusinessHoursRule[] }>("/owner/business-hours")).rules;
 }
 
 export async function saveBusinessHours(rules: BusinessHoursRule[]): Promise<BusinessHoursRule[]> {
-  if (USE_MOCK) return (await mock()).mockSaveHours(rules);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockSaveHours(rules);
   const data = await request<{ rules: BusinessHoursRule[] }>("/owner/business-hours", {
     method: "PUT",
     body: { rules },
@@ -280,14 +336,14 @@ export type CreateTimeOffInput =
   | { startsAt: string; endsAt: string; reason?: string };
 
 export async function listTimeOff(): Promise<TimeOff[]> {
-  if (USE_MOCK) return (await mock()).mockListTimeOff();
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockListTimeOff();
   return (await request<{ timeOffs: TimeOff[] }>("/owner/time-off")).timeOffs;
 }
 
 export async function createTimeOff(
   input: CreateTimeOffInput,
 ): Promise<{ timeOff: TimeOff; affectedBookings: AffectedBooking[] }> {
-  if (USE_MOCK) return (await mock()).mockCreateTimeOff(input);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockCreateTimeOff(input);
   const data = await request<{ timeOff: TimeOff; affectedBookings: AffectedBooking[] }>(
     "/owner/time-off",
     { method: "POST", body: input },
@@ -296,6 +352,6 @@ export async function createTimeOff(
 }
 
 export async function deleteTimeOff(id: string): Promise<void> {
-  if (USE_MOCK) return (await mock()).mockDeleteTimeOff(id);
+  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1") return (await import("./mock")).mockDeleteTimeOff(id);
   await request<void>(`/owner/time-off/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
