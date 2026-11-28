@@ -821,3 +821,179 @@ Escopo analisado: `src/app/api/internal/notifications/dispatch/route.ts`,
     o fallback em `appBaseUrl()` é `http://localhost:3000`.
 
 Resultado US14 (leitura de código): **0 Crítico · 0 Alto · 0 Médio · 0 Baixo**.
+
+## Rodada 5 · auditoria da US15 (busca pública, `/` e `/para-lava-jatos`, revisão de código em 28/11)
+
+Escopo analisado: `src/app/api/public/car-washes/route.ts`, `listPublicCarWashes` em
+`src/server/public/carWash.ts`, `src/app/page.tsx` e `src/app/para-lava-jatos/page.tsx` (além de
+`src/server/http.ts`, `src/app/home-copy.ts`, `src/components/site/PhonePreview.tsx` e
+`next.config.ts`).
+
+- **Exposição de dados sensíveis (LGPD / A01):** `listPublicCarWashes` usa `select` explícito
+  retornando apenas `slug`, `name`, `neighborhood`, `city`, `state`, `about` e até 3 serviços ativos
+  (`id`, `name`, `durationMinutes`, `priceCents`, além de `minPriceCents` e `serviceCount`). Não
+  expõe e-mail do dono (`Owner`), `ownerWhatsapp`, `addressLine`, `instagram` nem dados de clientes
+  ou reservas. Só lista lava-jatos prontos para reservar (com serviço ativo, box ativo e horário
+  cadastrado). `/para-lava-jatos` e `PhonePreview` são puramente estáticos (`partnerCopy`), sem
+  consultas ao banco.
+- **Limites contra abuso/DoS na busca (`q`):** `listPublicCarWashes` limita o termo `q` a
+  `MAX_SEARCH_LENGTH = 80` caracteres (`trim().slice(0, 80)`) e restringe a resposta a
+  `MAX_DIRECTORY_RESULTS = 24` registros (`take: 24`).
+- **XSS / Injeção (A03):** a busca usa exclusivamente Prisma ORM com `contains` parametrizado (sem
+  SQL bruto). Em `src/app/page.tsx`, `searchParams.q` e os campos do lava-jato são renderizados apenas
+  como texto JSX e `defaultValue` de `<input>`, escapados pelo React, sem `dangerouslySetInnerHTML`.
+  Links de perfil usam `/l/${carWash.slug}` (validado por `SLUG_PATTERN`). `/para-lava-jatos` tem
+  apenas texto estático e rotas internas fixas.
+- **Headers (`handle()` / `Cache-Control` / A05):** `GET /api/public/car-washes` passa por `handle()`
+  (`src/server/http.ts`), garantindo `await connection()`, tratamento padronizado de erros sem vazar
+  stack e `Cache-Control: no-store`. `/` usa `await connection()` em `MarketplaceHeroAndDirectory` e
+  tanto `/` quanto `/para-lava-jatos` recebem os headers globais de `next.config.ts`
+  (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, CSP e HSTS
+  em produção).
+- **Observações informativas (sem impacto no MVP):**
+  - `GET /api/public/car-washes` e `GET /?q=...` não possuem rate limit por IP, e a busca usa
+    `contains` (`ILIKE '%...%'`) em 5 campos com `OR` (incluindo relação `services`). No MVP atual é
+    aceitável pelo volume, mas com o crescimento da base recomenda-se adicionar rate limit por IP na
+    API de busca e/ou índice `pg_trgm` (ou cache curto) para evitar carga excessiva de CPU no
+    PostgreSQL.
+
+Resultado US15 (leitura de código): **0 Crítico · 0 Alto · 0 Médio · 0 Baixo**.
+
+## Rodada 6 · auditoria da US16 e busca por cidade (revisão de código em 28/11)
+
+Escopo analisado:
+- **US16 (expiração de `PENDING`):** `src/server/booking/expirePending.ts`,
+  `src/server/booking/createBooking.ts`, `src/server/owner/bookings.ts`,
+  `src/server/owner/serialize.ts`, `src/server/public/booking.ts`,
+  `src/server/public/availability.ts`, `src/app/api/internal/maintenance/route.ts`,
+  `src/server/notifications/outbox.ts`, `src/app/reserva/[token]/ManageBooking.tsx`,
+  `src/components/owner/BookingCard.tsx` e `src/components/booking/BookingSummary.tsx`.
+- **Busca por cidade/região:** `src/server/public/carWash.ts` (`listPublicCarWashes`,
+  `listPublicCities`), `src/app/api/public/car-washes/route.ts` e `src/app/page.tsx`.
+
+Achados e verificações:
+- **Corrida na expiração preguiçosa (A04 / integridade):** `expirePendingBookings`
+  (`src/server/booking/expirePending.ts`) usa `tx.booking.updateManyAndReturn` em transação com
+  `status: "PENDING"` e `pendingExpiresAt: { lte: now }`. No PostgreSQL, chamadas concorrentes
+  adquirem lock de linha e a segunda reavalia `status = "PENDING"`, atualizando 0 linhas; não há
+  duplo cancelamento nem envio duplicado de `BOOKING_EXPIRED` (que também é protegido por
+  `UNIQUE(booking_id, kind)` e `skipDuplicates: true` em `enqueueNotification`).
+  `revalidatePublicPage` e `scheduleDispatch` só executam quando `expired.length > 0`.
+- **Confirmação após prazo (`409`):** `transitionBooking` (`src/server/owner/bookings.ts`) chama
+  `expirePendingBookings(new Date(), carWash.id)` antes do `updateMany` condicional em
+  `status: { in: [...rule.from] }` (`["PENDING"]` para `confirm`). Se já venceu (ou expirou em
+  corrida), `result.count === 0` e retorna `409 INVALID_TRANSITION`. O mesmo ocorre em
+  `cancelPublicBooking` (`src/server/public/booking.ts`), e `slotsForDate`/`listDays`
+  (`src/server/public/availability.ts`) também expiram `PENDING` vencidas antes de calcular slots.
+- **`pendingExpiresAt` e LGPD / PII:** `pendingExpiresAt` é apenas timestamp ISO (`string | null`)
+  em `createBooking.ts`, `owner/serialize.ts` e `public/booking.ts`, sem vazamento de PII.
+  `/reserva/[token]` continua exibindo apenas `customer.name` (sem WhatsApp, placa ou modelo).
+- **Busca por cidade/região (`listPublicCarWashes`, `listPublicCities`, `A01` / `A03` / LGPD):**
+  ambas usam exclusivamente Prisma ORM (`db.carWash.findMany`) com `where` estático
+  (`acceptingBookingsWhere`, `city: { not: null }`), sem SQL bruto; o filtro por `query` e `city`
+  (`normalizeSearch` NFD) roda em memória. Os `select` são explícitos e não expõem e-mail do dono,
+  `ownerWhatsapp`, `addressLine`, `instagram`, clientes nem reservas.
+- **XSS nas telas (`ManageBooking.tsx`, `BookingCard.tsx`, `BookingSummary.tsx`, `src/app/page.tsx`):**
+  todos os valores dinâmicos e parâmetros `q`/`city` são renderizados como texto JSX ou atributos
+  escapados pelo React, sem `dangerouslySetInnerHTML`. `buildHomeHref` usa `URLSearchParams`
+  gerando apenas URLs relativas `/?...`; links de perfil usam `/l/${carWash.slug}` e o link
+  `wa.me/55${booking.customer.whatsapp}` em `BookingCard.tsx` usa telefone validado por `^\d{10,11}$`.
+- **Observações informativas (sem impacto no MVP):**
+  - `listPublicCarWashes` e `listPublicCities` carregam em memória todos os lava-jatos elegíveis (e
+    serviços ativos em `listPublicCarWashes`) a cada requisição, sem paginação no banco nem rate
+    limit por IP em `GET /api/public/car-washes` e `/`. Aceitável no MVP; recomenda-se filtro/paginação
+    no banco e rate limit/cache conforme a base crescer.
+  - Em `src/app/page.tsx`, `query` e `city` de `searchParams` não são truncados antes de renderizar
+    no `heading`/`emptySearch` (apenas dentro de `listPublicCarWashes` com `MAX_SEARCH_LENGTH = 80`).
+
+Resultado US16 e busca por cidade (leitura de código): **0 Crítico · 0 Alto · 0 Médio · 0 Baixo**.
+
+## Rodada 7 · auditoria da US17 (busca dinâmica, geocoding e "Perto de mim", revisão de código em 28/11)
+
+Escopo analisado: `src/server/public/geocode.ts`, `src/server/owner/carWash.ts`,
+`src/server/public/carWash.ts`, `src/app/api/public/car-washes/route.ts`,
+`src/components/site/CarWashDirectorySearch.tsx`, `src/app/l/[slug]/_lib/contact.ts` (`buildMapUrl`)
+e `next.config.ts` (`Permissions-Policy`).
+
+- **SSRF / redirect / timeout no Nominatim (`src/server/public/geocode.ts`):**
+  - URL base fixa (`https://nominatim.openstreetmap.org/search`), com entrada do endereço inserida
+    exclusivamente via `url.searchParams.set("q", query)` — sem possibilidade de troca de host,
+    esquema ou caminho.
+  - `redirect: "error"` bloqueia redirecionamentos HTTP para destinos arbitrários/internos.
+  - `AbortSignal.timeout(2000)` limita a chamada a 2 s; erros de rede, status não-OK ou JSON
+    inválido retornam `null` (best-effort) sem lançar exceção nem vazar resposta externa.
+  - Coordenadas retornadas pelo Nominatim são validadas (`Number.isFinite`, `lat` em `[-90, 90]`,
+    `lng` em `[-180, 180]`) antes de serem persistidas.
+  - `if (process.env.NODE_ENV === "test") return null;` garante ausência de chamadas externas em
+    ambiente de teste.
+- **Validação de `lat`/`lng` (`src/app/api/public/car-washes/route.ts` e `src/server/public/carWash.ts`):**
+  - `parseCoordinate` rejeita `NaN`, `Infinity`, valores não numéricos e fora de `[-90, 90]` (`lat`)
+    ou `[-180, 180]` (`lng`), retornando `400 VALIDATION_ERROR`. Exige `lat` e `lng` juntos
+    (`(lat === null) !== (lng === null)` → `400`).
+  - `listPublicCarWashes` revalida com `isValidCoordinates` antes do cálculo Haversine, que usa
+    `Math.min(1, Math.sqrt(a))` para evitar `NaN` por erro de ponto flutuante e arredonda
+    `distanceKm` a 1 casa decimal.
+- **Exposição de dados e integridade (`src/server/public/carWash.ts` e `src/server/owner/carWash.ts`):**
+  - `listPublicCarWashes` inclui `addressLine` na busca e no retorno (`PublicCarWashSummary`), o que
+    é intencional na US17 (endereço comercial público do lava-jato, já visível em `/l/[slug]`).
+  - `latitude` e `longitude` são usados apenas no cálculo de distância no servidor e não são
+    expostos no payload público; e-mail do dono, `ownerWhatsapp`, `Customer` e `Booking` continuam
+    ausentes da listagem pública.
+  - `updateOwnerCarWash` valida o corpo com `putSchema` (Zod), sem mass assignment de `latitude`,
+    `longitude`, `slug` ou `id`.
+- **XSS e privacidade na UI (`src/components/site/CarWashDirectorySearch.tsx` e `contact.ts`):**
+  - `buildMapUrl` usa prefixo fixo `https://www.google.com/maps/search/?api=1&query=` com
+    `encodeURIComponent(address)`, e o link usa `target="_blank" rel="noopener noreferrer"`.
+  - Sugestões do dropdown, cards, mensagens de erro e termos de busca são renderizados apenas como
+    texto JSX (escapados pelo React), sem `dangerouslySetInnerHTML`. `buildHomeHref` gera apenas
+    URLs relativas `/?...` via `URLSearchParams`.
+  - A geolocalização do navegador (`navigator.geolocation`) só é solicitada mediante clique em
+    "Perto de mim", fica apenas em estado React (não é salva em storage nem na URL do navegador) e
+    as respostas da API seguem com `Cache-Control: no-store` via `handle()`.
+- **Header `Permissions-Policy` (`next.config.ts:7`):**
+  - Alterado de `geolocation=()` para `camera=(), microphone=(), geolocation=(self)`. A sintaxe está
+    correta pela especificação, libera geolocalização apenas para a própria origem (`self`) para o
+    botão "Perto de mim" e mantém câmera e microfone bloqueados.
+
+Resultado US17 (leitura de código): **0 Crítico · 0 Alto · 0 Médio · 0 Baixo**.
+
+## Rodada 8 · auditoria SEO P0/P1 (revisão de código em 28/11)
+
+Escopo analisado: `src/components/seo/JsonLd.tsx`, `src/app/sitemap.ts`, `src/app/robots.ts`,
+`src/app/site.ts`, `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/l/[slug]/page.tsx`,
+`src/app/para-lava-jatos/page.tsx`, `src/app/dashboard/layout.tsx`, `src/app/entrar/page.tsx`,
+`src/app/cadastro/page.tsx`, `src/app/reserva/[token]/page.tsx` e `listIndexableCarWashSlugs`
+(`src/server/public/carWash.ts`).
+
+- **XSS / escape em JSON-LD (`src/components/seo/JsonLd.tsx`):**
+  - `JsonLd` serializa o objeto com `JSON.stringify(data).replace(/</g, "\\u003c")`, bloqueando
+    quebra de tag `</script>` e injeção de HTML/script mesmo quando campos controlados pelo dono
+    (`carWash.name`, `about`, `addressLine`, `services[].name` em `buildAutoWashJsonLd`) contêm
+    `<` ou `</script>`.
+  - `buildFaqJsonLd` em `/` e `/para-lava-jatos` e `websiteJsonLd` em `/` usam apenas textos
+    estáticos e constantes do site (`SITE_NAME`, `SITE_URL`).
+- **Ausência de PII de clientes e tokens no sitemap e no JSON-LD:**
+  - `src/app/sitemap.ts` lista apenas rotas públicas estáticas (`/`, `/para-lava-jatos`,
+    `/privacidade`, `/termos`) e `/l/${slug}` via `listIndexableCarWashSlugs()`, que seleciona
+    somente `{ slug, updatedAt }` dos lava-jatos ativos e prontos para reserva. Nenhuma rota
+    `/reserva/[token]`, `/dashboard`, `/entrar`, `/cadastro` ou `/api/` aparece no sitemap.
+  - `buildAutoWashJsonLd` (`src/app/l/[slug]/page.tsx`) expõe apenas dados comerciais públicos do
+    lava-jato (`name`, `url`, `description`, `telephone` comercial `ownerWhatsapp`, `sameAs`
+    Instagram, endereço comercial, horários de funcionamento, `priceRange` e `makesOffer` dos
+    serviços). Nenhum dado de cliente (`Customer`, `Booking`), `manageToken`, `Owner.email` ou
+    `carWash.id` é incluído.
+- **`noindex` em rotas privadas/auth e `robots.ts`:**
+  - `src/app/dashboard/layout.tsx`, `src/app/entrar/page.tsx`, `src/app/cadastro/page.tsx` e
+    `src/app/reserva/[token]/page.tsx` definem `robots: { index: false, follow: false }` (e
+    `/reserva/[token]` mantém `referrer: "no-referrer"`).
+  - `src/app/page.tsx` aplica `robots: { index: false, follow: true }` quando há filtro `?q=` ou
+    `?city=`, mantendo `alternates: { canonical: "/" }`.
+  - `src/app/robots.ts` bloqueia `/dashboard`, `/dashboard/`, `/reserva/`, `/api/`, `/entrar` e
+    `/cadastro`, mantendo `sitemap: "${SITE_URL}/sitemap.xml"`.
+- **Segurança de `APP_BASE_URL` (`src/app/site.ts`):**
+  - `SITE_URL` usa `process.env.APP_BASE_URL` (variável de ambiente do servidor, com `.replace(/\/+$/, "")`)
+    e fallback seguro `https://www.reservajato.com.br` — nunca confia em headers `Host` ou
+    `X-Forwarded-Host` da requisição, evitando *Host Header Injection* e envenenamento de URLs
+    canônicas, `sitemap.xml`, `robots.txt` e JSON-LD.
+
+Resultado auditoria SEO P0/P1 (leitura de código): **0 Crítico · 0 Alto · 0 Médio · 0 Baixo**.

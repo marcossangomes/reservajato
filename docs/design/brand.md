@@ -5,10 +5,10 @@ Em dúvida, pergunte no #geral antes de inventar uma cor ou um estilo novo.
 
 ## 1. Ideia da marca
 
-**Confiança, limpeza e agilidade.** O dono do lava-jato precisa sentir que está pagando por
-uma ferramenta séria. O cliente final precisa confiar o bastante para reservar e passar o
-WhatsApp. Por isso a interface é limpa, com bastante espaço em branco, um azul forte e
-nenhum enfeite.
+**Confiança, limpeza e agilidade.** Plataforma de dois lados que conecta **motoristas** a
+**lava-jatos**: o motorista descobre lava-jatos perto dele e reserva pelo celular sem instalar nada;
+o dono do lava-jato organiza a agenda por box e ganha visibilidade na plataforma. Por isso a
+interface é limpa, com bastante espaço em branco, um azul forte e nenhum enfeite.
 
 ## 2. Logo
 

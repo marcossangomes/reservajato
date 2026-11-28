@@ -18,8 +18,9 @@ Versão 1. Termos de código seguem o glossário do CLAUDE.md (`CarWash`, `Servi
 - P5. **Status:** a `Booking` nasce `PENDING`, ou `CONFIRMED` se o `CarWash` ligou "Confirmar
   reservas automaticamente" (D5, padrão desligado). O dono muda `PENDING` para `CONFIRMED`,
   depois `READY`, ou para `CANCELLED` (de `PENDING` ou `CONFIRMED`). `READY` e `CANCELLED` são finais.
-  `PENDING` não expira (D2): segura o horário até o dono agir.
-  `PENDING` e `CONFIRMED` e `READY` ocupam o `Bay`; só `CANCELLED` libera.
+  `PENDING` expira automaticamente se o dono não confirmar até `pendingExpiresAt` (D2, US16),
+  virando `CANCELLED` com `cancelledBy = SYSTEM` e liberando o `Bay` na hora.
+  `PENDING`, `CONFIRMED` e `READY` ocupam o `Bay`; só `CANCELLED` libera.
 - P6. **Autenticação do dono:** e-mail e senha (mínimo 8 caracteres), uma conta por `CarWash`.
   Sem recuperação de senha, sem login social e sem papéis no MVP.
 - P7. **Cancelamento (D3):** o dono cancela a qualquer momento. O cliente cancela pelo link
@@ -411,12 +412,62 @@ Critérios de aceite:
 
 Pergunta aberta: quem paga as conversas da Meta (Reservajato, dono ou repasse no plano)?
 
+## US15. Descoberta e busca de lava-jatos na plataforma (`/`) e página para parceiros (`/para-lava-jatos`)
+
+Como motorista, quero buscar lava-jatos por cidade, bairro, nome ou serviço na página inicial,
+para encontrar um lugar aberto e reservar meu horário. Como dono de lava-jato, quero uma página
+clara explicando a plataforma, para cadastrar meu negócio.
+
+Critérios de aceite:
+1. A home `/` é voltada ao motorista: campo de busca (`GET /?q=...`) por cidade, bairro, nome ou
+   serviço, lista de lava-jatos disponíveis e atalho visível para donos (`/para-lava-jatos`).
+2. Só aparecem na busca `CarWash` prontos para receber reservas (`acceptingBookings: true`: ao menos
+   1 `Service` ativo, 1 `Bay` ativo e 1 `BusinessHours` configurado). Lava-jatos incompletos não
+   aparecem.
+3. Cada cartão mostra: nome, cidade/bairro (quando preenchidos), menor preço entre os serviços
+   ativos ("A partir de R$ X"), até 3 serviços ativos e botão/link para `/l/{slug}`. Não expõe
+   e-mail do dono nem dados pessoais de clientes.
+4. `GET /api/public/car-washes?q=...` retorna `{ carWashes: [...] }` no mesmo formato.
+5. Quando a busca não encontra nenhum `CarWash`, exibe mensagem amigável com botão para limpar a
+   busca e convite para donos cadastrarem o lava-jato (`/para-lava-jatos` / `/cadastro`).
+6. `/para-lava-jatos` apresenta a proposta para fornecedores (como funciona, benefícios, FAQ e CTA
+   para `/cadastro`).
+
+## US16. Expiração automática de reservas `PENDING` (D2)
+
+Como motorista, quero que minha reserva não fique sem resposta indefinidamente, para saber a tempo se fui atendido ou procurar outro horário. Como dono, quero que reservas `PENDING` não confirmadas dentro do prazo expirem sozinhas, para o `Bay` não ficar preso sem necessidade.
+
+Critérios de aceite:
+1. **Cálculo de `pendingExpiresAt`:** ao criar uma `Booking` `PENDING`, `pendingExpiresAt` é definido como o que vier primeiro entre `createdAt + 24h` e `startsAt - 2h`, respeitando o mínimo de `createdAt + 30min` (isto é, `max(createdAt + 30min, min(createdAt + 24h, startsAt - 2h))`).
+2. **Sem expiração (`pendingExpiresAt = null`):** reservas já criadas como `CONFIRMED` (via `autoConfirmBookings`) e registros antigos sem prazo têm `pendingExpiresAt = null` e nunca expiram.
+3. **Expiração e liberação imediata do `Bay`:** quando o prazo `pendingExpiresAt` passa sem o dono confirmar, a reserva vira `CANCELLED` com `cancelledBy = SYSTEM` e libera o `Bay` na hora (tanto na consulta de `AvailableSlot` quanto na criação de novas reservas, sem depender só da próxima execução do job).
+4. **Confirmar após o prazo:** dado uma `Booking` `PENDING` cujo `pendingExpiresAt` já passou, quando o dono tenta confirmar, então a API rejeita com `409 INVALID_TRANSITION` (e a reserva permanece/passa a `CANCELLED` com `cancelledBy = SYSTEM`).
+5. **Contrato e visibilidade nas telas:** `pendingExpiresAt` (ISO UTC ou `null`) é retornado na criação da reserva (`POST`), no acompanhamento público (`GET /api/public/bookings/{token}`) e na agenda do dono; `cancelledBy` aceita `SYSTEM`. Reservas `PENDING` mostram o prazo limite de confirmação e reservas expiradas exibem status claro em português (ex.: "Expirada — não confirmada a tempo"), distinto de cancelamento pelo cliente ou pelo lava-jato.
+6. **Aviso por WhatsApp (`BOOKING_EXPIRED`):** se o cliente deu opt-in de WhatsApp (`whatsappOptIn = true`) e o `CarWash` tem avisos ligados, ao expirar por `SYSTEM` é enviado o aviso `BOOKING_EXPIRED` usando o template `lavajato_reserva_expirada` (com nome do lava-jato e link `/reserva/{token}`, sem dados extras, respeitando opt-out, idempotência e `WHATSAPP_PROVIDER=log` conforme US14).
+7. **Idempotência:** se a expiração for disparada simultaneamente por job e por leitura/ação concorrente, a reserva termina `CANCELLED` (`cancelledBy = SYSTEM`) uma única vez e o aviso `BOOKING_EXPIRED` nunca é duplicado.
+
+## US17. Busca dinâmica por endereço e distância ("Perto de mim")
+
+Como motorista, quero digitar meu endereço, bairro, cidade ou serviço e ver os lava-jatos e sugestões atualizando na hora, além de ordenar pela minha localização ("Perto de mim") sem custo de API paga.
+
+Critérios de aceite:
+1. **Busca dinâmica ao digitar (sem recarregar):** na home `/`, ao digitar no campo de busca (com debounce curto para evitar requisições excessivas em 4G), a lista de `CarWash` atualiza na hora via `GET /api/public/car-washes` sem recarregar a página, exibindo estado de carregamento discreto e mantendo o botão de limpar busca. A URL pode ser sincronizada sem reload e continua funcionando via acesso direto (`GET /?q=...&city=...`).
+2. **Correspondência ampliada (sem acento e insensível a maiúsculas):** a busca (`q`) passa a corresponder também por rua/endereço (`addressLine`), além de bairro, cidade, nome do `CarWash` e nome dos `Service` ativos. Só entram `CarWash` com `acceptingBookings: true`.
+3. **Sugestões instantâneas de endereço/região:** ao digitar ou focar no campo de busca, o motorista vê sugestões instantâneas de endereços, bairros e cidades disponíveis na plataforma (sem depender de API externa paga de autocomplete). Ao selecionar uma sugestão, o campo é preenchido e a lista atualiza imediatamente.
+4. **Botão "Perto de mim" e distância (`a X,X km`):** ao tocar em "Perto de mim", o navegador solicita a geolocalização do usuário (`navigator.geolocation`). Com coordenadas válidas (`lat`, `lng`), a busca envia `GET /api/public/car-washes?lat=...&lng=...` (combinável com `q` e `city`), o servidor calcula `distanceKm` via fórmula de Haversine para cada `CarWash` que possuir `latitude` e `longitude` e ordena do mais próximo para o mais distante (os que não têm coordenadas permanecem listados após os que têm, sem `distanceKm`). Cada cartão com distância exibe o selo formatado em português (`a X,X km`, ex.: `a 1,4 km`).
+5. **Permissão negada ou geolocalização indisponível:** se o usuário negar a permissão de localização, o navegador não suportar geolocalização ou ocorrer erro/timeout ao obter a posição, a lista continua funcionando normalmente pela busca/filtro padrão e uma mensagem clara em português explica o motivo (ex.: "Não foi possível acessar sua localização. Verifique a permissão no navegador ou busque por endereço, bairro ou cidade."). Coordenadas inválidas na API retornam erro de validação ou são ignoradas conforme `docs/api.md`, nunca quebrando a listagem.
+6. **Cartões com endereço e link "Ver no mapa":** nos cartões da busca que possuem endereço completo (`addressLine`, cidade/UF), é exibido o endereço resumido e um link "Ver no mapa" que abre o Google Maps em nova aba (`rel="noopener noreferrer"`) com a busca pelo endereço (ou coordenadas, quando disponíveis).
+7. **Geocodificação gratuita best-effort ao salvar endereço:** `CarWash` passa a ter `latitude` e `longitude` opcionais. Ao salvar um endereço completo em `PUT /api/owner/car-wash` (US10), o servidor tenta geocodificar de forma gratuita (Nominatim / OpenStreetMap) e best-effort: se falhar, demorar (timeout curto) ou não encontrar o endereço, o salvamento do `CarWash` **não** falha nem trava a resposta ao dono (apenas não preenche ou limpa as coordenadas desatualizadas). Se o endereço for removido (vazio), `latitude` e `longitude` são limpas. Em ambiente de teste (`NODE_ENV=test`), a chamada externa ao Nominatim não é executada.
+
 ---
 
 ## Decisões do dono do produto (tomadas em 27/11/2026)
 
 - D1. **Decidida:** antecedência mínima fixa de 1 h (P11; US05.4, US06.4d).
-- D2. **Decidida:** `PENDING` segura o horário indefinidamente, sem expiração (P5).
+- D2. **Decidida (atualizada em 28/11/2026):** reservas `PENDING` expiram automaticamente após
+  `pendingExpiresAt` (o que vier primeiro entre `createdAt + 24h` e `startsAt - 2h`, com mínimo de
+  `createdAt + 30min`). Passado o prazo sem confirmação, viram `CANCELLED` com
+  `cancelledBy = SYSTEM` e liberam o `Bay` na hora; `pendingExpiresAt = null` nunca expira (P5, US16).
 - D3. **Decidida:** o cliente cancela pelo link privado `/reserva/{token}` até 2 h antes do início;
   depois, só pelo WhatsApp com o dono. Libera o horário na hora; painel mostra "Cancelada pelo
   cliente" (P7, US11).
