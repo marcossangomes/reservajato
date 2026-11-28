@@ -5,7 +5,7 @@ export const TEMPLATE_NAMES: Record<NotificationKind, string> = {
   BOOKING_RECEIVED: "reservajato_reserva_recebida",
   BOOKING_CONFIRMED: "reservajato_reserva_confirmada",
   BOOKING_CANCELLED_BY_OWNER: "reservajato_reserva_cancelada",
-  BOOKING_EXPIRED: "lavajato_reserva_expirada",
+  BOOKING_EXPIRED: "reservajato_reserva_expirada",
   CAR_READY: "reservajato_carro_pronto",
   REMINDER: "reservajato_lembrete",
 };
@@ -30,4 +30,23 @@ export function templateParameters(vars: TemplateVariables): string[] {
   return [vars.customerFirstName, vars.carWashName, vars.when, vars.link].map((value, index) =>
     index === 3 ? value : cleanParam(value),
   );
+}
+
+/** Formats a Portuguese free-form text message for the 24h WhatsApp customer service window. */
+export function formatNotificationText(kind: NotificationKind, vars: TemplateVariables): string {
+  const [customerFirstName, carWashName, when, link] = templateParameters(vars);
+  switch (kind) {
+    case "BOOKING_RECEIVED":
+      return `Olá, ${customerFirstName}! Recebemos seu pedido de reserva no ${carWashName} para ${when}. Assim que o lava-jato confirmar, avisamos por aqui. Acompanhe, altere ou cancele em: ${link} Para parar de receber avisos, desative no mesmo link.`;
+    case "BOOKING_CONFIRMED":
+      return `Olá, ${customerFirstName}! Sua reserva no ${carWashName} está confirmada para ${when}. Detalhes e cancelamento em: ${link} Para parar de receber avisos, desative no mesmo link.`;
+    case "BOOKING_CANCELLED_BY_OWNER":
+      return `Olá, ${customerFirstName}. Infelizmente o ${carWashName} precisou cancelar sua reserva de ${when}. Veja os detalhes em: ${link} Se quiser, faça uma nova reserva pelo mesmo link do lava-jato.`;
+    case "BOOKING_EXPIRED":
+      return `Olá, ${customerFirstName}. Sua reserva no ${carWashName} para ${when} expirou porque não foi confirmada a tempo. Veja os detalhes ou faça um novo agendamento em: ${link}`;
+    case "CAR_READY":
+      return `Olá, ${customerFirstName}! Seu carro está pronto no ${carWashName} (reserva de ${when}). Pode vir buscar. Detalhes em: ${link} Para parar de receber avisos, desative no mesmo link.`;
+    case "REMINDER":
+      return `Olá, ${customerFirstName}! Lembrete: sua reserva no ${carWashName} é hoje, ${when}, daqui a cerca de 1 hora. Detalhes ou cancelamento em: ${link} Para parar de receber avisos, desative no mesmo link.`;
+  }
 }

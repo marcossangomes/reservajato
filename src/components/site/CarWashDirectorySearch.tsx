@@ -7,6 +7,7 @@ import { formatDuration, formatPrice } from "@/app/l/[slug]/_lib/format";
 import { homeCopy } from "@/app/home-copy";
 import { buttonClass } from "@/components/ui/buttonStyles";
 import { CheckIcon, CloseIcon, MapPinIcon, SearchIcon } from "@/components/ui/icons";
+import { normalizeSearchText } from "@/lib/text";
 import type { PublicCarWashSummary, PublicCitySummary } from "@/server/public/carWash";
 
 interface CarWashDirectorySearchProps {
@@ -31,13 +32,7 @@ const distanceKmFormatter = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 1,
 });
 
-export function normalizeCityKey(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
-}
+export const normalizeCityKey = normalizeSearchText;
 
 export function buildHomeHref(query: string, city: string): string {
   const params = new URLSearchParams();
@@ -558,8 +553,8 @@ export function CarWashDirectorySearch({
                 )}
               </div>
 
-              {/* Support row on mobile: city select + "Perto de mim"; flattened into row on desktop */}
-              <div className="order-2 flex items-stretch gap-2.5 sm:contents">
+              {/* Support stack on mobile: city select + "Usar minha localização"; flattened into row on desktop */}
+              <div className="order-2 flex flex-col gap-3 sm:contents">
                 <label htmlFor="directory-city" className="sr-only">
                   {hero.cityLabel}
                 </label>
@@ -568,7 +563,7 @@ export function CarWashDirectorySearch({
                   name="city"
                   value={city}
                   onChange={(event) => handleCityChange(event.target.value)}
-                  className="hidden h-12 min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-white px-3.5 text-base text-ink focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:order-1 sm:block sm:w-52 sm:flex-none"
+                  className="block h-12 min-h-11 w-full min-w-0 rounded-control border border-line-strong bg-white px-3.5 text-base text-ink focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:order-1 sm:w-52 sm:flex-none"
                 >
                   <option value="">{hero.allCities}</option>
                   {availableCities.map((item) => (

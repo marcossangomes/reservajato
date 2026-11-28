@@ -29,6 +29,11 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
+              <Link href="/como-funciona" className={linkClass}>
+                {siteCopy.nav.howItWorks}
+              </Link>
+            </li>
+            <li>
               <Link href="/entrar" className={linkClass}>
                 {siteCopy.nav.login}
               </Link>

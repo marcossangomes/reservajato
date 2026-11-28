@@ -1,3 +1,4 @@
+import { formatDateTimeInTimezone } from "@/app/l/[slug]/_lib/format";
 import { ownerCopy } from "../copy";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -29,16 +30,7 @@ export function formatAgendaDate(date: string): string {
 
 /** "2026-12-10T17:00:00Z" -> "10/12 14:00" in the given timezone. */
 export function formatDateTime(iso: string, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: timezone,
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(iso));
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")} ${get("hour")}:${get("minute")}`;
+  return formatDateTimeInTimezone(iso, timezone, " ");
 }
 
 /** Converts a local date + "HH:MM" in `timezone` to a UTC ISO string. */

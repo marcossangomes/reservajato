@@ -12,12 +12,15 @@ Reservajato (antes "Lavajato.app"): **plataforma de dois lados** que conecta mot
 ## Entregas recentes nesta sessão (já commitadas na `main`, após `98f8ba3`)
 - **Agente `seo` (Sofia):** `.claude/agents/seo.md`, `CLAUDE.md`, `guard.py`, `sensors.py`, `chat.mjs`, `autopilot.mjs` e monitor (`http://localhost:4545`).
 - **US15 (Marketplace `/` + `/para-lava-jatos`):** home focada no motorista, `/para-lava-jatos` para donos, `GET /api/public/car-washes`.
-- **US16 (Expiração de `PENDING` — substituiu D2):** `pendingExpiresAt`, `CancelledBy.SYSTEM`, `NotificationKind.BOOKING_EXPIRED` (template `lavajato_reserva_expirada` em `templates.ts` — alinhar nome `reservajato_reserva_expirada` e cadastrar na Meta se for ativar), expiração preguiçosa e no cron `/api/internal/maintenance`.
+- **US16 (Expiração de `PENDING` — substituiu D2):** `pendingExpiresAt`, `CancelledBy.SYSTEM`, `NotificationKind.BOOKING_EXPIRED` (template `reservajato_reserva_expirada` alinhado em `templates.ts`), expiração preguiçosa e no cron `/api/internal/maintenance`.
 - **US17 (Busca dinâmica + distância gratuita):** `CarWash.latitude`/`longitude`, seed de dev com 8 lava-jatos (`prisma/seed.mjs`), geocodificação best-effort via Nominatim, `distanceKm` (Haversine) com raio de 30 km e fallback dos 5 mais próximos (`nearMe.fallback` em `b392986`/`ffa40fc`), ordenação por distância em toda busca quando a localização é conhecida, dropdown instantâneo, `"Buscar em todas as cidades"`, botão `"Perto de mim"` (`Permissions-Policy: geolocation=(self)`) e link `"Ver no mapa"`.
-- **SEO P0/P1:** `SITE_URL` + `metadataBase`, `src/app/robots.ts`, `src/app/sitemap.ts` (`listIndexableCarWashSlugs()`), `canonical`, `noindex` em `/entrar`, `/cadastro`, `/dashboard` e `/?q=`, e JSON-LD (`WebSite`, `FAQPage`, `AutoWash`).
-- **WhatsApp Meta (`b249692` + `docs/whatsapp-setup.md`):** Graph API padrão `v25.0` (`WHATSAPP_GRAPH_VERSION`), portfólio/app **Reservajato**, número de teste `+1 555-155-8925` (`1474784449051519`), sistema `reservajato-api` com token na Vercel, 5 templates `reservajato_*` criados aguardando aprovação; `WHATSAPP_PROVIDER` segue `log` na Vercel.
-- **Monitor (`/sala`, `/fluxo`):** `tools/agent-monitor/server.mjs` lê `~/.claude/projects/` e `~/.gemini/antigravity/brain/`; `/sala` ganhou escritório em pixel art com avatares andando em 4 direções (`7a759f6`).
-- **Design (pendente de priorização):** `docs/design/competitive-review.md` com análise de concorrentes e Top 5 melhorias propostas.
+- **Promoção do tema da porta 3800 (`tema-concorrentes` → `main` em `848dc6d`):** barra mobile fixa `MobileBookingBar.tsx`, selo `"Aberto agora"` + horários expansíveis em `/l/[slug]`, hero mobile compacto e correções de responsividade mobile (`360px`) em `CarWashDirectorySearch.tsx` e `InfoSections.tsx`.
+- **Documentação animada da operação (`/como-funciona`):** `src/app/como-funciona/page.tsx`, `src/app/como-funciona/copy.ts`, `src/components/site/OperationWalkthrough.tsx`, `docs/design/operation-walkthrough.md`, linkada em `SiteHeader`, `MobileMenu`, `SiteFooter` e `src/app/sitemap.ts`, com teste E2E em `e2e/how-it-works.spec.ts`.
+- **SEO P0/P1:** `SITE_URL` + `metadataBase`, `src/app/robots.ts`, `src/app/sitemap.ts` (`listIndexableCarWashSlugs()`, `/como-funciona`), `canonical`, `noindex` em `/entrar`, `/cadastro`, `/dashboard` e `/?q=`, e JSON-LD (`WebSite`, `FAQPage`, `AutoWash`).
+- **WhatsApp Meta (`b249692` + modo gratuito 24h inspirado no `forge-bot`):** Graph API padrão `v25.0` (`WHATSAPP_GRAPH_VERSION`), suporte a `WHATSAPP_MESSAGE_MODE` (`template` padrão, `text` gratuito na janela de 24h da Meta, e `auto` que tenta `text` primeiro e faz fallback automático para `template` no erro `131047`), `formatNotificationText` em `src/server/notifications/templates.ts`, e testes unitários em `tests/notifications/metaProvider.test.ts`.
+- **Refatoração DRY:** `normalizeSearchText` centralizado em `src/lib/text.ts` (usado por `src/server/public/carWash.ts` e `CarWashDirectorySearch.tsx`), `formatDateTime` delegando para `formatDateTimeInTimezone` e `getTodayWeekday` reutilizando `getLocalNow`.
+- **Monitor (`/sala`, `/fluxo`):** `tools/agent-monitor/server.mjs` (com endpoint `/health` e rastreamento de turno/tarefas `doing`), `office-pixel.html`, `office.html` e `room.html` com destaque **verde** no menu "Time" para quem está executando no momento, avatares fidedignos à função atual na bancada e card "Saúde do sistema".
+- **Design:** `docs/design/competitive-review.md` e `docs/design/operation-walkthrough.md`.
 
 ## Onde está no ar
 - Produção: https://www.reservajato.com.br (apex `reservajato.com.br` redireciona 307 para o www) e
@@ -90,5 +93,5 @@ APAGAR esse perfil. GoDaddy bloqueia esse navegador (Akamai) — não tente cont
 - `.env` não pode ser lido por agentes. Prisma confirma o banco com `npx prisma migrate status`.
 - Vercel pede verificação por e-mail para revelar variáveis: para trocar um valor, apague e recrie.
 - Economia de tokens: QA roda só os testes da mudança (suíte completa antes de release ou se pedido).
-- Último estado dos testes: **335/335 Vitest** (`reservajato_test`, 0 skips) e **39/39 Playwright** (0 skips; após a última correção da busca `19ff4fb`).
+- Último estado dos testes: **343/343 Vitest** (`reservajato_test`, 0 skips) e **42/42 Playwright** (`reservajato_test`, 0 skips).
 - Pendências novas no radar: **SEO P2** (`/lava-jatos/[cidade]` em `docs/seo/audit-and-plan.md`) e **anúncios/destaques patrocinados** (`docs/backlog.md`). Nota: `Mobbin MCP` exige plano pago.

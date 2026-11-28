@@ -67,9 +67,9 @@ function HoursSection({ hours, timezone }: { hours: PublicBusinessHours[]; timez
   return (
     <section className="rounded-card border border-line bg-white shadow-card">
       <details className="group">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-card px-5 py-3 sm:px-6 [&::-webkit-details-marker]:hidden">
-          <span className="text-xl font-extrabold">{copy.info.hours}</span>
-          <span className="flex shrink-0 items-center gap-1 text-base font-bold text-brand-800">
+        <summary className="flex min-h-14 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-card px-5 py-3 sm:px-6 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 text-xl font-extrabold">{copy.info.hours}</span>
+          <span className="inline-flex basis-full items-center gap-1 text-sm font-bold text-brand-800 sm:basis-auto sm:shrink-0 sm:text-base">
             {copy.hoursToggle}
             <ChevronDownIcon className="shrink-0 transition-transform group-open:rotate-180" />
           </span>
@@ -83,7 +83,7 @@ function HoursSection({ hours, timezone }: { hours: PublicBusinessHours[]; timez
             <div
               key={weekday}
               aria-current={isToday ? "date" : undefined}
-              className={`flex items-center justify-between gap-3 rounded-control px-3 py-2 ${
+              className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-control px-3 py-2 ${
                 isToday ? "bg-brand-50 font-bold text-brand-900 ring-1 ring-brand-200" : ""
               }`}
             >

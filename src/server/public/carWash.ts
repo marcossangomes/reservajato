@@ -1,3 +1,4 @@
+import { normalizeSearchText } from "@/lib/text";
 import { ApiError } from "@/server/http";
 import { db } from "@/server/db";
 
@@ -82,14 +83,6 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-function normalizeSearch(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
-}
-
 const acceptingBookingsWhere = {
   services: { some: { active: true } },
   bays: { some: { active: true } },
@@ -112,8 +105,8 @@ export async function listPublicCarWashes(
   const hasUserCoords = isValidCoordinates(rawLat, rawLng);
   const query = rawQuery?.trim().slice(0, MAX_SEARCH_LENGTH) ?? "";
   const cityFilter = rawCity?.trim().slice(0, MAX_SEARCH_LENGTH) ?? "";
-  const normalizedCity = cityFilter ? normalizeSearch(cityFilter) : "";
-  const queryTokens = query ? normalizeSearch(query).split(/\s+/).filter(Boolean) : [];
+  const normalizedCity = cityFilter ? normalizeSearchText(cityFilter) : "";
+  const queryTokens = query ? normalizeSearchText(query).split(/\s+/).filter(Boolean) : [];
 
   const rows = await db.carWash.findMany({
     where: acceptingBookingsWhere,
@@ -140,10 +133,10 @@ export async function listPublicCarWashes(
     .filter((row) => {
       if (row.services.length === 0) return false;
       if (normalizedCity) {
-        if (!row.city || normalizeSearch(row.city) !== normalizedCity) return false;
+        if (!row.city || normalizeSearchText(row.city) !== normalizedCity) return false;
       }
       if (queryTokens.length > 0) {
-        const haystack = normalizeSearch(
+        const haystack = normalizeSearchText(
           [row.name, row.addressLine, row.city, row.neighborhood, row.state, ...row.services.map((s) => s.name)]
             .filter(Boolean)
             .join(" "),
@@ -211,7 +204,7 @@ export async function listPublicCities(): Promise<PublicCitySummary[]> {
     const city = row.city?.trim();
     if (!city) continue;
     const state = row.state?.trim().toUpperCase() || null;
-    const key = `${normalizeSearch(city)}|${state ?? ""}`;
+    const key = `${normalizeSearchText(city)}|${state ?? ""}`;
     const existing = grouped.get(key);
     if (existing) {
       existing.count += 1;

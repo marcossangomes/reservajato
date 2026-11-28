@@ -54,7 +54,7 @@ export function MobileMenu({
               {siteCopy.nav.forPartners}
             </Link>
             <Link
-              href="/#como-funciona"
+              href="/como-funciona"
               onClick={close}
               className="flex min-h-12 items-center rounded-control px-2 text-lg font-semibold"
             >

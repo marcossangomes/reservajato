@@ -20,13 +20,13 @@ export function ServiceStep({ services, onSelect }: ServiceStepProps) {
               onClick={() => onSelect(service)}
               className="flex min-h-16 w-full items-center justify-between gap-3 rounded-control border border-line-strong bg-white px-4 py-3 text-left hover:border-brand-700 active:bg-brand-50"
             >
-              <span>
+              <span className="min-w-0">
                 <span className="block text-base font-semibold">{service.name}</span>
                 <span className="block text-sm text-muted">
                   {formatDuration(service.durationMinutes)}
                 </span>
               </span>
-              <span className="text-base font-bold text-brand-800">
+              <span className="shrink-0 text-base font-bold tabular-nums text-brand-800">
                 {formatPrice(service.priceCents)}
               </span>
             </button>

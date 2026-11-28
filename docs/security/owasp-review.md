@@ -997,3 +997,36 @@ Escopo analisado: `src/components/seo/JsonLd.tsx`, `src/app/sitemap.ts`, `src/ap
     canônicas, `sitemap.xml`, `robots.txt` e JSON-LD.
 
 Resultado auditoria SEO P0/P1 (leitura de código): **0 Crítico · 0 Alto · 0 Médio · 0 Baixo**.
+
+## Rodada 9 · auditoria AppSec (#20 `/como-funciona` e #23 WhatsApp `template`/`text`/`auto`, revisão de código em 28/11)
+
+Escopo analisado:
+- **#20 (`/como-funciona`):** `src/app/como-funciona/page.tsx`, `src/app/como-funciona/copy.ts`,
+  `src/components/site/OperationWalkthrough.tsx`.
+- **#23 (WhatsApp Cloud API e textos):** `src/lib/text.ts`, `src/server/notifications/templates.ts`,
+  `src/server/notifications/provider.ts`.
+
+Achados e verificações:
+- **Ausência de vazamento de tokens e telefones em `provider.ts` (`template`, `text` e `auto`):**
+  - `logProvider` registra apenas `kind` e os 4 últimos dígitos (`to=***${message.to.slice(-4)}`).
+  - `sendMetaPayload` descarta o erro bruto do `fetch` em caso de falha/timeout (lançando apenas
+    `"meta request timed out"` ou `"meta request failed"`), sem ecoar `WHATSAPP_ACCESS_TOKEN`, URL
+    ou telefone. Em respostas não-OK da Meta, `MetaHttpError` guarda apenas `status`, `code` e os
+    primeiros 120 caracteres de `body.error.message` normalizados.
+  - Os três modos (`template`, `text` e `auto` com fallback em `code === 131047`) passam pelo mesmo
+    `sendMetaPayload` com `AbortSignal.timeout(8000)` e URL fixa `https://graph.facebook.com/...`.
+- **Sanitização em `formatNotificationText` e `templateParameters` (`templates.ts`, `text.ts`):**
+  - `cleanParam` remove `\r`, `\n` e `\t`, colapsa espaços múltiplos e limita a 60 caracteres para
+    `customerFirstName`, `carWashName` e `when`, preservando `link` intacto.
+  - `formatNotificationText` reutiliza `templateParameters`, herdando a sanitização de `cleanParam`
+    também no modo `text`/`auto`. `buildTextPayload` define `preview_url: false`, evitando que o
+    crawler de prévia do WhatsApp acesse o link privado `/reserva/{token}`.
+  - `normalizeSearchText` (`src/lib/text.ts`) faz apenas normalização NFD e remoção de diacríticos,
+    sem ReDoS ou efeitos colaterais.
+- **XSS e exposição de dados em `/como-funciona` (#20):**
+  - `page.tsx` e `OperationWalkthrough.tsx` são puramente estáticos/interativos com estado local e
+    textos fixos de `copy.ts`, sem consultas ao banco, sem `searchParams`, sem
+    `dangerouslySetInnerHTML`, sem `storage` e sem links externos livres (apenas `<Link href="/">`
+    e `<Link href="/para-lava-jatos">`). Todos os dados exibidos no simulador são fictícios.
+
+Resultado #20 e #23 (leitura de código): **0 Crítico · 0 Alto · 0 Médio · 0 Baixo**.

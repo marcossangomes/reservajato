@@ -180,11 +180,11 @@ async function CarWashContent({ slug }: { slug: string }) {
     <>
       <JsonLd data={buildAutoWashJsonLd(data)} />
       <CarWashHeader carWash={carWash} businessHours={data.businessHours} />
-      <main className="container-site grid flex-1 gap-6 py-6 pb-28 lg:pb-10 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start lg:gap-10 lg:py-10">
+      <main className="container-site grid flex-1 grid-cols-[minmax(0,1fr)] gap-6 py-6 pb-28 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start lg:gap-10 lg:py-10 lg:pb-10">
         <section
           id="reservar"
           aria-label={copy.bookingCard.title}
-          className="rounded-card border border-line bg-white p-5 shadow-raised scroll-mt-4 lg:sticky lg:top-24 lg:order-2 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+          className="min-w-0 rounded-card border border-line bg-white p-5 shadow-raised scroll-mt-4 lg:sticky lg:top-24 lg:order-2 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
         >
           {carWash.acceptingBookings ? (
             <BookingFlow slug={slug} data={data} />
@@ -192,7 +192,7 @@ async function CarWashContent({ slug }: { slug: string }) {
             <CarWashUnavailable whatsappUrl={buildCarWashWhatsappUrl(carWash)} />
           )}
         </section>
-        <div className="lg:order-1">
+        <div className="min-w-0 lg:order-1">
           <CarWashInfo carWash={carWash} services={data.services} businessHours={data.businessHours} showServices={!carWash.acceptingBookings} />
         </div>
       </main>

@@ -39,7 +39,7 @@ export function SiteHeader({
             {siteCopy.nav.forPartners}
           </Link>
           <Link
-            href="/#como-funciona"
+            href="/como-funciona"
             className="inline-flex min-h-11 items-center rounded-control px-3 text-sm font-semibold text-muted hover:text-ink"
           >
             {siteCopy.nav.howItWorks}

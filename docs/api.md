@@ -198,7 +198,7 @@ O link expira 30 dias após o fim da reserva (`endsAt`): depois disso o `GET` e 
 
 #### Avisos por WhatsApp (US14)
 Mensagens (`NotificationKind`): `BOOKING_RECEIVED` (nasce `PENDING`), `BOOKING_CONFIRMED` (dono confirma, ou nasce confirmada com `autoConfirmBookings`),
-`BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED` (reserva `PENDING` expirada por `SYSTEM` após `pendingExpiresAt`, template `lavajato_reserva_expirada`), `CAR_READY`, `REMINDER` (1 h antes; só `CONFIRMED`; só se a reserva foi criada mais de 2 h antes do início).
+`BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED` (reserva `PENDING` expirada por `SYSTEM` após `pendingExpiresAt`, template `reservajato_reserva_expirada`), `CAR_READY`, `REMINDER` (1 h antes; só `CONFIRMED`; só se a reserva foi criada mais de 2 h antes do início).
 Cancelamento pelo cliente não envia. Só envia com `Booking.whatsappOptIn = true` E `CarWash.whatsappNotificationsEnabled = true`; falha de envio nunca afeta a reserva.
 Outbox na tabela `notification` (`UNIQUE(booking_id, kind)`; status `PENDING|SENT|FAILED|SKIPPED`; até 3 tentativas, espera de 5 min e 30 min).
 O aviso é enfileirado na mesma transação da mudança de status e despachado logo depois (`after()`); o cron é a rede de segurança.
@@ -308,6 +308,7 @@ Hospedagem decidida: Vercel + PostgreSQL gerenciado. Variáveis de ambiente (Pro
 | `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` | não | na Vercel deixe vazias (usa `x-vercel-forwarded-for`); defina só se houver outro proxy na frente |
 
 | `WHATSAPP_PROVIDER` | não | `log` (padrão: só registra no log, nada é enviado) ou `meta` |
+| `WHATSAPP_MESSAGE_MODE` | não | `template` (padrão), `text` (texto livre gratuito na janela de 24h) ou `auto` (tenta `text` e faz fallback para `template` em erro Meta `131047`) |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG` | com `meta` | credenciais da WhatsApp Cloud API; idioma padrão `pt_BR` |
 | `APP_BASE_URL` | sim, para os links | URL pública (ex.: `https://reservajato.com.br`); monta o link `/reserva/{token}` nas mensagens |
 

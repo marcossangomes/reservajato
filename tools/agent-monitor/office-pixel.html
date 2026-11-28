@@ -21,7 +21,9 @@
   .world { position:relative; width:100%; border-radius:14px; overflow:hidden; border:3px solid #2b1d12; box-shadow:0 12px 30px rgba(0,0,0,.5); background:#000; }
   canvas { display:block; width:100%; height:auto; image-rendering:pixelated; image-rendering:crisp-edges; }
   .overlay { position:absolute; inset:0; pointer-events:none; }
-  .tag { position:absolute; transform:translate(-50%,-100%); font:700 11px/1 ui-monospace,monospace; color:#fff; background:rgba(15,23,42,.8); padding:2px 5px; border-radius:4px; white-space:nowrap; }
+  .tag { position:absolute; transform:translate(-50%,-100%); font:700 11px/1.15 ui-monospace,monospace; color:#fff; background:rgba(15,23,42,.85); border:1px solid rgba(148,163,184,.3); padding:2px 6px; border-radius:5px; white-space:nowrap; transition:background .25s, border-color .25s, box-shadow .25s; }
+  .tag.active { background:rgba(20,83,45,.95); border-color:#4ade80; color:#dcfce7; box-shadow:0 0 10px rgba(34,197,94,.55); }
+  .tag .fn { display:block; font-size:9.5px; font-weight:600; color:#86efac; max-width:170px; overflow:hidden; text-overflow:ellipsis; }
   .tag.off { opacity:.5; }
   .bubble { position:absolute; transform:translate(-50%,-100%); max-width:240px; width:max-content; background:#fff; color:#0b1530; border:2px solid #0b1530; border-radius:6px;
     padding:5px 8px; font:12px/1.35 ui-monospace,monospace; box-shadow:3px 3px 0 rgba(0,0,0,.35); }
@@ -32,12 +34,23 @@
   .side { display:flex; flex-direction:column; gap:10px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
   .card h3 { margin:0 0 6px; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
-  .row { display:grid; grid-template-columns:34px 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px dashed #22355f; }
-  .row:last-child { border:0; }
+  .row { display:grid; grid-template-columns:34px 1fr auto; gap:8px; align-items:center; padding:6px 8px; margin:2px -4px; border-bottom:1px dashed #22355f; border-radius:8px; transition:background .25s, border-color .25s, box-shadow .25s; }
+  .row:last-child { border-bottom:0; }
+  .row.active { background:rgba(34,197,94,.22); border:1px solid #22c55e; border-left:4px solid #22c55e; box-shadow:0 0 14px rgba(34,197,94,.25); }
   .row canvas { width:32px; height:40px; image-rendering:pixelated; }
-  .row .nm { font-weight:700; font-size:13px; }
-  .row .dg { font:11px ui-monospace,monospace; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px; }
+  .row .nm { font-weight:700; font-size:13px; display:flex; align-items:center; gap:5px; }
+  .row.active .nm { color:#4ade80; }
+  .row .dg { font:11px ui-monospace,monospace; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:175px; }
+  .row.active .dg { color:#bbf7d0; font-weight:600; }
   .row .st { font-size:11px; color:var(--muted); text-align:right; }
+  .row.active .st { color:#4ade80; font-weight:700; }
+  .live-dot { width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 6px #22c55e; display:none; animation:pulse 1.1s infinite; }
+  .row.active .live-dot { display:inline-block; }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .health-list { display:grid; gap:4px; font-size:12px; }
+  .health-item { display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:1px dashed #22355f; }
+  .health-item:last-child { border-bottom:0; }
+  .health-item b { font-family:ui-monospace,monospace; font-size:11.5px; }
   .bar { height:5px; background:#0b1530; border-radius:999px; overflow:hidden; margin-top:3px; }
   .bar i { display:block; height:100%; transition:width .8s, background .8s; }
   .log { max-height:220px; overflow:auto; font-size:12.5px; }
@@ -59,7 +72,8 @@
 <div class="layout">
   <div class="world" id="world"><canvas id="cv" width="320" height="224"></canvas><div class="overlay" id="ov"></div></div>
   <aside class="side">
-    <div class="card"><h3>Time</h3><div id="rows"></div></div>
+    <div class="card"><h3>Time (verde = executando)</h3><div id="rows"></div></div>
+    <div class="card"><h3>Saúde do sistema</h3><div class="health-list" id="health">verificando…</div></div>
     <div class="card"><h3>Últimos acontecimentos</h3><div class="log" id="log"></div></div>
   </aside>
 </div>
@@ -84,7 +98,7 @@ const LOOK = {
 };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
-const state = { agents: new Map(), events: [], chat: [] };
+const state = { agents: new Map(), events: [], chat: [], tasks: [], files: [], conn: false };
 const T = 16, COLS = 20, ROWS = 14;
 
 // ======================= map =======================
@@ -170,12 +184,13 @@ function wall(x, y) {
   px("#94a3b8", X, Y, T, T); px("#64748b", X + T - 2, Y, 2, T);
 }
 function partition(x, y) { const X = x * T, Y = y * T; px("#cbd5e1", X + 5, Y, 6, T); px("#94a3b8", X + 10, Y, 1, T); px("#e2e8f0", X + 5, Y, 1, T); }
-function desk(d, active) {
+function desk(d, active, screenColor) {
   const X = d.x * T, Y = d.y * T;
   px("#5b3a1e", X + 1, Y + 13, 30, 3); px("#a16207", X + 1, Y + 3, 30, 11); px("#ca8a04", X + 1, Y + 3, 30, 2);
   // monitor
-  px("#0f172a", X + 10, Y - 4, 12, 9); px(active ? (tick % 40 < 20 ? "#38bdf8" : "#22d3ee") : "#1e293b", X + 11, Y - 3, 10, 6);
-  if (active) { for (let i = 0; i < 3; i++) px("#e0f2fe", X + 12, Y - 2 + i * 2, 3 + ((tick / 6 + i * 3) % 6), 1); }
+  const scr = active ? (screenColor || (tick % 40 < 20 ? "#22c55e" : "#38bdf8")) : "#1e293b";
+  px("#0f172a", X + 10, Y - 4, 12, 9); px(scr, X + 11, Y - 3, 10, 6);
+  if (active) { for (let i = 0; i < 3; i++) px("#f0fdf4", X + 12, Y - 2 + i * 2, 3 + ((tick / 5 + i * 3) % 6), 1); }
   px("#334155", X + 15, Y + 5, 2, 2); px("#1e293b", X + 9, Y + 9, 14, 3); px("#475569", X + 24, Y + 9, 3, 3);
   px("#f8fafc", X + 3, Y + 6, 5, 4); // papers
 }
@@ -290,12 +305,41 @@ function memberStats(id, now) {
   const burst = ev.filter((e) => e.kind === "tool" && now - e.at < 120000).length;
   const lastPost = Math.max(0, ...state.chat.filter((m) => m.from === id).map((m) => Date.parse(m.at)));
   const unanswered = state.chat.filter((m) => m.from !== id && Date.parse(m.at) > lastPost && (m.mentions || []).includes(id) && now - Date.parse(m.at) < 3600000).length;
-  const status = agents.some((a) => a.status === "active") ? "active" : agents.some((a) => a.status === "waiting") ? "waiting" : agents.some((a) => a.status === "done") ? "done" : agents.length ? "idle" : "offline";
+  const doingTask = (state.tasks || []).find((t) => t.state === "doing" && String(t.owner || "").toLowerCase() === id);
+  const inToolTurn = agents.some((a) => a.lastKind === "tool" && now - (a.lastAt || 0) < 180000);
+  const status = (agents.some((a) => a.status === "active") || inToolTurn || Boolean(doingTask)) ? "active"
+    : agents.some((a) => a.status === "waiting") ? "waiting"
+    : agents.some((a) => a.status === "done") ? "done"
+    : agents.length ? "idle" : "offline";
   const stress = Math.max(0, Math.min(100, Math.round(recentErrors * 14 + unanswered * 12 + burst * 1.5 + (status === "active" ? 8 : 0))));
   const latest = agents.sort((a, b) => b.lastAt - a.lastAt)[0];
-  return { status, stress, recentErrors, doing: latest?.current || (latest?.task ? `tarefa: ${latest.task}` : "") };
+  const rawCurrent = latest?.current && latest.current !== "escreveu uma resposta" ? latest.current : "";
+  const taskLabel = doingTask ? `#${doingTask.id} ${doingTask.title}` : (latest?.activeTask || latest?.task || "");
+  const doing = rawCurrent || (taskLabel ? `tarefa: ${taskLabel}` : "");
+  return { status, stress, recentErrors, doing, activeTask: taskLabel };
 }
-const LABELS = { active: "trabalhando", waiting: "esperando", done: "entregou", idle: "na copa", offline: "fora", meeting: "em reunião" };
+const ROLE_FN = {
+  lider: "🧭 coordenando", produto: "📋 especificando", design: "🎨 desenhando UI",
+  backend: "🛠️ API/banco", frontend: "💻 criando tela", qa: "🧪 testando",
+  seguranca: "🛡️ auditando", devops: "⚙️ CI/deploy", seo: "📈 auditando SEO",
+};
+function describeFunction(id, doing, status, label) {
+  const d = String(doing || "").toLowerCase();
+  if (status === "active") {
+    if (d.startsWith("editando") || d.startsWith("escrevendo")) return { icon: "✏️", short: doing.slice(0, 32), screen: "#38bdf8", verb: "codando" };
+    if (d.startsWith("rodando")) return { icon: "🧪", short: doing.slice(0, 32), screen: "#22c55e", verb: "executando cmd" };
+    if (d.startsWith("lendo") || d.startsWith("buscando") || d.startsWith("procurando")) return { icon: "🔎", short: doing.slice(0, 32), screen: "#f59e0b", verb: "analisando" };
+    if (d.startsWith("chamando") || d.startsWith("focado") || d.startsWith("atualizando") || d.startsWith("verificando")) return { icon: "🧭", short: doing.slice(0, 32), screen: "#a855f7", verb: "coordenando" };
+    if (d.startsWith("pesquisando") || d.startsWith("abrindo")) return { icon: "🌐", short: doing.slice(0, 32), screen: "#2dd4bf", verb: "navegando" };
+    return { icon: "🟢", short: doing ? doing.slice(0, 32) : ROLE_FN[id], screen: "#22c55e", verb: "executando" };
+  }
+  if (label === "meeting") return { icon: "💬", short: "alinhando no #geral", screen: "#1e293b", verb: "em reunião" };
+  if (status === "waiting") return { icon: "⏳", short: doing || "aguardando retorno", screen: "#f59e0b", verb: "esperando" };
+  if (status === "done") return { icon: "✅", short: doing || "tarefa entregue", screen: "#1e293b", verb: "entregou" };
+  if (status === "idle") return { icon: "☕", short: doing || "pausa na copa", screen: "#1e293b", verb: "na copa" };
+  return { icon: "💤", short: "fora do turno", screen: "#1e293b", verb: "fora" };
+}
+const LABELS = { active: "executando", waiting: "esperando", done: "entregou", idle: "na copa", offline: "fora", meeting: "em reunião" };
 const MOODS = [[85, "🤯"], [65, "😰"], [45, "😬"], [25, "🙂"], [0, "😌"]];
 const stressColor = (v) => v >= 65 ? "var(--bad)" : v >= 40 ? "var(--warn)" : "var(--ok)";
 const free = (list, taken) => list.find((p) => !taken.has(key(p.x, p.y))) || list[0];
@@ -309,24 +353,30 @@ function idle(id, status, now, taken) {
   const goal = options.length ? options[Math.floor(Math.random() * options.length)] : list[0];
   return (wander[id] = { goal, cls: pool[1], status, at: now + 7000 + Math.random() * 8000 });
 }
+const liveFn = {};
 function decide() {
   const now = Date.now(); const meeting = meetingGroup(now); const taken = new Set(); let active = 0;
   for (const m of TEAM) {
-    const s = memberStats(m.id, now); if (s.status === "active") active++;
+    const s = memberStats(m.id, now); const isAct = s.status === "active"; if (isAct) active++;
     const rain = s.recentErrors > 0 && s.status !== "offline" ? ["raining"] : [];
     let label = s.status; const ov = override[m.id];
     if (ov && (!ov.arrivedAt || now - ov.arrivedAt < 1800)) setGoal(m.id, ov.goal, ["carrying", ...rain]);
     else {
       if (ov) delete override[m.id];
-      if (meeting.includes(m.id)) { const g = MEET[meeting.indexOf(m.id) % MEET.length]; setGoal(m.id, g, ["sitting", ...rain]); label = "meeting"; }
-      else if (s.status === "active" || s.status === "waiting") setGoal(m.id, SEAT[m.id], [s.status === "active" ? "typing" : "", "sitting", "desk", ...rain]);
+      // Active/waiting agents ALWAYS stay at their workstation executing their function
+      if (isAct || s.status === "waiting") setGoal(m.id, SEAT[m.id], [isAct ? "typing" : "", "sitting", "desk", ...rain]);
+      else if (meeting.includes(m.id)) { const g = MEET[meeting.indexOf(m.id) % MEET.length]; setGoal(m.id, g, ["sitting", ...rain]); label = "meeting"; }
       else if (s.status === "done" || s.status === "idle") { const w = idle(m.id, s.status, now, taken); setGoal(m.id, w.goal, [...w.cls, ...rain]); }
       else setGoal(m.id, free(DOOR, taken), ["offline"]);
     }
     taken.add(key(mover[m.id].goal.x, mover[m.id].goal.y));
-    const mood = s.status === "offline" ? "💤" : s.status === "done" && s.stress < 25 ? "😎" : MOODS.find(([t]) => s.stress >= t)[1];
-    $(`st-${m.id}`).textContent = `${mood} ${LABELS[label] || label}`; $(`dg-${m.id}`).textContent = s.doing || "—";
-    const bar = $(`sb-${m.id}`); bar.style.width = `${Math.max(3, s.stress)}%`; bar.style.background = stressColor(s.stress);
+    const fn = describeFunction(m.id, s.doing, s.status, label);
+    liveFn[m.id] = { ...fn, isAct, name: m.name };
+    const mood = s.status === "offline" ? "💤" : isAct ? "🟢" : s.status === "done" && s.stress < 25 ? "😎" : MOODS.find(([t]) => s.stress >= t)[1];
+    const rowEl = $(`row-${m.id}`); if (rowEl) rowEl.classList.toggle("active", isAct);
+    $(`st-${m.id}`).textContent = `${mood} ${ isAct ? fn.verb : (LABELS[label] || label) }`;
+    $(`dg-${m.id}`).textContent = s.doing ? `${fn.icon} ${s.doing}` : fn.short;
+    const bar = $(`sb-${m.id}`); bar.style.width = `${Math.max(3, s.stress)}%`; bar.style.background = isAct ? "var(--ok)" : stressColor(s.stress);
   }
   $("s-active").textContent = active; $("s-msgs").textContent = state.chat.length;
 }
@@ -340,7 +390,7 @@ function render() {
   const actors = [];
   for (const d of DESKS) { chair(d.x, d.y + 1); }
   for (const p of MEET) chair(p.x, p.y);
-  for (const d of DESKS) actors.push({ y: d.y + .5, draw: () => desk(d, mover[d.id].cls.includes("typing") && !mover[d.id].path.length) });
+  for (const d of DESKS) actors.push({ y: d.y + .5, draw: () => desk(d, mover[d.id].cls.includes("typing") && !mover[d.id].path.length, liveFn[d.id]?.screen) });
   for (const f of FURN) actors.push({ y: f.y + (f.h || 1) - 1 + .4, draw: () => furniture(f) });
   for (const id of IDS) {
     const m = mover[id]; const walking = m.path.length > 0;
@@ -348,9 +398,16 @@ function render() {
     const atDesk = sitting && m.cls.includes("desk");
     const dir = atDesk ? 1 : sitting ? (m.x <= 14 ? 3 : m.x >= 18 ? 2 : m.y <= 2 ? 0 : 1) : m.dir;
     const frame = walking ? [0, 1, 0, 2][Math.floor(m.walkT * 8) % 4] : 0;
-    actors.push({ y: m.y + (atDesk ? -.2 : .6), draw: () => drawChar(id, m.x * T + 8 + (atDesk ? 8 : 0), m.y * T + 15 + (sitting ? -2 : 0) + (frame ? -1 : 0), dir, frame, {
-      walking, sitting, typing: atDesk && m.cls.includes("typing"), coffee: !walking && m.cls.includes("coffee"), carrying: m.cls.includes("carrying"),
-      raining: m.cls.includes("raining"), offline: m.cls.includes("offline"), zzz: !walking && m.cls.includes("zzz") }) });
+    actors.push({ y: m.y + (atDesk ? -.2 : .6), draw: () => {
+      const cx = m.x * T + 8 + (atDesk ? 8 : 0), by = m.y * T + 15 + (sitting ? -2 : 0) + (frame ? -1 : 0);
+      if (liveFn[id]?.isAct) {
+        ctx.fillStyle = tick % 30 < 15 ? "rgba(34,197,94,.45)" : "rgba(74,222,128,.28)";
+        ctx.beginPath(); ctx.ellipse(cx, by - 1, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      drawChar(id, cx, by, dir, frame, {
+        walking, sitting, typing: atDesk && m.cls.includes("typing"), coffee: !walking && m.cls.includes("coffee"), carrying: m.cls.includes("carrying"),
+        raining: m.cls.includes("raining"), offline: m.cls.includes("offline"), zzz: !walking && m.cls.includes("zzz") });
+    } });
   }
   actors.sort((a, b) => a.y - b.y).forEach((a) => a.draw());
   const [, , tint] = skyColor(); if (tint) { ctx.fillStyle = `rgba(15,23,42,${tint})`; ctx.fillRect(0, 0, cv.width, cv.height); }
@@ -362,7 +419,14 @@ function placeOverlay() {
     const m = mover[id]; const sitDesk = !m.path.length && m.cls.includes("desk");
     const cx = (m.x * T + 8 + (sitDesk ? 8 : 0)) * s, top = (m.y * T - 6) * s;
     const tg = tags[id]; tg.style.left = `${cx}px`; tg.style.top = `${top}px`; tg.classList.toggle("off", m.cls.includes("offline"));
-    const b = bubbles[id]; if (b.style.display !== "none") { b.style.left = `${Math.min(cv.clientWidth - 125, Math.max(125, cx))}px`; b.style.top = `${top - 16}px`; }
+    const fn = liveFn[id];
+    tg.classList.toggle("active", Boolean(fn?.isAct));
+    if (fn?.isAct) {
+      tg.innerHTML = `🟢 ${esc(fn.name)}<span class="fn">${esc(fn.icon)} ${esc(fn.short)}</span>`;
+    } else {
+      tg.textContent = fn ? `${fn.icon} ${fn.name}` : id;
+    }
+    const b = bubbles[id]; if (b.style.display !== "none") { b.style.left = `${Math.min(cv.clientWidth - 125, Math.max(125, cx))}px`; b.style.top = `${top - (fn?.isAct ? 28 : 16)}px`; }
   }
   const bs = document.querySelectorAll(".board-num"); bs.forEach((el, i) => { el.style.left = `${(15 * T + i * 12 + 6) * s}px`; el.style.top = `${14 * s}px`; el.style.fontSize = `${Math.max(9, 7 * s)}px`; });
 }
@@ -389,17 +453,18 @@ function build() {
     const b = document.createElement("div"); b.className = "bubble"; b.style.display = "none"; ov.appendChild(b); bubbles[m.id] = b;
   }
   ["a fazer", "fazendo", "em QA", "pronto"].forEach((label, i) => { const n = document.createElement("div"); n.className = "board-num"; n.innerHTML = `<span id="bn-${i}">0</span><small>${label}</small>`; ov.appendChild(n); });
-  $("rows").innerHTML = TEAM.map((m) => `<div class="row"><canvas id="pv-${m.id}" width="16" height="20"></canvas><div><div class="nm">${m.name}</div><div class="dg" id="dg-${m.id}">—</div><div class="bar"><i id="sb-${m.id}"></i></div></div><div class="st" id="st-${m.id}">fora</div></div>`).join("");
+  $("rows").innerHTML = TEAM.map((m) => `<div class="row" id="row-${m.id}"><canvas id="pv-${m.id}" width="16" height="20"></canvas><div><div class="nm"><span class="live-dot"></span>${m.name}</div><div class="dg" id="dg-${m.id}">—</div><div class="bar"><i id="sb-${m.id}"></i></div></div><div class="st" id="st-${m.id}">fora</div></div>`).join("");
   // portraits: draw each character once on the main canvas, then copy it into its small canvas
   for (const m of TEAM) { ctx.clearRect(0, 0, 32, 32); drawChar(m.id, 8, 21, 0, 0, {}); $(`pv-${m.id}`).getContext("2d").drawImage(cv, 0, 1, 16, 20, 0, 0, 16, 20); }
 }
 function connect() {
   const es = new EventSource("/events");
-  es.onopen = () => { $("s-conn").textContent = "🟢 ao vivo"; }; es.onerror = () => { $("s-conn").textContent = "🔴 reconectando…"; };
+  es.onopen = () => { state.conn = true; $("s-conn").textContent = "🟢 ao vivo"; }; es.onerror = () => { state.conn = false; $("s-conn").textContent = "🔴 reconectando…"; };
   es.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-    if (msg.type === "snapshot") { state.agents = new Map(msg.agents.map((a) => [a.key, a])); state.events = msg.events; state.chat = msg.chat || []; state.chat.slice(-10).forEach((m) => log(`<b>${esc(who(m.from))}</b>: ${esc(m.text.slice(0, 120))}`, Date.parse(m.at))); }
+    if (msg.type === "snapshot") { state.agents = new Map(msg.agents.map((a) => [a.key, a])); state.events = msg.events; state.chat = msg.chat || []; state.files = msg.files || []; state.chat.slice(-10).forEach((m) => log(`<b>${esc(who(m.from))}</b>: ${esc(m.text.slice(0, 120))}`, Date.parse(m.at))); }
     else if (msg.type === "agents") state.agents = new Map(msg.agents.map((a) => [a.key, a]));
+    else if (msg.type === "git") state.files = msg.files || [];
     else if (msg.type === "event") { state.events.push(msg.event); if (state.events.length > 1500) state.events.splice(0, 300); }
     else if (msg.type === "event-update") { const ev = state.events.find((x) => x.id === msg.event.id); if (ev) Object.assign(ev, msg.event); }
     else if (msg.type === "chat") { state.chat.push(msg.message); say(msg.message); log(`💬 <b>${esc(who(msg.message.from))}</b>: ${esc(msg.message.text.slice(0, 120))}`, Date.parse(msg.message.at)); }
@@ -411,10 +476,46 @@ async function autopilot(toggle) {
   try { const s = await (await fetch(toggle ? `/autopilot?enabled=${cur ? 0 : 1}` : "/autopilot", { method: toggle ? "POST" : "GET" })).json();
     btn.dataset.on = s.enabled ? "1" : "0"; btn.className = `pill ${s.enabled ? "on" : "off"}`; btn.textContent = s.enabled ? `🤖 piloto: LIGADO (${s.used}/${s.agentsPerHour}/h)` : "🤖 piloto: desligado"; } catch {}
 }
-async function board() { try { const tasks = await (await fetch("/tasks")).json(); const c = { todo: 0, doing: 0, review: 0, done: 0 }; for (const t of tasks) if (c[t.state] !== undefined) c[t.state]++; boardCounts = [c.todo, c.doing, c.review, c.done]; boardCounts.forEach((v, i) => ($(`bn-${i}`).textContent = v)); } catch {} }
+async function board() {
+  try {
+    const tasks = await (await fetch("/tasks")).json();
+    state.tasks = Array.isArray(tasks) ? tasks : [];
+    const c = { todo: 0, doing: 0, review: 0, done: 0 };
+    for (const t of state.tasks) if (c[t.state] !== undefined) c[t.state]++;
+    boardCounts = [c.todo, c.doing, c.review, c.done];
+    boardCounts.forEach((v, i) => ($(`bn-${i}`).textContent = v));
+    decide();
+  } catch {}
+}
+async function checkHealth() {
+  try {
+    const res = await fetch("/health");
+    if (res.ok) {
+      const h = await res.json();
+      $("health").innerHTML = `
+        <div class="health-item"><span>App Next.js (:3000)</span><b style="color:${h.appUp ? "#4ade80" : "#ef4444"}">${h.appUp ? "🟢 online" : "🔴 offline"}</b></div>
+        <div class="health-item"><span>Banco Postgres (:5432)</span><b style="color:${h.dbUp ? "#4ade80" : "#ef4444"}">${h.dbUp ? "🟢 conectado" : "🔴 offline"}</b></div>
+        <div class="health-item"><span>Quadro de tarefas</span><b style="color:#4ade80">${h.tasks.done}/${h.tasks.total} prontas (${h.tasks.doing} fazendo)</b></div>
+        <div class="health-item"><span>Erros (10 min)</span><b style="color:${h.recentErrors === 0 ? "#4ade80" : "#f59e0b"}">${h.recentErrors === 0 ? "🟢 0 erros" : `⚠️ ${h.recentErrors}`}</b></div>
+        <div class="health-item"><span>Último commit</span><b title="${esc(h.lastCommit)}" style="max-width:165px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(h.lastCommit || "—")}</b></div>`;
+      return;
+    }
+  } catch {}
+  const now = Date.now();
+  const recentErrors = state.events.filter((e) => now - e.at < 600000 && (e.status === "error" || e.status === "denied")).length;
+  const total = state.tasks.length;
+  const done = state.tasks.filter((t) => t.state === "done").length;
+  const doing = state.tasks.filter((t) => t.state === "doing").length;
+  const review = state.tasks.filter((t) => t.state === "review").length;
+  $("health").innerHTML = `
+    <div class="health-item"><span>Stream SSE (/events)</span><b style="color:${state.conn ? "#4ade80" : "#ef4444"}">${state.conn ? "🟢 conectado" : "🔴 reconectando"}</b></div>
+    <div class="health-item"><span>Quadro de tarefas</span><b style="color:#4ade80">${done}/${total} prontas (${doing} fazendo${review ? `, ${review} QA` : ""})</b></div>
+    <div class="health-item"><span>Erros (últimos 10 min)</span><b style="color:${recentErrors === 0 ? "#4ade80" : "#f59e0b"}">${recentErrors === 0 ? "🟢 0 erros" : `⚠️ ${recentErrors}`}</b></div>
+    <div class="health-item"><span>Arquivos em edição</span><b>${(state.files || []).length} arquivos</b></div>`;
+}
 $("autopilot").addEventListener("click", () => autopilot(true));
-build(); connect(); autopilot(false); board(); decide();
-setInterval(decide, 1000); setInterval(board, 8000); setInterval(() => autopilot(false), 5000);
+build(); connect(); autopilot(false); board(); checkHealth(); decide();
+setInterval(decide, 1000); setInterval(board, 8000); setInterval(checkHealth, 6000); setInterval(() => autopilot(false), 5000);
 requestAnimationFrame(loop);
 </script>
 </body>

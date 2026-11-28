@@ -6,6 +6,7 @@
 // Usage: node tools/agent-monitor/server.mjs   then open http://localhost:4545
 
 import http from "node:http";
+import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -24,7 +25,8 @@ const PROJECTS_DIR = path.join(
 );
 const AGY_BRAIN_DIR = path.join(os.homedir(), ".gemini", "antigravity", "brain");
 const LOOKBACK_MS = Number(process.env.MONITOR_LOOKBACK_HOURS || 12) * 3_600_000;
-const ACTIVE_MS = 20_000;
+const ACTIVE_MS = 25_000;
+const TURN_ACTIVE_MS = 180_000;
 const MAX_EVENTS = 1500;
 const SNAPSHOT_EVENTS = 400;
 const MAX_DIFF_BYTES = 200_000;
@@ -103,7 +105,12 @@ function describeTool(name, input = {}) {
     case "TodoWrite":
     case "TaskCreate":
     case "TaskUpdate":
+    case "update_steps":
       return { verb: "atualizando tarefas", target: "" };
+    case "update_focus":
+      return { verb: "focado em", target: clip(input.focus, 140) };
+    case "manage_subagents":
+      return { verb: "verificando subagentes", target: input.Action || "" };
     default:
       return { verb: name, target: clip(JSON.stringify(input), 160) };
   }
@@ -158,11 +165,22 @@ function ingestRecord(agent, record) {
   const at = record.timestamp ? Date.parse(record.timestamp)
     : record.created_at ? Date.parse(record.created_at) : Date.now();
 
+  if (record.type === "SYSTEM_MESSAGE" || record.type === "USER_INPUT") {
+    touchAgent(agent, at);
+    agent.inTurn = true;
+    agent._runningBgTask = false;
+    if (!agent.current || agent.current === "escreveu uma resposta") {
+      agent.current = "analisando instrução…";
+    }
+    return;
+  }
+
   if (record.type === "PLANNER_RESPONSE") {
     touchAgent(agent, at);
     if (record.model && !agent.model) agent.model = record.model;
     const calls = Array.isArray(record.tool_calls) ? record.tool_calls : [];
     if (calls.length > 0) {
+      agent.inTurn = true;
       for (const call of calls) {
         const input = cleanArgs(call.args);
         const description = describeTool(call.name, input);
@@ -179,7 +197,11 @@ function ingestRecord(agent, record) {
         const toolLabel = call.name === "edit_file" ? "Edit" : call.name === "write_file" ? "Write" : call.name;
         pushEvent(agent, at, { kind: "tool", tool: toolLabel, ...description, status: "ok" });
       }
+    } else if (agent._runningBgTask) {
+      agent.inTurn = true;
+      agent.lastKind = "tool";
     } else {
+      agent.inTurn = false;
       agent.lastKind = "text";
       agent.current = "escreveu uma resposta";
     }
@@ -188,6 +210,8 @@ function ingestRecord(agent, record) {
 
   if (record.type === "GENERIC") {
     touchAgent(agent, at);
+    agent.inTurn = true;
+    agent._runningBgTask = record.status === "RUNNING";
     if (agent._pendingSubagents?.length && typeof record.content === "string") {
       const match = /"conversationId":\s*"([a-f0-9-]+)"/.exec(record.content);
       if (match) {
@@ -417,22 +441,54 @@ function discoverTranscripts() {
   return found;
 }
 
-function agentStatus(agent) {
-  const idle = Date.now() - agent.lastAt > ACTIVE_MS;
+function readBoardTasks() {
+  try {
+    const board = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, ".team", "tasks.json"), "utf8"));
+    return Array.isArray(board.tasks) ? board.tasks : [];
+  } catch {
+    return [];
+  }
+}
+
+function agentStatus(agent, doingByOwner) {
+  const age = Date.now() - agent.lastAt;
+  const idle = age > ACTIVE_MS;
+  const inTurnActive = Boolean(agent.inTurn && age < TURN_ACTIVE_MS);
+  const role = agent.kind === "lead" ? "lider" : String(agent.name || "").toLowerCase();
+  const hasDoingTask = doingByOwner?.has(role) && age < TURN_ACTIVE_MS;
   const waiting = [...pendingTools.values()].some((event) => event.agent === agent.key);
-  if (!idle) return "active";
+  if (!idle || inTurnActive || hasDoingTask) return "active";
   if (waiting) return "waiting";
   return ["text", "handback"].includes(agent.lastKind) ? "done" : "idle";
 }
 
-const serializeAgents = () =>
-  [...agents.values()]
+const serializeAgents = () => {
+  const tasks = readBoardTasks();
+  const doingByOwner = new Map();
+  for (const t of tasks) {
+    if (t.state === "doing" && t.owner) {
+      doingByOwner.set(String(t.owner).toLowerCase(), t);
+    }
+  }
+  return [...agents.values()]
     .filter((agent) => agent.lastAt > 0)
-    .map((agent) => ({
-      ...agent,
-      filesTouched: [...agent.filesTouched],
-      status: agentStatus(agent),
-    }));
+    .map((agent) => {
+      const role = agent.kind === "lead" ? "lider" : String(agent.name || "").toLowerCase();
+      const doingTask = doingByOwner.get(role);
+      const status = agentStatus(agent, doingByOwner);
+      const current =
+        status === "active" && (!agent.current || agent.current === "escreveu uma resposta") && doingTask
+          ? `executando #${doingTask.id}: ${doingTask.title}`
+          : agent.current;
+      return {
+        ...agent,
+        current,
+        activeTask: doingTask ? `#${doingTask.id} ${doingTask.title}` : "",
+        filesTouched: [...agent.filesTouched],
+        status,
+      };
+    });
+};
 
 function pollGit() {
   execFile(
@@ -560,14 +616,52 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === "/tasks") {
-    let board = { tasks: [] };
-    try {
-      board = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, ".team", "tasks.json"), "utf8"));
-    } catch {
-      // No board yet.
-    }
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(board.tasks || []));
+    res.end(JSON.stringify(readBoardTasks()));
+    return;
+  }
+  if (url.pathname === "/health") {
+    const checkPort = (port) =>
+      new Promise((resolve) => {
+        const sock = net.createConnection({ host: "127.0.0.1", port }, () => {
+          sock.destroy();
+          resolve(true);
+        });
+        sock.setTimeout(800);
+        sock.on("error", () => resolve(false));
+        sock.on("timeout", () => {
+          sock.destroy();
+          resolve(false);
+        });
+      });
+    Promise.all([
+      checkPort(3000),
+      checkPort(5432),
+      new Promise((resolve) =>
+        execFile("git", ["log", "-1", "--format=%h · %s"], { cwd: REPO_ROOT }, (_e, out) =>
+          resolve((out || "").trim()),
+        ),
+      ),
+    ]).then(([appUp, dbUp, lastCommit]) => {
+      const tasks = readBoardTasks();
+      const counts = { todo: 0, doing: 0, review: 0, done: 0, total: tasks.length };
+      for (const t of tasks) if (counts[t.state] !== undefined) counts[t.state]++;
+      const recentErrors = events.filter(
+        (e) => Date.now() - e.at < 600_000 && (e.status === "error" || e.status === "denied"),
+      ).length;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          ok: appUp && dbUp && recentErrors === 0,
+          appUp,
+          dbUp,
+          lastCommit,
+          modifiedFiles: gitFiles.length,
+          tasks: counts,
+          recentErrors,
+        }),
+      );
+    });
     return;
   }
   if (url.pathname === "/sala" || url.pathname === "/escritorio") {

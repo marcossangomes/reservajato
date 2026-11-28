@@ -36,8 +36,8 @@ Por outro lado, **ainda faltam os pilares fundamentais de indexação e descober
 |---|---|---|---|---|
 | **P0** | `metadataBase` | **Implementado** (`src/app/site.ts` + `src/app/layout.tsx`) | OG image e canonicals relativos resolvem para `https://www.reservajato.com.br` | `@frontend` |
 | **P0** | `src/app/robots.ts` | **Implementado** (`src/app/robots.ts`) | Bloqueia `/dashboard`, `/dashboard/`, `/reserva/`, `/api/`, `/entrar`, `/cadastro` e aponta o sitemap | `@frontend` |
-| **P0** | `src/app/sitemap.ts` | **Implementado** (`src/server/public/carWash.ts` + `src/app/sitemap.ts`) | Buscadores descobrem automaticamente `/`, `/para-lava-jatos`, `/privacidade`, `/termos` e `/l/[slug]` ativos | `@frontend` + `@backend` |
-| **P0** | URLs canônicas | **Implementado** (`alternates.canonical` em `/`, `/para-lava-jatos`, `/l/[slug]`, `/privacidade`, `/termos`) | Evita indexar `/?q=...` ou `/?city=...` como duplicata da home | `@frontend` |
+| **P0** | `src/app/sitemap.ts` | **Implementado** (`src/server/public/carWash.ts` + `src/app/sitemap.ts`) | Buscadores descobrem automaticamente `/`, `/para-lava-jatos`, `/como-funciona`, `/privacidade`, `/termos` e `/l/[slug]` ativos | `@frontend` + `@backend` |
+| **P0** | URLs canônicas | **Implementado** (`alternates.canonical` em `/`, `/para-lava-jatos`, `/como-funciona`, `/l/[slug]`, `/privacidade`, `/termos`) | Evita indexar `/?q=...` ou `/?city=...` como duplicata da home | `@frontend` |
 | **P1** | `noindex` em auth/painel | **Implementado** (`robots: { index: false, follow: false }` em `/entrar`, `/cadastro`, `/dashboard/layout.tsx`, além de `noindex, follow` em `/?q=`/`/?city=`) | Páginas utilitárias sem valor de busca ficam fora do índice | `@frontend` |
 | **P1** | JSON-LD | **Implementado** (`src/components/seo/JsonLd.tsx`, `WebSite` + `FAQPage` em `/`, `FAQPage` em `/para-lava-jatos`, `AutoWash` em `/l/[slug]`, sem `aggregateRating` nem PII) | Habilita rich results e leitura estruturada segura | `@frontend` |
 | **P1** | OG/Twitter por página | **Implementado** (`openGraph` por página + `twitter: { card: "summary_large_image" }` no root layout) | Compartilhamentos no WhatsApp/redes exibem `url`, `title`, `description` específicos por página | `@frontend` |
@@ -197,3 +197,4 @@ Validado por `@seo` em build próprio (`NEXT_DIST_DIR=.next-seo`, porta `3600`):
 6. `GET /l/joao` → `canonical` `/l/joao`, `og:*`, `AutoWash` JSON-LD com endereço, horário, `priceRange` e `makesOffer`, sem dados pessoais de clientes e sem `aggregateRating`. **OK.**
 7. `GET /entrar` e `/cadastro` → `<meta name="robots" content="noindex, nofollow"/>` (e `/dashboard/layout.tsx` com `robots: { index: false, follow: false }`). **OK.**
 8. `GET /privacidade` e `/termos` → `canonical` e `og:*` específicos. **OK.**
+9. `GET /como-funciona` → HTTP 200, `<h1>` único, `canonical` `https://www.reservajato.com.br/como-funciona`, `og:*` e `twitter:*` completos, presente no `/sitemap.xml` (`priority: 0.7`, `changeFrequency: "monthly"`) e com links internos em `SiteHeader`, `MobileMenu` e `SiteFooter`. **OK.**

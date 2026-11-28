@@ -54,8 +54,7 @@ export function getInitials(name: string): string {
 
 /** Weekday (0 = Sunday) of "now" in the car wash timezone, for highlighting today. */
 export function getTodayWeekday(timezone: string): number {
-  const name = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(new Date());
-  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(name);
+  return getLocalNow(timezone).weekday;
 }
 
 export type OpenStatus =

@@ -226,7 +226,7 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
                 {copy.back}
               </button>
             )}
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <ProgressBar current={stepIndex + 1} total={STEP_ORDER.length} />
               <p className="mt-1 text-sm text-muted">
                 {copy.progressLabel(stepIndex + 1, STEP_ORDER.length)}

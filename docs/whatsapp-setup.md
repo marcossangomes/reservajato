@@ -29,6 +29,7 @@ rodapé ou botões). Variáveis, sempre nesta ordem:
 | `reservajato_reserva_recebida` | Olá, {{1}}! Recebemos seu pedido de reserva no {{2}} para {{3}}. Assim que o lava-jato confirmar, avisamos por aqui. Acompanhe, altere ou cancele em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 | `reservajato_reserva_confirmada` | Olá, {{1}}! Sua reserva no {{2}} está confirmada para {{3}}. Detalhes e cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 | `reservajato_reserva_cancelada` | Olá, {{1}}. Infelizmente o {{2}} precisou cancelar sua reserva de {{3}}. Veja os detalhes em: {{4}} Se quiser, faça uma nova reserva pelo mesmo link do lava-jato. |
+| `reservajato_reserva_expirada` | Olá, {{1}}. Sua reserva no {{2}} para {{3}} expirou porque não foi confirmada a tempo. Veja os detalhes ou faça um novo agendamento em: {{4}} |
 | `reservajato_carro_pronto` | Olá, {{1}}! Seu carro está pronto no {{2}} (reserva de {{3}}). Pode vir buscar. Detalhes em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 | `reservajato_lembrete` | Olá, {{1}}! Lembrete: sua reserva no {{2}} é hoje, {{3}}, daqui a cerca de 1 hora. Detalhes ou cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 
@@ -40,6 +41,7 @@ estão em `src/server/notifications/templates.ts`.
 | Variável | Valor |
 |---|---|
 | `WHATSAPP_PROVIDER` | `meta`. Só mude depois que os templates forem aprovados. |
+| `WHATSAPP_MESSAGE_MODE` | `template` (padrão), `text` (texto livre gratuito na janela de 24h) ou `auto` (tenta `text` e cai para `template` se a Meta retornar código `131047`). |
 | `WHATSAPP_ACCESS_TOKEN` | o token permanente do passo 1.4 |
 | `WHATSAPP_PHONE_NUMBER_ID` | o ID do passo 1.3 |
 | `WHATSAPP_TEMPLATE_LANG` | `pt_BR` |

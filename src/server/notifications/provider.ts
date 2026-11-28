@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { NotificationKind } from "@prisma/client";
-import { TEMPLATE_NAMES, templateParameters, type TemplateVariables } from "./templates";
+import {
+  formatNotificationText,
+  TEMPLATE_NAMES,
+  templateParameters,
+  type TemplateVariables,
+} from "./templates";
 
 export interface OutgoingMessage {
   kind: NotificationKind;
@@ -31,6 +36,91 @@ export const logProvider: WhatsAppProvider = {
 const META_TIMEOUT_MS = 8000;
 /** Graph API version for WhatsApp Cloud API calls; override with WHATSAPP_GRAPH_VERSION when Meta retires it. */
 const META_GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v25.0";
+/** Meta Cloud API error code when the 24h customer service window is closed (re-engagement required). */
+const META_OUTSIDE_24H_WINDOW_CODE = 131047;
+
+type MessageMode = "template" | "text" | "auto";
+
+function getMessageMode(): MessageMode {
+  const raw = process.env.WHATSAPP_MESSAGE_MODE?.trim().toLowerCase();
+  if (raw === "text" || raw === "auto") return raw;
+  return "template";
+}
+
+class MetaHttpError extends NotificationSendError {
+  constructor(
+    public readonly status: number,
+    public readonly code: number | undefined,
+    detail: string,
+  ) {
+    super(`meta http ${status} code ${code ?? "?"} ${detail}`.trim());
+  }
+}
+
+function buildTemplatePayload(message: OutgoingMessage, language: string) {
+  return {
+    messaging_product: "whatsapp",
+    to: message.to,
+    type: "template",
+    template: {
+      name: TEMPLATE_NAMES[message.kind],
+      language: { code: language },
+      components: [
+        {
+          type: "body",
+          parameters: templateParameters(message.variables).map((text) => ({ type: "text", text })),
+        },
+      ],
+    },
+  };
+}
+
+function buildTextPayload(message: OutgoingMessage) {
+  return {
+    messaging_product: "whatsapp",
+    to: message.to,
+    type: "text",
+    text: {
+      preview_url: false,
+      body: formatNotificationText(message.kind, message.variables),
+    },
+  };
+}
+
+async function sendMetaPayload(
+  token: string,
+  phoneNumberId: string,
+  payload: Record<string, unknown>,
+): Promise<SendResult> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(META_TIMEOUT_MS),
+      },
+    );
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new NotificationSendError(timedOut ? "meta request timed out" : "meta request failed");
+  }
+
+  const body = (await response.json().catch(() => null)) as {
+    messages?: { id?: string }[];
+    error?: { code?: number; message?: string };
+  } | null;
+  if (!response.ok) {
+    // Keep only the Meta error code and a short message; never echo the request or the token.
+    const detail = body?.error?.message?.replace(/\s+/g, " ").slice(0, 120) ?? "";
+    throw new MetaHttpError(response.status, body?.error?.code, detail);
+  }
+  const id = body?.messages?.[0]?.id;
+  if (!id) throw new NotificationSendError("meta response without message id");
+  return { providerMessageId: id };
+}
 
 /** WhatsApp Cloud API (Meta). Reads credentials from the environment at send time. */
 export const metaProvider: WhatsAppProvider = {
@@ -39,46 +129,25 @@ export const metaProvider: WhatsAppProvider = {
     const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
     if (!token || !phoneNumberId) throw new NotificationSendError("meta provider not configured");
     const language = process.env.WHATSAPP_TEMPLATE_LANG || "pt_BR";
+    const mode = getMessageMode();
 
-    let response: Response;
+    if (mode === "template") {
+      return sendMetaPayload(token, phoneNumberId, buildTemplatePayload(message, language));
+    }
+
+    if (mode === "text") {
+      return sendMetaPayload(token, phoneNumberId, buildTextPayload(message));
+    }
+
+    // "auto": try free 24h-window text first, fall back to paid template if Meta returns 131047.
     try {
-      response = await fetch(`https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          to: message.to,
-          type: "template",
-          template: {
-            name: TEMPLATE_NAMES[message.kind],
-            language: { code: language },
-            components: [
-              {
-                type: "body",
-                parameters: templateParameters(message.variables).map((text) => ({ type: "text", text })),
-              },
-            ],
-          },
-        }),
-        signal: AbortSignal.timeout(META_TIMEOUT_MS),
-      });
+      return await sendMetaPayload(token, phoneNumberId, buildTextPayload(message));
     } catch (error) {
-      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-      throw new NotificationSendError(timedOut ? "meta request timed out" : "meta request failed");
+      if (error instanceof MetaHttpError && error.code === META_OUTSIDE_24H_WINDOW_CODE) {
+        return sendMetaPayload(token, phoneNumberId, buildTemplatePayload(message, language));
+      }
+      throw error;
     }
-
-    const body = (await response.json().catch(() => null)) as {
-      messages?: { id?: string }[];
-      error?: { code?: number; message?: string };
-    } | null;
-    if (!response.ok) {
-      // Keep only the Meta error code and a short message; never echo the request or the token.
-      const detail = body?.error?.message?.replace(/\s+/g, " ").slice(0, 120) ?? "";
-      throw new NotificationSendError(`meta http ${response.status} code ${body?.error?.code ?? "?"} ${detail}`.trim());
-    }
-    const id = body?.messages?.[0]?.id;
-    if (!id) throw new NotificationSendError("meta response without message id");
-    return { providerMessageId: id };
   },
 };
 

@@ -10,11 +10,11 @@ export function MobileBookingBar({ services }: { services: Service[] }) {
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white shadow-raised lg:hidden">
       <div className="container-site flex items-center justify-between gap-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <p className="text-base font-bold text-ink">{copy.stickyBar.from(formatPrice(lowestPriceCents))}</p>
+        <p className="min-w-0 text-base font-bold text-ink">{copy.stickyBar.from(formatPrice(lowestPriceCents))}</p>
         <a
           href="#reservar"
           aria-label={copy.stickyBar.ctaLabel}
-          className={`${buttonClass("primary", "lg")} shrink-0`}
+          className={`${buttonClass("primary", "md")} min-h-12 shrink-0 sm:px-6 sm:text-lg`}
         >
           {copy.stickyBar.cta}
         </a>
