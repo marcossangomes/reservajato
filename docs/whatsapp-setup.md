@@ -59,3 +59,18 @@ minutos fica num agendador externo gratuito:
 ## 5. Custo
 A Meta cobra por conversa iniciada pela empresa (categoria Utility). Ainda está em aberto quem paga
 esse custo, o Reservajato ou o lava-jato (pergunta aberta na US14).
+
+## 6. Estado atual (28/11/2026)
+- Portfólio Meta **Reservajato** (business_id `1096782546677264`, não verificado) e app **Reservajato**
+  (app_id `1184697050567070`, caso de uso WhatsApp), separados da Itskynet.
+- Conta de mensagens de teste `1692072922472695` com o **número de teste** +1 555-155-8925
+  (phone number ID `1474784449051519`). Ele só envia para até 5 números cadastrados como destinatários de teste.
+- Usuário do sistema `reservajato-api` com acesso total à conta de mensagens. O token permanente está só na
+  Vercel (`WHATSAPP_ACCESS_TOKEN`, Secret). Atenção: o acesso ao número exige atribuir o usuário do sistema à
+  **conta de mensagens** (Contas do WhatsApp → Atribuir pessoas), não só ao app.
+- Os 5 templates `reservajato_*` foram criados via API (categoria Utility, pt_BR) e aguardam aprovação.
+- Vercel: `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG=pt_BR` cadastrados; `WHATSAPP_PROVIDER` segue `log`
+  até: (1) templates aprovados e (2) celular cadastrado como destinatário de teste. Versão da Graph API:
+  `WHATSAPP_GRAPH_VERSION` (padrão `v25.0`).
+- Número real: exige um chip próprio (Etapa 2 no painel do app). Nome de usuário do WhatsApp não substitui o
+  número na API de nuvem.

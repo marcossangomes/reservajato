@@ -29,7 +29,8 @@ export const logProvider: WhatsAppProvider = {
 };
 
 const META_TIMEOUT_MS = 8000;
-const META_GRAPH_VERSION = "v21.0";
+/** Graph API version for WhatsApp Cloud API calls; override with WHATSAPP_GRAPH_VERSION when Meta retires it. */
+const META_GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v25.0";
 
 /** WhatsApp Cloud API (Meta). Reads credentials from the environment at send time. */
 export const metaProvider: WhatsAppProvider = {
