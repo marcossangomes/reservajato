@@ -1,5 +1,10 @@
 import { ApiError, handle, json } from "@/server/http";
-import { listPublicCarWashes, listPublicCities } from "@/server/public/carWash";
+import {
+  NEAR_ME_RADIUS_KM,
+  isNearMeFallback,
+  listPublicCarWashes,
+  listPublicCities,
+} from "@/server/public/carWash";
 
 function parseCoordinate(raw: string | null, min: number, max: number): number | null {
   if (raw === null || raw.trim() === "") return null;
@@ -37,6 +42,7 @@ export async function GET(request: Request) {
       listPublicCarWashes({ query, city, lat, lng }),
       listPublicCities(),
     ]);
-    return json({ carWashes, cities });
+    const nearMe = lat !== null ? { radiusKm: NEAR_ME_RADIUS_KM, fallback: isNearMeFallback(carWashes) } : null;
+    return json({ carWashes, cities, nearMe });
   });
 }

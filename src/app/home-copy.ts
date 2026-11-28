@@ -42,6 +42,7 @@ export const homeCopy = {
     cityTitle: (city: string) => `Lava-jatos em ${city}`,
     filteredCityTitle: (query: string, city: string) => `Resultados para “${query}” em ${city}`,
     nearYouTitle: "Lava-jatos perto de você",
+    nearMeFallback: "Nenhum lava-jato no Reservajato a até 30 km de você ainda. Estes são os mais próximos.",
     nearYouFilteredTitle: (query: string) => `Resultados para “${query}” perto de você`,
     nearYouCityTitle: (city: string) => `Lava-jatos em ${city} perto de você`,
     nearYouFilteredCityTitle: (query: string, city: string) => `Resultados para “${query}” em ${city} perto de você`,

@@ -84,6 +84,7 @@ export function CarWashDirectorySearch({
   const [availableCities, setAvailableCities] = useState<PublicCitySummary[]>(initialCities);
   const [isLoading, setIsLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [nearMeFallback, setNearMeFallback] = useState(false);
 
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [isDropdownDismissed, setIsDropdownDismissed] = useState(false);
@@ -144,10 +145,12 @@ export function CarWashDirectorySearch({
         const data = (await response.json()) as {
           carWashes: PublicCarWashSummary[];
           cities?: PublicCitySummary[];
+          nearMe?: { radiusKm: number; fallback: boolean } | null;
         };
 
         if (controller.signal.aborted) return;
         setCarWashes(data.carWashes);
+        setNearMeFallback(Boolean(nextCoords && data.nearMe?.fallback));
         if (Array.isArray(data.cities)) {
           setAvailableCities(data.cities);
         }
@@ -677,6 +680,11 @@ export function CarWashDirectorySearch({
                   </span>
                 )}
               </p>
+              {coords && nearMeFallback && carWashes.length > 0 && (
+                <p className="mt-2 rounded-control border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800">
+                  {directory.nearMeFallback}
+                </p>
+              )}
             </div>
             {hasFilters && (
               <Link

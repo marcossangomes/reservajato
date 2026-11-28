@@ -62,6 +62,16 @@ function isValidCoordinates(lat: number | null | undefined, lng: number | null |
   );
 }
 
+/** "Near me" radius: only car washes up to this distance are listed when the customer shares location. */
+export const NEAR_ME_RADIUS_KM = 30;
+/** When no car wash is inside the radius, list this many of the closest ones instead. */
+export const NEAR_ME_FALLBACK_COUNT = 5;
+
+/** True when a "near me" result had to fall back to car washes outside the radius. */
+export function isNearMeFallback(carWashes: { distanceKm: number | null }[]): boolean {
+  return carWashes.length > 0 && carWashes.every((item) => item.distanceKm !== null && item.distanceKm > NEAR_ME_RADIUS_KM);
+}
+
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
@@ -153,6 +163,7 @@ export async function listPublicCarWashes(
       };
     });
 
+  let selected = filtered;
   if (hasUserCoords) {
     filtered.sort((a, b) => {
       if (a.rawDistanceKm === null && b.rawDistanceKm === null) return 0;
@@ -160,9 +171,14 @@ export async function listPublicCarWashes(
       if (b.rawDistanceKm === null) return -1;
       return a.rawDistanceKm - b.rawDistanceKm;
     });
+    // "Near me" only shows car washes within the radius; when none is that close, it falls back
+    // to the closest few so the customer still gets an answer (see isNearMeFallback).
+    const located = filtered.filter((item) => item.rawDistanceKm !== null);
+    const nearby = located.filter((item) => (item.rawDistanceKm as number) <= NEAR_ME_RADIUS_KM);
+    selected = nearby.length > 0 ? nearby : located.slice(0, NEAR_ME_FALLBACK_COUNT);
   }
 
-  return filtered.slice(0, MAX_DIRECTORY_RESULTS).map(({ row, rawDistanceKm }) => ({
+  return selected.slice(0, MAX_DIRECTORY_RESULTS).map(({ row, rawDistanceKm }) => ({
     slug: row.slug,
     name: row.name,
     addressLine: row.addressLine,

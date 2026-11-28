@@ -158,7 +158,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US15 public car wash directory", (
     });
   });
 
-  it("calculates Haversine distanceKm, orders closest first, and puts car washes without coordinates last", async () => {
+  it("near me lists only car washes within the radius, closest first, with nearMe.fallback false", async () => {
     await createP8CarWash({ slug: "far-wash" });
     await db.carWash.update({
       where: { slug: "far-wash" },
@@ -202,14 +202,47 @@ describe.skipIf(!isTestDatabaseConfigured())("US15 public car wash directory", (
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       carWashes: { slug: string; distanceKm: number | null }[];
+      nearMe: { radiusKm: number; fallback: boolean } | null;
     };
-    expect(body.carWashes.map((c) => c.slug)).toEqual(["near-wash", "far-wash", "no-coords-wash"]);
-    expect(body.carWashes[0].distanceKm).toBeTypeOf("number");
+    // far-wash (~84 km) is outside the 30 km radius; no-coords-wash has no known distance.
+    expect(body.carWashes.map((c) => c.slug)).toEqual(["near-wash"]);
     expect(body.carWashes[0].distanceKm!).toBeGreaterThanOrEqual(0);
     expect(body.carWashes[0].distanceKm!).toBeLessThan(2);
-    expect(body.carWashes[1].distanceKm).toBeTypeOf("number");
-    expect(body.carWashes[1].distanceKm!).toBeGreaterThan(50);
-    expect(body.carWashes[2].distanceKm).toBeNull();
+    expect(body.nearMe).toEqual({ radiusKm: 30, fallback: false });
+
+    // Without coordinates every matching car wash is listed and nearMe is null.
+    const plain = await listDirectory(new Request("http://localhost/api/public/car-washes"));
+    const plainBody = (await plain.json()) as { carWashes: { slug: string }[]; nearMe: unknown };
+    expect(plainBody.carWashes.map((c) => c.slug)).toEqual(
+      expect.arrayContaining(["near-wash", "far-wash", "no-coords-wash"]),
+    );
+    expect(plainBody.nearMe).toBeNull();
+  });
+
+  it("near me falls back to the closest car washes with nearMe.fallback true when none is within the radius", async () => {
+    for (const [slug, lat, lng] of [
+      ["sp-wash", -23.5614, -46.6559],
+      ["campinas-wash", -22.9056, -47.0608],
+    ] as const) {
+      await createP8CarWash({ slug });
+      await db.carWash.update({ where: { slug }, data: { latitude: lat, longitude: lng } });
+    }
+    await createP8CarWash({ slug: "unknown-wash" });
+    await db.carWash.update({ where: { slug: "unknown-wash" }, data: { latitude: null, longitude: null } });
+
+    // User in Salvador: every car wash is more than 1,000 km away.
+    const res = await listDirectory(
+      new Request("http://localhost/api/public/car-washes?lat=-12.9714&lng=-38.5014"),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      carWashes: { slug: string; distanceKm: number | null }[];
+      nearMe: { radiusKm: number; fallback: boolean } | null;
+    };
+    // Campinas (~1,425 km) is closer to Salvador than São Paulo (~1,455 km).
+    expect(body.carWashes.map((c) => c.slug)).toEqual(["campinas-wash", "sp-wash"]);
+    expect(body.carWashes.every((c) => c.distanceKm! > 30)).toBe(true);
+    expect(body.nearMe).toEqual({ radiusKm: 30, fallback: true });
   });
 
   it("returns 400 VALIDATION_ERROR for incomplete or invalid lat/lng parameters", async () => {

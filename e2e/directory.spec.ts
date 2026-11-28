@@ -116,11 +116,11 @@ test.describe("US15 and US17 marketplace home and partner landing", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Lava-jatos perto de você" })).toBeVisible();
 
     const cards = page.locator("section[aria-labelledby='directory-heading'] article");
-    await expect(cards).toHaveCount(2);
+    // Only car washes within 30 km are listed: the São Paulo one (~82 km) is left out.
+    await expect(cards).toHaveCount(1);
     await expect(cards.nth(0)).toContainText(CAR_WASH_NAME);
     await expect(cards.nth(0)).toContainText(/a \d+,\d+ km/);
-    await expect(cards.nth(1)).toContainText(SECOND_CITY_CAR_WASH_NAME);
-    await expect(cards.nth(1)).toContainText(/a \d+,\d+ km/);
+    await expect(page.getByText(/Estes são os mais próximos/)).toHaveCount(0);
 
     // Validate "Ver no mapa" Google Maps link on the first card.
     const mapLink = cards.nth(0).getByRole("link", { name: /Ver no mapa/ });
@@ -132,8 +132,20 @@ test.describe("US15 and US17 marketplace home and partner landing", () => {
       new RegExp(`^https://www\\.google\\.com/maps/search/\\?api=1&query=.*${encodeURIComponent("Rua das Flores")}`),
     );
 
-    // Ensure the secondary car wash link is still valid.
-    await expect(cards.nth(1).getByRole("link", { name: SECOND_CITY_CAR_WASH_NAME })).toHaveAttribute(
+  });
+
+  test("'Perto de mim' far from every car wash shows the closest ones with a notice", async ({ context, page }) => {
+    await context.grantPermissions(["geolocation"]);
+    // Salvador: every fixture car wash is more than 1,000 km away.
+    await context.setGeolocation({ latitude: -12.9714, longitude: -38.5014 });
+
+    await page.goto("/");
+    await page.getByRole("button", { name: "Perto de mim" }).click();
+
+    await expect(page.getByText(/Nenhum lava-jato no Reservajato a até 30 km de você ainda/)).toBeVisible();
+    const cards = page.locator("section[aria-labelledby='directory-heading'] article");
+    await expect(cards.first()).toContainText(/a \d{1,3}(\.\d{3})*,\d+ km/);
+    await expect(cards.filter({ hasText: SECOND_CITY_CAR_WASH_NAME }).getByRole("link", { name: SECOND_CITY_CAR_WASH_NAME })).toHaveAttribute(
       "href",
       `/l/${SECOND_CITY_SLUG}`,
     );
