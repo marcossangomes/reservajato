@@ -40,13 +40,27 @@
 
   .agent { position:absolute; transform:translate(-50%,-60%); transition: left 2.2s ease-in-out, top 2.2s ease-in-out, opacity .6s; z-index:5; text-align:center; width:0; }
   .agent .body { position:relative; display:inline-block; }
-  .agent .head { width:clamp(30px,3.6vw,46px); height:clamp(30px,3.6vw,46px); border-radius:50%; display:grid; place-items:center; font-size:clamp(16px,1.9vw,24px);
-    background:var(--c); border:3px solid rgba(255,255,255,.25); box-shadow:0 6px 12px rgba(0,0,0,.45); }
+  .agent .head { width:clamp(34px,4vw,54px); filter:drop-shadow(0 5px 5px rgba(0,0,0,.45)); }
+  .agent .head svg { width:100%; height:auto; display:block; overflow:visible; }
+  .fig .leg, .fig .arm-l, .fig .arm-r { transform-box:fill-box; transform-origin:50% 0; }
+  .agent.walking .fig .leg-l { animation: legL .45s ease-in-out infinite; }
+  .agent.walking .fig .leg-r { animation: legR .45s ease-in-out infinite; }
+  .agent.walking .fig .arm-l { animation: legR .45s ease-in-out infinite; }
+  .agent.walking .fig .arm-r { animation: legL .45s ease-in-out infinite; }
+  .agent.typing .fig .arm-l { animation: tap .35s ease-in-out infinite; }
+  .agent.typing .fig .arm-r { animation: tap .35s ease-in-out infinite .17s; }
+  .agent.resting .fig { transform:rotate(-8deg); transform-origin:50% 90%; }
+  .agent .fig .blink { animation: blink 4s infinite; transform-box:fill-box; transform-origin:center; }
+  @keyframes legL { 0%,100% { transform:rotate(18deg) } 50% { transform:rotate(-18deg) } }
+  @keyframes legR { 0%,100% { transform:rotate(-18deg) } 50% { transform:rotate(18deg) } }
+  @keyframes tap { 0%,100% { transform:rotate(-35deg) } 50% { transform:rotate(-55deg) } }
+  @keyframes blink { 0%,94%,100% { transform:scaleY(1) } 96% { transform:scaleY(.1) } }
   .agent .name { margin-top:3px; font-size:11px; font-weight:700; white-space:nowrap; background:rgba(8,26,62,.85); padding:1px 6px; border-radius:6px; display:inline-block; }
   .agent .mood { position:absolute; right:-10px; bottom:-4px; font-size:14px; }
   .agent .carry { position:absolute; left:-14px; top:-6px; font-size:15px; display:none; }
   .agent.carrying .carry { display:block; }
   .agent.walking .head { animation: walk .45s ease-in-out infinite; }
+  .agent.offline .head { filter:grayscale(.8) drop-shadow(0 5px 5px rgba(0,0,0,.45)); }
   .agent.typing .head { animation: type 1s ease-in-out infinite; }
   .agent.offline { opacity:.4; }
   .agent.offline .head { filter:grayscale(.8); }
@@ -65,6 +79,7 @@
   .row { display:grid; grid-template-columns:28px 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px dashed #22355f; }
   .row:last-child { border:0; }
   .row .av { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:var(--c); font-size:15px; }
+  .row .av svg { width:22px; height:auto; }
   .row .nm { font-weight:700; font-size:13px; }
   .row .dg { font:11px ui-monospace,monospace; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:190px; }
   .row .st { font-size:11px; color:var(--muted); text-align:right; }
@@ -129,6 +144,59 @@ const TEAM = [
   { id: "seo", name: "Sofia", emoji: "🔍", color: "#65a30d" },
 ];
 const IDS = TEAM.map((m) => m.id);
+
+// Look of each character, based on what the agent does.
+const LOOK = {
+  lider:     { skin: "#e0ac69", hair: "#3b2416", style: "short", top: "#1a5fe5", pants: "#1e293b", acc: "headset", hand: "📋" },
+  produto:   { skin: "#f1c27d", hair: "#6b3e26", style: "curly", top: "#7c3aed", pants: "#334155", acc: null, hand: "🗒️" },
+  design:    { skin: "#c68642", hair: "#111827", style: "long", top: "#db2777", pants: "#1f2937", acc: "beret", hand: "🖌️" },
+  backend:   { skin: "#8d5524", hair: "#111827", style: "hood", top: "#0e7490", pants: "#0f172a", acc: null, hand: "⚙️" },
+  frontend:  { skin: "#ffdbac", hair: "#b45309", style: "short", top: "#2563eb", pants: "#1e3a8a", acc: "glasses", hand: "💻" },
+  qa:        { skin: "#e0ac69", hair: "#4b5563", style: "short", top: "#f8fafc", pants: "#16a34a", acc: "glasses", hand: "🔎" },
+  seguranca: { skin: "#a16e4b", hair: "#1f2937", style: "bald", top: "#1f2937", pants: "#111827", acc: "helmet", hand: "🛡️" },
+  devops:    { skin: "#f1c27d", hair: "#78350f", style: "short", top: "#6366f1", pants: "#1e293b", acc: "hardhat", hand: "🔧" },
+  seo:       { skin: "#ffdbac", hair: "#a16207", style: "ponytail", top: "#65a30d", pants: "#365314", acc: null, hand: "📈" },
+};
+
+function hairSvg(l) {
+  switch (l.style) {
+    case "long": return `<path d="M17 20 Q16 6 30 6 Q44 6 43 20 L45 40 Q40 36 38 26 L22 26 Q20 36 15 40 Z" fill="${l.hair}"/>`;
+    case "ponytail": return `<path d="M18 19 Q18 6 30 6 Q42 6 42 19 Q36 12 30 12 Q24 12 18 19 Z" fill="${l.hair}"/><path d="M41 12 Q52 16 47 30 Q45 22 40 18 Z" fill="${l.hair}"/>`;
+    case "curly": return `<g fill="${l.hair}"><circle cx="21" cy="13" r="5"/><circle cx="28" cy="9" r="5.5"/><circle cx="35" cy="9" r="5.5"/><circle cx="41" cy="13" r="5"/></g>`;
+    case "hood": return `<path d="M15 26 Q14 4 30 4 Q46 4 45 26 L41 26 Q42 10 30 10 Q18 10 19 26 Z" fill="${l.top}"/>`;
+    case "bald": return "";
+    default: return `<path d="M18 19 Q18 6 30 6 Q42 6 42 19 Q36 11 30 12 Q24 11 18 19 Z" fill="${l.hair}"/>`;
+  }
+}
+function accSvg(l) {
+  switch (l.acc) {
+    case "headset": return `<path d="M17 20 Q17 5 30 5 Q43 5 43 20" stroke="#0f172a" stroke-width="2.5" fill="none"/><rect x="14" y="17" width="5" height="8" rx="2" fill="#0f172a"/><rect x="41" y="17" width="5" height="8" rx="2" fill="#0f172a"/><path d="M16 25 Q18 31 25 30" stroke="#0f172a" stroke-width="1.6" fill="none"/>`;
+    case "glasses": return `<g stroke="#0f172a" stroke-width="1.6" fill="rgba(255,255,255,.35)"><circle cx="25" cy="20" r="3.6"/><circle cx="35" cy="20" r="3.6"/><path d="M28.6 20 H31.4" /></g>`;
+    case "beret": return `<ellipse cx="30" cy="8" rx="13" ry="5" fill="#b91c1c"/><circle cx="30" cy="3.5" r="1.8" fill="#b91c1c"/>`;
+    case "helmet": return `<path d="M16 17 Q16 3 30 3 Q44 3 44 17 Z" fill="#334155"/><rect x="15" y="15" width="30" height="3" rx="1.5" fill="#1e293b"/>`;
+    case "hardhat": return `<path d="M17 15 Q17 3 30 3 Q43 3 43 15 Z" fill="#facc15"/><rect x="14" y="14" width="32" height="3.5" rx="1.7" fill="#eab308"/><rect x="28.5" y="3" width="3" height="11" fill="#eab308"/>`;
+    default: return "";
+  }
+}
+function figure(id) {
+  const l = LOOK[id];
+  return `<svg class="fig" viewBox="0 0 60 84" aria-hidden="true">
+    <g class="leg leg-l"><rect x="22" y="56" width="7" height="20" rx="3" fill="${l.pants}"/><rect x="20" y="73" width="10" height="5" rx="2.5" fill="#0f172a"/></g>
+    <g class="leg leg-r"><rect x="31" y="56" width="7" height="20" rx="3" fill="${l.pants}"/><rect x="30" y="73" width="10" height="5" rx="2.5" fill="#0f172a"/></g>
+    <rect x="18" y="32" width="24" height="27" rx="8" fill="${l.top}" stroke="rgba(0,0,0,.25)"/>
+    ${id === "qa" ? `<path d="M30 33 V58" stroke="#cbd5e1" stroke-width="1.5"/>` : ""}
+    ${id === "lider" ? `<path d="M28 33 L30 44 L32 33 Z" fill="#b91c1c"/>` : ""}
+    <g class="arm-l"><rect x="12" y="34" width="6" height="18" rx="3" fill="${l.top}"/><circle cx="15" cy="53" r="3" fill="${l.skin}"/></g>
+    <g class="arm-r"><rect x="42" y="34" width="6" height="18" rx="3" fill="${l.top}"/><circle cx="45" cy="53" r="3" fill="${l.skin}"/>
+      <text x="45" y="62" font-size="11" text-anchor="middle">${l.hand}</text></g>
+    <rect x="27" y="27" width="6" height="6" fill="${l.skin}"/>
+    <circle cx="30" cy="19" r="12" fill="${l.skin}"/>
+    ${hairSvg(l)}
+    <g class="blink"><circle cx="25.5" cy="20" r="1.5" fill="#0f172a"/><circle cx="34.5" cy="20" r="1.5" fill="#0f172a"/></g>
+    <path d="M26 25 Q30 28 34 25" stroke="#7c2d12" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    ${accSvg(l)}
+  </svg>`;
+}
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
 const state = { agents: new Map(), events: [], chat: [] };
@@ -170,11 +238,11 @@ function build() {
   $("agents").innerHTML = TEAM.map((m, i) => `
     <div class="agent offline" id="ag-${m.id}" style="--c:${m.color};left:${DOOR[i].x}%;top:${DOOR[i].y}%">
       <div class="body"><div class="bubble" id="bb-${m.id}"></div><span class="carry">✉️</span><span class="zzz">z<small>z</small></span>
-        <div class="head">${m.emoji}</div><span class="mood" id="md-${m.id}"></span></div>
+        <div class="head">${figure(m.id)}</div><span class="mood" id="md-${m.id}"></span></div>
       <div><span class="name">${m.name}</span></div>
     </div>`).join("");
   $("rows").innerHTML = TEAM.map((m) => `
-    <div class="row"><div class="av" style="--c:${m.color}">${m.emoji}</div>
+    <div class="row"><div class="av" style="--c:${m.color};background:none">${figure(m.id)}</div>
       <div><div class="nm">${m.name}</div><div class="dg" id="dg-${m.id}">—</div><div class="bar"><i id="sb-${m.id}"></i></div></div>
       <div class="st" id="st-${m.id}">fora</div></div>`).join("");
 }
