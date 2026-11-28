@@ -570,7 +570,12 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(board.tasks || []));
     return;
   }
-  if (url.pathname === "/sala") {
+  if (url.pathname === "/sala" || url.pathname === "/escritorio") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    fs.createReadStream(path.join(HERE, "office.html")).pipe(res);
+    return;
+  }
+  if (url.pathname === "/sala/cards") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     fs.createReadStream(path.join(HERE, "room.html")).pipe(res);
     return;

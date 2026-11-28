@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escritório do time · Reservajato</title>
+<style>
+  :root { --bg:#0b1530; --panel:#142650; --line:#23386e; --text:#e7eefc; --muted:#93a6cf; --brand:#1a5fe5; --accent:#2bc4c4; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui,sans-serif; }
+  header { display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:10px 18px; background:#081a3e; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; }
+  header a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .stats { display:flex; gap:8px; margin-left:auto; flex-wrap:wrap; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:4px 11px; font-size:12.5px; color:var(--text); }
+  button.pill { cursor:pointer; font:inherit; font-size:12.5px; }
+  button.pill.on { background:rgba(34,197,94,.2); border-color:var(--ok); }
+  button.pill.off { background:rgba(239,68,68,.15); border-color:var(--bad); }
+
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; padding:16px; max-width:1500px; margin:0 auto; }
+  @media (max-width: 1100px) { .layout { grid-template-columns:1fr; } }
+
+  /* Floor plan: fixed 16:10 stage, everything positioned in % */
+  .stage { position:relative; width:100%; aspect-ratio:16/10; border-radius:22px; overflow:hidden; border:2px solid var(--line);
+    background: repeating-linear-gradient(90deg, #13234b 0 38px, #112045 38px 76px); box-shadow: inset 0 0 90px rgba(0,0,0,.5); }
+  .zone { position:absolute; border-radius:16px; border:2px dashed rgba(147,166,207,.25); }
+  .zone .label { position:absolute; top:6px; left:10px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .z-work { left:3%; top:5%; width:62%; height:56%; background:rgba(26,95,229,.06); }
+  .z-meet { left:68%; top:5%; width:29%; height:40%; background:rgba(124,58,237,.08); }
+  .z-copa { left:3%; top:66%; width:30%; height:30%; background:rgba(245,158,11,.07); }
+  .z-sofa { left:36%; top:66%; width:30%; height:30%; background:rgba(34,197,94,.06); }
+  .z-door { left:69%; top:50%; width:28%; height:46%; background:rgba(239,68,68,.05); }
+  .prop { position:absolute; transform:translate(-50%,-50%); font-size:clamp(14px,2.2vw,28px); filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); pointer-events:none; }
+  .desk { position:absolute; transform:translate(-50%,-50%); width:11%; height:9%; border-radius:10px; background:#2a3f73; border:1px solid #3a5592;
+    display:flex; align-items:flex-end; justify-content:center; padding-bottom:2px; font-size:10px; color:var(--muted); }
+  .desk::before { content:"💻"; position:absolute; top:-2px; left:50%; transform:translateX(-50%); font-size:clamp(11px,1.5vw,18px); }
+  .desk.busy { border-color:var(--accent); box-shadow:0 0 14px rgba(43,196,196,.35); }
+  .table { position:absolute; left:82.5%; top:27%; width:16%; height:16%; transform:translate(-50%,-50%); border-radius:50%; background:#4a3a7a; border:2px solid #6b56a8; }
+  .whiteboard { position:absolute; left:82.5%; top:10%; width:20%; height:5%; transform:translateX(-50%); background:#e7eefc; border-radius:4px; color:#0b1530; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+
+  .agent { position:absolute; transform:translate(-50%,-60%); transition: left 2.2s ease-in-out, top 2.2s ease-in-out, opacity .6s; z-index:5; text-align:center; width:0; }
+  .agent .body { position:relative; display:inline-block; }
+  .agent .head { width:clamp(30px,3.6vw,46px); height:clamp(30px,3.6vw,46px); border-radius:50%; display:grid; place-items:center; font-size:clamp(16px,1.9vw,24px);
+    background:var(--c); border:3px solid rgba(255,255,255,.25); box-shadow:0 6px 12px rgba(0,0,0,.45); }
+  .agent .name { margin-top:3px; font-size:11px; font-weight:700; white-space:nowrap; background:rgba(8,26,62,.85); padding:1px 6px; border-radius:6px; display:inline-block; }
+  .agent .mood { position:absolute; right:-10px; bottom:-4px; font-size:14px; }
+  .agent .carry { position:absolute; left:-14px; top:-6px; font-size:15px; display:none; }
+  .agent.carrying .carry { display:block; }
+  .agent.walking .head { animation: walk .45s ease-in-out infinite; }
+  .agent.typing .head { animation: type 1s ease-in-out infinite; }
+  .agent.offline { opacity:.4; }
+  .agent.offline .head { filter:grayscale(.8); }
+  .agent .zzz { position:absolute; right:-14px; top:-14px; font-weight:800; color:var(--muted); font-size:12px; display:none; animation: zz 2.4s infinite; }
+  .agent.resting .zzz { display:block; }
+  .bubble { position:absolute; bottom:calc(100% + 10px); left:50%; transform:translateX(-50%) scale(.9); width:max-content; max-width:min(260px, 30vw);
+    background:#fff; color:#0b1530; border-radius:12px; padding:6px 10px; font-size:12px; text-align:left; box-shadow:0 8px 18px rgba(0,0,0,.4);
+    opacity:0; transition:opacity .3s, transform .3s; pointer-events:none; z-index:20; }
+  .bubble::after { content:""; position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); border:7px solid transparent; border-top-color:#fff; border-bottom:0; }
+  .bubble.show { opacity:1; transform:translateX(-50%) scale(1); }
+  .bubble b { color:var(--brand); }
+
+  .side { display:flex; flex-direction:column; gap:10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
+  .card h3 { margin:0 0 6px; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+  .row { display:grid; grid-template-columns:28px 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px dashed #22355f; }
+  .row:last-child { border:0; }
+  .row .av { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; background:var(--c); font-size:15px; }
+  .row .nm { font-weight:700; font-size:13px; }
+  .row .dg { font:11px ui-monospace,monospace; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:190px; }
+  .row .st { font-size:11px; color:var(--muted); text-align:right; }
+  .bar { height:5px; background:#0b1530; border-radius:999px; overflow:hidden; margin-top:3px; }
+  .bar i { display:block; height:100%; transition:width .8s, background .8s; }
+  .log { max-height:220px; overflow:auto; font-size:12.5px; }
+  .log div { padding:3px 0; border-bottom:1px dashed #22355f; }
+  .log .t { color:var(--muted); margin-right:5px; font-variant-numeric:tabular-nums; }
+
+  @keyframes walk { 0%,100% { transform:translateY(0) rotate(-4deg) } 50% { transform:translateY(-5px) rotate(4deg) } }
+  @keyframes type { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-2px) } }
+  @keyframes zz { 0% { opacity:0; transform:translate(0,6px) } 40% { opacity:1 } 100% { opacity:0; transform:translate(8px,-10px) } }
+  @media (prefers-reduced-motion: reduce) { .agent { transition:none } * { animation:none !important } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏢 Escritório do time</h1>
+  <a href="/sala/cards">cards</a><a href="/fluxo">🔗 fluxo</a><a href="/">monitor detalhado</a>
+  <div class="stats">
+    <span class="pill">trabalhando <b id="s-active">0</b></span>
+    <span class="pill">msgs #geral <b id="s-msgs">0</b></span>
+    <span class="pill" id="s-conn">conectando…</span>
+    <button class="pill" id="autopilot" type="button">🤖 piloto: …</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="stage" id="stage">
+    <div class="zone z-work"><span class="label">área de trabalho</span></div>
+    <div class="zone z-meet"><span class="label">sala de reunião</span></div>
+    <div class="zone z-copa"><span class="label">copa</span></div>
+    <div class="zone z-sofa"><span class="label">lounge · entregou</span></div>
+    <div class="zone z-door"><span class="label">recepção · fora</span></div>
+    <div class="whiteboard">#geral · Reservajato</div>
+    <div class="table"></div>
+    <div class="prop" style="left:8%;top:78%">☕</div>
+    <div class="prop" style="left:13%;top:90%">🍪</div>
+    <div class="prop" style="left:51%;top:86%">🛋️</div>
+    <div class="prop" style="left:61%;top:76%">🪴</div>
+    <div class="prop" style="left:93%;top:88%">🚪</div>
+    <div class="prop" style="left:5%;top:9%">🪴</div>
+    <div id="desks"></div>
+    <div id="agents"></div>
+  </div>
+  <aside class="side">
+    <div class="card"><h3>Time</h3><div id="rows"></div></div>
+    <div class="card"><h3>Últimos acontecimentos</h3><div class="log" id="log"></div></div>
+  </aside>
+</div>
+
+<script>
+const TEAM = [
+  { id: "lider", name: "Líder", emoji: "🧭", color: "#1a5fe5" },
+  { id: "produto", name: "Produto", emoji: "📋", color: "#7c3aed" },
+  { id: "design", name: "Diana", emoji: "🎨", color: "#db2777" },
+  { id: "backend", name: "Backend", emoji: "🛠️", color: "#0891b2" },
+  { id: "frontend", name: "Frontend", emoji: "💻", color: "#2563eb" },
+  { id: "qa", name: "QA", emoji: "🔎", color: "#16a34a" },
+  { id: "seguranca", name: "Sérgio", emoji: "🛡️", color: "#b45309" },
+  { id: "devops", name: "DevOps", emoji: "⚙️", color: "#6366f1" },
+  { id: "seo", name: "Sofia", emoji: "🔍", color: "#65a30d" },
+];
+const IDS = TEAM.map((m) => m.id);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+const state = { agents: new Map(), events: [], chat: [] };
+
+// Desk positions (center of desk, in % of the stage) — two rows in the work area.
+const DESK = {};
+TEAM.forEach((m, i) => { const row = i < 5 ? 0 : 1; const col = row ? i - 5 : i; DESK[m.id] = { x: 10 + col * 12.5 + (row ? 6 : 0), y: row ? 46 : 22 }; });
+const SEAT = (id) => ({ x: DESK[id].x, y: DESK[id].y + 8 });
+const slots = (cx, cy, n, spread) => Array.from({ length: n }, (_, i) => ({ x: cx + ((i % 4) - 1.5) * spread, y: cy + Math.floor(i / 4) * 9 }));
+const COPA = slots(18, 80, 9, 6), SOFA = slots(51, 79, 9, 6), DOOR = slots(83, 70, 9, 5.5);
+const MEET = Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2; return { x: 82.5 + Math.cos(a) * 11, y: 27 + Math.sin(a) * 13 }; });
+
+function roleOf(agent) {
+  if (!agent) return null;
+  if (agent.kind === "lead") return "lider";
+  const name = String(agent.name || "").toLowerCase();
+  return IDS.find((r) => name === r || name.startsWith(r)) || null;
+}
+function memberStats(id, now) {
+  const agents = [...state.agents.values()].filter((a) => roleOf(a) === id);
+  const keys = new Set(agents.map((a) => a.key));
+  const events = state.events.filter((e) => keys.has(e.agent));
+  const recentErrors = events.filter((e) => now - e.at < 600000 && (e.status === "error" || e.status === "denied")).length;
+  const burst = events.filter((e) => e.kind === "tool" && now - e.at < 120000).length;
+  const lastPost = Math.max(0, ...state.chat.filter((m) => m.from === id).map((m) => Date.parse(m.at)));
+  const unanswered = state.chat.filter((m) => m.from !== id && Date.parse(m.at) > lastPost && (m.mentions || []).includes(id) && now - Date.parse(m.at) < 3600000).length;
+  const status = agents.some((a) => a.status === "active") ? "active" : agents.some((a) => a.status === "waiting") ? "waiting"
+    : agents.some((a) => a.status === "done") ? "done" : agents.length ? "idle" : "offline";
+  const stress = Math.max(0, Math.min(100, Math.round(recentErrors * 14 + unanswered * 12 + burst * 1.5 + (status === "active" ? 8 : 0))));
+  const latest = agents.sort((a, b) => b.lastAt - a.lastAt)[0];
+  return { status, stress, doing: latest?.current || (latest?.task ? `tarefa: ${latest.task}` : "") };
+}
+const MOODS = [[85, "🤯"], [65, "😰"], [45, "😬"], [25, "🙂"], [0, "😌"]];
+const LABELS = { active: "trabalhando", waiting: "esperando", done: "entregou", idle: "na copa", offline: "fora", meeting: "em reunião" };
+const stressColor = (v) => v >= 65 ? "var(--bad)" : v >= 40 ? "var(--warn)" : "var(--ok)";
+
+function build() {
+  $("desks").innerHTML = TEAM.map((m) => `<div class="desk" id="desk-${m.id}" style="left:${DESK[m.id].x}%;top:${DESK[m.id].y}%">${m.name}</div>`).join("");
+  $("agents").innerHTML = TEAM.map((m, i) => `
+    <div class="agent offline" id="ag-${m.id}" style="--c:${m.color};left:${DOOR[i].x}%;top:${DOOR[i].y}%">
+      <div class="body"><div class="bubble" id="bb-${m.id}"></div><span class="carry">✉️</span><span class="zzz">z<small>z</small></span>
+        <div class="head">${m.emoji}</div><span class="mood" id="md-${m.id}"></span></div>
+      <div><span class="name">${m.name}</span></div>
+    </div>`).join("");
+  $("rows").innerHTML = TEAM.map((m) => `
+    <div class="row"><div class="av" style="--c:${m.color}">${m.emoji}</div>
+      <div><div class="nm">${m.name}</div><div class="dg" id="dg-${m.id}">—</div><div class="bar"><i id="sb-${m.id}"></i></div></div>
+      <div class="st" id="st-${m.id}">fora</div></div>`).join("");
+}
+
+const override = {};          // id -> { pos, until, cls } for temporary walks (delivering, meeting)
+const pos = {};               // current target, to detect movement
+
+function place(id, target, extraCls = []) {
+  const el = $(`ag-${id}`);
+  const prev = pos[id];
+  const moved = !prev || Math.abs(prev.x - target.x) > 0.5 || Math.abs(prev.y - target.y) > 0.5;
+  pos[id] = target;
+  el.style.left = `${target.x}%`; el.style.top = `${target.y}%`;
+  if (moved) { el.classList.add("walking"); clearTimeout(el._w); el._w = setTimeout(() => el.classList.remove("walking"), 2300); }
+  for (const c of ["typing", "resting", "offline", "carrying"]) el.classList.toggle(c, extraCls.includes(c));
+}
+
+function meetingGroup(now) {
+  const recent = state.chat.filter((m) => now - Date.parse(m.at) < 45000 && IDS.includes(m.from));
+  const talkers = [...new Set(recent.map((m) => m.from))];
+  return talkers.length >= 2 ? talkers : [];
+}
+
+function render() {
+  const now = Date.now();
+  const meeting = meetingGroup(now);
+  let active = 0, ci = 0, si = 0, di = 0, mi = 0;
+  for (const m of TEAM) {
+    const s = memberStats(m.id, now);
+    if (s.status === "active") active++;
+    const ov = override[m.id] && override[m.id].until > now ? override[m.id] : null;
+    let label = s.status;
+    if (ov) place(m.id, ov.pos, ov.cls);
+    else if (meeting.includes(m.id)) { place(m.id, MEET[mi++ % MEET.length], []); label = "meeting"; }
+    else if (s.status === "active" || s.status === "waiting") place(m.id, SEAT(m.id), s.status === "active" ? ["typing"] : []);
+    else if (s.status === "done") place(m.id, SOFA[si++ % SOFA.length], ["resting"]);
+    else if (s.status === "idle") place(m.id, COPA[ci++ % COPA.length], []);
+    else place(m.id, DOOR[di++ % DOOR.length], ["offline"]);
+    $(`desk-${m.id}`).classList.toggle("busy", s.status === "active");
+    $(`md-${m.id}`).textContent = s.status === "offline" ? "" : s.status === "done" && s.stress < 25 ? "😎" : MOODS.find(([t]) => s.stress >= t)[1];
+    $(`st-${m.id}`).textContent = LABELS[label] || label;
+    $(`dg-${m.id}`).textContent = s.doing || "—";
+    const bar = $(`sb-${m.id}`); bar.style.width = `${Math.max(3, s.stress)}%`; bar.style.background = stressColor(s.stress);
+  }
+  $("s-active").textContent = active;
+  $("s-msgs").textContent = state.chat.length;
+}
+
+const bubbleTimers = {};
+function say(msg) {
+  if (!IDS.includes(msg.from)) return;
+  const bb = $(`bb-${msg.from}`);
+  bb.innerHTML = esc(msg.text.length > 160 ? msg.text.slice(0, 159) + "…" : msg.text).replace(/@([a-z]+)/g, "<b>@$1</b>");
+  bb.classList.add("show");
+  clearTimeout(bubbleTimers[msg.from]); bubbleTimers[msg.from] = setTimeout(() => bb.classList.remove("show"), 8000);
+  // Walk to the first mentioned teammate with an envelope, then come back (render() resumes the normal spot).
+  const to = (msg.mentions || []).find((m) => IDS.includes(m) && m !== msg.from);
+  if (to && pos[to]) {
+    override[msg.from] = { pos: { x: pos[to].x + 4, y: pos[to].y + 2 }, until: Date.now() + 4500, cls: ["carrying"] };
+    render();
+  }
+}
+
+function log(html, at) {
+  const d = document.createElement("div");
+  d.innerHTML = `<span class="t">${new Date(at).toLocaleTimeString("pt-BR", { hour12: false })}</span>${html}`;
+  $("log").prepend(d); while ($("log").children.length > 50) $("log").lastChild.remove();
+}
+const who = (id) => TEAM.find((t) => t.id === id)?.name || id;
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => { $("s-conn").textContent = "🟢 ao vivo"; };
+  es.onerror = () => { $("s-conn").textContent = "🔴 reconectando…"; };
+  es.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "snapshot") {
+      state.agents = new Map(msg.agents.map((a) => [a.key, a])); state.events = msg.events; state.chat = msg.chat || [];
+      state.chat.slice(-10).forEach((m) => log(`<b>${esc(who(m.from))}</b>: ${esc(m.text.slice(0, 120))}`, Date.parse(m.at)));
+    } else if (msg.type === "agents") state.agents = new Map(msg.agents.map((a) => [a.key, a]));
+    else if (msg.type === "event") { state.events.push(msg.event); if (state.events.length > 1500) state.events.splice(0, 300); }
+    else if (msg.type === "event-update") { const ev = state.events.find((x) => x.id === msg.event.id); if (ev) Object.assign(ev, msg.event); }
+    else if (msg.type === "chat") { state.chat.push(msg.message); say(msg.message); log(`💬 <b>${esc(who(msg.message.from))}</b>: ${esc(msg.message.text.slice(0, 120))}`, Date.parse(msg.message.at)); }
+    render();
+  };
+}
+
+async function autopilot(toggle) {
+  const btn = $("autopilot"); const cur = btn.dataset.on === "1";
+  if (toggle && cur && !confirm("Desligar o piloto automático?")) return;
+  try {
+    const s = await (await fetch(toggle ? `/autopilot?enabled=${cur ? 0 : 1}` : "/autopilot", { method: toggle ? "POST" : "GET" })).json();
+    btn.dataset.on = s.enabled ? "1" : "0"; btn.className = `pill ${s.enabled ? "on" : "off"}`;
+    btn.textContent = s.enabled ? `🤖 piloto: LIGADO (${s.used}/${s.agentsPerHour}/h)` : "🤖 piloto: desligado";
+  } catch { btn.textContent = "🤖 piloto: ?"; }
+}
+$("autopilot").addEventListener("click", () => autopilot(true));
+
+build(); connect(); autopilot(false);
+setInterval(render, 2000); setInterval(() => autopilot(false), 5000);
+</script>
+</body>
+</html>
