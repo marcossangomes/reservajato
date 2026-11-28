@@ -47,6 +47,7 @@ export const homeCopy = {
     nearYouFilteredCityTitle: (query: string, city: string) => `Resultados para “${query}” em ${city} perto de você`,
     count: (n: number) => (n === 1 ? "1 lava-jato pronto para reservar" : `${n} lava-jatos prontos para reservar`),
     clearFilters: "Limpar filtros",
+    searchAllCities: "Buscar em todas as cidades",
     fromPrice: (price: string) => `A partir de ${price}`,
     distanceMeters: (meters: number) => `a ${meters} m`,
     distanceKm: (formattedKm: string) => `a ${formattedKm} km`,

@@ -88,6 +88,17 @@ test.describe("US15 and US17 marketplace home and partner landing", () => {
       () => (window as unknown as { __noReloadMarker?: boolean }).__noReloadMarker === true,
     );
     expect(markerIntact).toBe(true);
+
+    // Selecting a city that does not match the query offers "Buscar em todas as cidades".
+    await page.getByLabel("Filtrar por cidade").selectOption("Campinas");
+    await searchInput.fill("Paulista");
+    await expect(secondCityCard).toHaveCount(0);
+    const searchAllCitiesButton = page
+      .getByRole("button", { name: "Buscar em todas as cidades" })
+      .first();
+    await expect(searchAllCitiesButton).toBeVisible();
+    await searchAllCitiesButton.click();
+    await expect(secondCityCard).toBeVisible();
   });
 
   test("orders by geolocation with 'Perto de mim', displays distance in km, and renders Google Maps link", async ({

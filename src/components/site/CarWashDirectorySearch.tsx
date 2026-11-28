@@ -184,6 +184,21 @@ export function CarWashDirectorySearch({
     setQuery(value);
     setIsDropdownDismissed(false);
     setActiveIndex(-1);
+
+    if (value.trim().length === 0) {
+      cancelPendingRequests();
+      setFetchError(null);
+      syncBrowserUrl("", city);
+      void executeFetch("", city, coords);
+      return;
+    }
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setIsLoading(true);
+    setFetchError(null);
     scheduleQueryFetch(value, city, coords);
   };
 
@@ -424,9 +439,21 @@ export function CarWashDirectorySearch({
                         {hero.suggestions.error}
                       </p>
                     ) : suggestions.length === 0 ? (
-                      <p className="px-4 py-4 text-sm text-muted">
-                        {hero.suggestions.empty(trimmedQuery)}
-                      </p>
+                      <div className="px-4 py-4">
+                        <p className="text-sm text-muted">
+                          {hero.suggestions.empty(trimmedQuery)}
+                        </p>
+                        {city.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => handleCityChange("")}
+                            className={`${buttonClass("secondary")} mt-3`}
+                          >
+                            {directory.searchAllCities}
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <>
                         <div className="divide-y divide-line">
@@ -683,6 +710,15 @@ export function CarWashDirectorySearch({
                   : directory.emptyDefault}
               </p>
               <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+                {city.trim().length > 0 && !isLoading && (
+                  <button
+                    type="button"
+                    onClick={() => handleCityChange("")}
+                    className={buttonClass("secondary")}
+                  >
+                    {directory.searchAllCities}
+                  </button>
+                )}
                 {hasFilters && (
                   <Link
                     href="/"
