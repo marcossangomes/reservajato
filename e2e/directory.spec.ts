@@ -109,8 +109,8 @@ test.describe("US15 and US17 marketplace home and partner landing", () => {
     // ~1.6 km from CAR_WASH_NAME (Campinas) and ~82 km from SECOND_CITY_CAR_WASH_NAME (São Paulo).
     await context.setGeolocation({ latitude: -22.92, longitude: -47.06 });
 
+    // Location was already allowed, so the page uses it on load (no click needed).
     await page.goto("/");
-    await page.getByRole("button", { name: "Perto de mim" }).click();
 
     await expect(page.getByRole("button", { name: "Remover filtro de localização" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Lava-jatos perto de você" })).toBeVisible();
@@ -134,13 +134,33 @@ test.describe("US15 and US17 marketplace home and partner landing", () => {
 
   });
 
+  test("with location allowed, a search lists every match ordered by distance like a map search", async ({
+    context,
+    page,
+  }) => {
+    await context.grantPermissions(["geolocation"]);
+    // In Campinas: the E2E car wash is ~1.6 km away and the São Paulo one ~82 km away.
+    await context.setGeolocation({ latitude: -22.92, longitude: -47.06 });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Remover filtro de localização" })).toBeVisible();
+
+    await page.getByRole("combobox").or(page.locator("input[type=search]")).first().fill("lava-jato");
+    const cards = page.locator("section[aria-labelledby='directory-heading'] article");
+    // No 30 km cut when searching: both appear, closest first, each with its distance.
+    await expect(cards).toHaveCount(2);
+    await expect(cards.nth(0)).toContainText(CAR_WASH_NAME);
+    await expect(cards.nth(1)).toContainText(SECOND_CITY_CAR_WASH_NAME);
+    await expect(cards.nth(0)).toContainText(/a \d+,\d+ km/);
+    await expect(cards.nth(1)).toContainText(/a \d+,\d+ km/);
+  });
+
   test("'Perto de mim' far from every car wash shows the closest ones with a notice", async ({ context, page }) => {
     await context.grantPermissions(["geolocation"]);
     // Salvador: every fixture car wash is more than 1,000 km away.
     await context.setGeolocation({ latitude: -12.9714, longitude: -38.5014 });
 
+    // Location was already allowed, so the page uses it on load (no click needed).
     await page.goto("/");
-    await page.getByRole("button", { name: "Perto de mim" }).click();
 
     await expect(page.getByText(/Nenhum lava-jato no Reservajato a até 30 km de você ainda/)).toBeVisible();
     const cards = page.locator("section[aria-labelledby='directory-heading'] article");

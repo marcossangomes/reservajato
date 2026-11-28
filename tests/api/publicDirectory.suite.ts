@@ -219,6 +219,26 @@ describe.skipIf(!isTestDatabaseConfigured())("US15 public car wash directory", (
     expect(plainBody.nearMe).toBeNull();
   });
 
+  it("a search with coordinates lists every match ordered by distance, without the near-me radius", async () => {
+    for (const [slug, lat, lng] of [
+      ["map-far", -23.5614, -46.6559],
+      ["map-near", -22.9056, -47.0608],
+    ] as const) {
+      await createP8CarWash({ slug });
+      await db.carWash.update({ where: { slug }, data: { name: `Rede Brilho ${slug}`, latitude: lat, longitude: lng } });
+    }
+    const res = await listDirectory(
+      new Request("http://localhost/api/public/car-washes?q=brilho&lat=-22.91&lng=-47.06"),
+    );
+    const body = (await res.json()) as {
+      carWashes: { slug: string; distanceKm: number | null }[];
+      nearMe: unknown;
+    };
+    expect(body.carWashes.map((c) => c.slug)).toEqual(["map-near", "map-far"]);
+    expect(body.carWashes[1].distanceKm!).toBeGreaterThan(30);
+    expect(body.nearMe).toBeNull();
+  });
+
   it("near me falls back to the closest car washes with nearMe.fallback true when none is within the radius", async () => {
     for (const [slug, lat, lng] of [
       ["sp-wash", -23.5614, -46.6559],

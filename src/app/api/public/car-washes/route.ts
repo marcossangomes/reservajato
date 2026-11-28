@@ -42,7 +42,8 @@ export async function GET(request: Request) {
       listPublicCarWashes({ query, city, lat, lng }),
       listPublicCities(),
     ]);
-    const nearMe = lat !== null ? { radiusKm: NEAR_ME_RADIUS_KM, fallback: isNearMeFallback(carWashes) } : null;
+    const pureNearMe = lat !== null && !query?.trim() && !city?.trim();
+    const nearMe = pureNearMe ? { radiusKm: NEAR_ME_RADIUS_KM, fallback: isNearMeFallback(carWashes) } : null;
     return json({ carWashes, cities, nearMe });
   });
 }

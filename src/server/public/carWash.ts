@@ -171,11 +171,14 @@ export async function listPublicCarWashes(
       if (b.rawDistanceKm === null) return -1;
       return a.rawDistanceKm - b.rawDistanceKm;
     });
-    // "Near me" only shows car washes within the radius; when none is that close, it falls back
-    // to the closest few so the customer still gets an answer (see isNearMeFallback).
-    const located = filtered.filter((item) => item.rawDistanceKm !== null);
-    const nearby = located.filter((item) => (item.rawDistanceKm as number) <= NEAR_ME_RADIUS_KM);
-    selected = nearby.length > 0 ? nearby : located.slice(0, NEAR_ME_FALLBACK_COUNT);
+    // A search (query or city) with location works like a map search: every match, closest first.
+    // A pure "near me" (no query, no city) only shows car washes within the radius; when none is
+    // that close, it falls back to the closest few (see isNearMeFallback).
+    if (queryTokens.length === 0 && !normalizedCity) {
+      const located = filtered.filter((item) => item.rawDistanceKm !== null);
+      const nearby = located.filter((item) => (item.rawDistanceKm as number) <= NEAR_ME_RADIUS_KM);
+      selected = nearby.length > 0 ? nearby : located.slice(0, NEAR_ME_FALLBACK_COUNT);
+    }
   }
 
   return selected.slice(0, MAX_DIRECTORY_RESULTS).map(({ row, rawDistanceKm }) => ({

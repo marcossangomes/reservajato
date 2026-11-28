@@ -105,6 +105,14 @@ export function CarWashDirectorySearch({
     return () => cancelPendingRequests();
   }, [cancelPendingRequests]);
 
+  // Latest query/city for callbacks that resolve later (e.g. the silent geolocation below).
+  const queryRef = useRef(query);
+  const cityRef = useRef(city);
+  useEffect(() => {
+    queryRef.current = query;
+    cityRef.current = city;
+  }, [query, city]);
+
   const syncBrowserUrl = useCallback((nextQuery: string, nextCity: string) => {
     const href = buildHomeHref(nextQuery.trim(), nextCity.trim());
     window.history.replaceState(null, "", href);
@@ -168,6 +176,37 @@ export function CarWashDirectorySearch({
     },
     [directory.fetchError],
   );
+
+  // Like a map search: if the customer already allowed location for this site, use it silently so
+  // every search is ordered by distance. Never prompts; the "Perto de mim" button is what asks.
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof navigator === "undefined" || !("geolocation" in navigator) || !navigator.permissions?.query) {
+      return;
+    }
+    navigator.permissions
+      .query({ name: "geolocation" as PermissionName })
+      .then((status) => {
+        if (cancelled || status.state !== "granted") return;
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            if (cancelled) return;
+            const nextCoords = { lat: position.coords.latitude, lng: position.coords.longitude };
+            setCoords(nextCoords);
+            setGeoStatus("active");
+            void executeFetch(queryRef.current, cityRef.current, nextCoords);
+          },
+          () => {
+            // Silent attempt: on failure the page simply keeps the list without distances.
+          },
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [executeFetch]);
 
   const scheduleQueryFetch = useCallback(
     (nextQuery: string, nextCity: string, nextCoords: Coordinates | null) => {
