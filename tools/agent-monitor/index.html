@@ -9,7 +9,7 @@
     --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2a2f3a;
     --text: #e6e8ee; --muted: #8b93a7; --ok: #3fb950; --err: #f85149; --warn: #d29922;
     --lead: #c9a227; --produto: #a78bfa; --backend: #58a6ff; --frontend: #f778ba; --qa: #3fb950;
-    --design: #2dd4bf; --seguranca: #fb923c; --devops: #818cf8; --lider: #c9a227;
+    --design: #2dd4bf; --seguranca: #fb923c; --devops: #818cf8; --seo: #a3e635; --lider: #c9a227;
     --other: #8b93a7;
     --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   }
@@ -148,7 +148,7 @@ const state = { agents: new Map(), events: [], files: [], filter: null, chat: []
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const KNOWN = ["produto", "backend", "frontend", "qa", "design", "seguranca", "devops"];
+const KNOWN = ["produto", "backend", "frontend", "qa", "design", "seguranca", "devops", "seo"];
 const MEMBER_COLOR = (name) => name === "lider" ? "var(--lead)"
   : KNOWN.includes(name) ? `var(--${name})` : "var(--other)";
 const MEMBER_LABEL = { lider: "líder", seguranca: "segurança" };

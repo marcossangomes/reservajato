@@ -15,7 +15,7 @@ import re
 import sys
 
 OWNERS = {
-    "produto": {"allow": ["docs/"], "deny": ["docs/api.md", "docs/design/", "docs/security/", "docs/ops/"]},
+    "produto": {"allow": ["docs/"], "deny": ["docs/api.md", "docs/design/", "docs/security/", "docs/ops/", "docs/seo/"]},
     "design": {"allow": ["docs/design/", "public/brand/", "src/styles/"], "deny": []},
     "backend": {
         "allow": ["prisma/", "src/server/", "src/app/api/", "src/lib/scheduling/", "docs/api.md",
@@ -26,6 +26,7 @@ OWNERS = {
     "qa": {"allow": ["tests/", "e2e/", "playwright.config.ts"], "deny": []},
     "seguranca": {"allow": ["docs/security/"], "deny": []},
     "devops": {"allow": [".github/", "vercel.json", "docs/ops/"], "deny": []},
+    "seo": {"allow": ["docs/seo/"], "deny": []},
 }
 
 BUILD_RE = re.compile(r"\b(next\s+(build|start|dev)|npm\s+run\s+(build|start|dev))\b")

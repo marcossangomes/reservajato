@@ -22,6 +22,7 @@ const PROJECTS_DIR = path.join(
   "projects",
   REPO_ROOT.replace(/[^a-zA-Z0-9]/g, "-"),
 );
+const AGY_BRAIN_DIR = path.join(os.homedir(), ".gemini", "antigravity", "brain");
 const LOOKBACK_MS = Number(process.env.MONITOR_LOOKBACK_HOURS || 12) * 3_600_000;
 const ACTIVE_MS = 20_000;
 const MAX_EVENTS = 1500;
@@ -65,31 +66,38 @@ const isRepoPath = (filePath) => {
 function describeTool(name, input = {}) {
   switch (name) {
     case "Read":
-      return { verb: "lendo", target: displayPath(input.file_path) };
+    case "read_file":
+      return { verb: "lendo", target: displayPath(input.file_path || input.Path) };
     case "Write":
-      return { verb: "escrevendo", target: displayPath(input.file_path) };
+    case "write_file":
+      return { verb: "escrevendo", target: displayPath(input.file_path || input.Path) };
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return { verb: "editando", target: displayPath(input.file_path || input.notebook_path) };
+    case "edit_file":
+      return { verb: "editando", target: displayPath(input.file_path || input.notebook_path || input.Path) };
     case "Bash":
-      return { verb: "rodando", target: clip(input.command, 300), note: input.description };
+    case "run_command":
+      return { verb: "rodando", target: clip(input.command || input.CommandLine, 300), note: input.description || input.toolSummary };
     case "Glob":
       return { verb: "procurando arquivos", target: input.pattern };
     case "Grep":
       return { verb: "buscando no código", target: input.pattern };
     case "WebSearch":
+    case "search_web":
       return { verb: "pesquisando na web", target: input.query };
     case "WebFetch":
       return { verb: "abrindo página", target: input.url };
     case "Agent":
     case "Task":
+    case "invoke_subagent":
       return {
         verb: "chamando agente",
-        target: `${input.subagent_type || "agente"} — ${input.description || ""}`,
+        target: `${input.subagent_type || input.TypeName || "agente"} — ${input.description || input.Role || ""}`,
       };
     case "SendMessage":
-      return { verb: "mandando mensagem para", target: input.to };
+    case "send_message":
+      return { verb: "mandando mensagem para", target: input.to || input.Recipient };
     case "SubagentHandback":
       return { verb: "entregou o resultado", target: "" };
     case "TodoWrite":
@@ -130,8 +138,72 @@ function touchAgent(agent, at) {
   agent.startedAt = Math.min(agent.startedAt || at, at);
 }
 
+function unwrapArg(val) {
+  if (typeof val !== "string") return val;
+  if (val.startsWith('"') && val.endsWith('"')) {
+    try { return JSON.parse(val); } catch { return val; }
+  }
+  return val;
+}
+
+function cleanArgs(raw = {}) {
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) out[k] = unwrapArg(v);
+  return out;
+}
+
+const agyRoles = new Map();
+
 function ingestRecord(agent, record) {
-  const at = record.timestamp ? Date.parse(record.timestamp) : Date.now();
+  const at = record.timestamp ? Date.parse(record.timestamp)
+    : record.created_at ? Date.parse(record.created_at) : Date.now();
+
+  if (record.type === "PLANNER_RESPONSE") {
+    touchAgent(agent, at);
+    if (record.model && !agent.model) agent.model = record.model;
+    const calls = Array.isArray(record.tool_calls) ? record.tool_calls : [];
+    if (calls.length > 0) {
+      for (const call of calls) {
+        const input = cleanArgs(call.args);
+        const description = describeTool(call.name, input);
+        agent.toolCount += 1;
+        agent.current = `${description.verb} ${description.target}`.trim();
+        agent.lastKind = "tool";
+        if (["write_file", "edit_file"].includes(call.name) && isRepoPath(input.Path)) {
+          agent.filesTouched.add(displayPath(input.Path));
+        }
+        if (call.name === "invoke_subagent" && input.TypeName) {
+          agent._pendingSubagents = agent._pendingSubagents || [];
+          agent._pendingSubagents.push({ name: input.TypeName, task: input.Role || "" });
+        }
+        const toolLabel = call.name === "edit_file" ? "Edit" : call.name === "write_file" ? "Write" : call.name;
+        pushEvent(agent, at, { kind: "tool", tool: toolLabel, ...description, status: "ok" });
+      }
+    } else {
+      agent.lastKind = "text";
+      agent.current = "escreveu uma resposta";
+    }
+    return;
+  }
+
+  if (record.type === "GENERIC") {
+    touchAgent(agent, at);
+    if (agent._pendingSubagents?.length && typeof record.content === "string") {
+      const match = /"conversationId":\s*"([a-f0-9-]+)"/.exec(record.content);
+      if (match) {
+        const meta = agent._pendingSubagents.shift();
+        const convId = match[1];
+        agyRoles.set(convId, meta);
+        const sub = agents.get(`agy:${convId}`);
+        if (sub) {
+          sub.kind = "subagent";
+          sub.name = meta.name;
+          sub.task = meta.task;
+        }
+      }
+    }
+    return;
+  }
 
   if (record.type === "assistant") {
     touchAgent(agent, at);
@@ -192,6 +264,29 @@ function ingestRecord(agent, record) {
 }
 
 function agentFor(filePath) {
+  if (filePath.startsWith(AGY_BRAIN_DIR + path.sep)) {
+    const convId = path.basename(path.dirname(path.dirname(path.dirname(filePath))));
+    const key = `agy:${convId}`;
+    if (agents.has(key)) return agents.get(key);
+    const meta = agyRoles.get(convId);
+    const agent = {
+      key,
+      kind: meta ? "subagent" : "lead",
+      name: meta?.name || "lider",
+      task: meta?.task || `sessão ${convId.slice(0, 8)}`,
+      model: "",
+      startedAt: 0,
+      lastAt: 0,
+      toolCount: 0,
+      errors: 0,
+      current: "",
+      lastKind: "",
+      filesTouched: new Set(),
+    };
+    agents.set(key, agent);
+    return agent;
+  }
+
   const base = path.basename(filePath, ".jsonl");
   const isSubagent = path.basename(path.dirname(filePath)) === "subagents";
   const key = isSubagent ? `sub:${base.replace(/^agent-/, "")}` : `main:${base}`;
@@ -295,6 +390,30 @@ function discoverTranscripts() {
       }
     }
   }
+
+  try {
+    for (const entry of fs.readdirSync(AGY_BRAIN_DIR, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const transcript = path.join(AGY_BRAIN_DIR, entry.name, ".system_generated", "logs", "transcript.jsonl");
+      if (!tailedFiles.has(transcript) && !recent(transcript)) continue;
+      if (agyRoles.has(entry.name) || tailedFiles.has(transcript)) {
+        found.push(transcript);
+        continue;
+      }
+      try {
+        const fd = fs.openSync(transcript, "r");
+        const buf = Buffer.alloc(4096);
+        const bytes = fs.readSync(fd, buf, 0, buf.length, 0);
+        fs.closeSync(fd);
+        if (buf.subarray(0, bytes).toString("utf8").includes(REPO_ROOT)) found.push(transcript);
+      } catch {
+        // Ignore unreadable transcripts.
+      }
+    }
+  } catch {
+    // No Antigravity brain directory.
+  }
+
   return found;
 }
 

@@ -78,7 +78,7 @@
         <li><b>Produto</b> escreve a história com critérios de aceite.</li>
         <li><b>Design</b> define a marca e os tokens quando há tela nova.</li>
         <li><b>Backend</b> e <b>Frontend</b> trabalham em paralelo contra o contrato (<code>docs/api.md</code>).</li>
-        <li><b>Design</b> revisa as telas com screenshots → ajustes da Frontend.</li>
+        <li><b>Design</b> revisa as telas com screenshots e <b>SEO</b> revisa metadata, sitemap e JSON-LD → ajustes da Frontend.</li>
         <li><b>Segurança</b> audita (OWASP/LGPD) → o dono da pasta corrige → reverificação.</li>
         <li><b>QA</b> roda os testes da mudança e aprova ou devolve.</li>
         <li><b>DevOps / SRE</b> garante CI, deploy na Vercel, migrações e monitoramento.</li>
@@ -117,6 +117,7 @@ const NODES = [
   { id:"backend", step:"4a", name:"Backend", icon:"🛠️", color:"#0891b2", out:"API, banco, <code>docs/api.md</code>", col:4, row:3 },
   { id:"frontend", step:"4b", name:"Frontend", icon:"💻", color:"#2563eb", out:"telas e fluxo de reserva", col:5, row:2 },
   { id:"seguranca", step:"5", name:"Sérgio (segurança)", icon:"🛡️", color:"#b45309", out:"<code>owasp-review.md</code>", col:6, row:1 },
+  { id:"seo", step:"4c", name:"Sofia (SEO)", icon:"🔍", color:"#65a30d", out:"<code>docs/seo/</code>, metadata, JSON-LD", col:5, row:1 },
   { id:"qa", step:"6", name:"QA", icon:"🔎", color:"#16a34a", out:"testes → aprova / reprova", col:6, row:3 },
   { id:"devops", step:"7", name:"DevOps / SRE", icon:"⚙️", color:"#6366f1", out:"CI, Vercel, <code>docs/ops/</code>", col:7, row:2 },
   { id:"done", step:"8", name:"Entregue", icon:"✅", color:"#15803d", out:"resumo para você; commit/deploy com sua ok", col:8, row:2, user:true },
@@ -124,11 +125,12 @@ const NODES = [
 const EDGES = [
   ["user","lider"], ["lider","produto"], ["produto","design"], ["produto","backend"], ["produto","frontend"],
   ["design","frontend"], ["backend","frontend","contrato"], ["frontend","seguranca"], ["backend","seguranca"],
+  ["frontend","seo"], ["seo","qa"],
   ["frontend","qa"], ["backend","qa"], ["seguranca","qa"], ["qa","devops"], ["devops","done"],
 ];
 const BACK = [
   ["qa","backend","reprova"], ["qa","frontend","reprova"], ["seguranca","backend","achado"],
-  ["design","frontend","ajuste"], ["devops","backend","infra/env"], ["lider","user","decisão sua"],
+  ["design","frontend","ajuste"], ["seo","frontend","ajuste SEO"], ["devops","backend","infra/env"], ["lider","user","decisão sua"],
 ];
 const GATES = [["qa","devops","definição de pronto"], ["done","done","commit/deploy: você"]];
 const ROLE = (a) => a?.kind === "lead" ? "lider" : NODES.find((n) => String(a?.name || "").toLowerCase().startsWith(n.id))?.id;

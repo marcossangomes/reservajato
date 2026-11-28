@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 
-MEMBERS = {"lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops"}
+MEMBERS = {"lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops", "seo"}
 LINTED = (".ts", ".tsx", ".mjs", ".js")
 
 

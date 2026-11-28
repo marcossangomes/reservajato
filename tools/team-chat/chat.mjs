@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CHANNELS_DIR = path.join(REPO_ROOT, ".team", "channels");
-const MEMBERS = ["lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops"];
+const MEMBERS = ["lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops", "seo"];
 const MAX_LENGTH = 2000;
 
 const channelFile = (channel) => path.join(CHANNELS_DIR, `${channel}.jsonl`);

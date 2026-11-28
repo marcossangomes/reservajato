@@ -1,9 +1,15 @@
-# Reservajato — agendamento online para lava-jatos
+# Reservajato — plataforma que conecta motoristas a lava-jatos
 
-SaaS para o dono do lava-jato. Cada lava-jato tem uma página pública de reserva
-(`/l/<slug>`, ex.: `/l/joao`) que ele divulga no WhatsApp e no Instagram. O cliente abre
-o link no celular, vê os horários livres, escolhe o serviço e reserva, sem instalar nada.
-O dono tem um painel (`/dashboard`) com a agenda do dia.
+Plataforma de dois lados para conectar **quem quer lavar o carro** a **lava-jatos** com agenda
+online por box:
+- **Lado do cliente (motorista):** busca lava-jatos na home (`/`, filtro por cidade, bairro ou
+  serviço), abre a página do lava-jato (`/l/<slug>`, ex.: `/l/joao`), vê horários livres reais e
+  reserva pelo celular sem instalar nada nem criar conta. Acompanha e cancela em `/reserva/<token>`.
+- **Lado do fornecedor (dono do lava-jato):** página comercial em `/para-lava-jatos`, cadastro e
+  painel (`/dashboard`) com agenda do dia por box, serviços, horários, bloqueios e avisos por WhatsApp.
+
+Estratégia inicial de retenção e receita: uso gratuito para atrair oferta e demanda, monetizando
+primeiro com **anúncios / destaques patrocinados** e, numa segunda fase, **planos/assinaturas**.
 
 ## Stack (MVP)
 - Next.js (App Router) + TypeScript, web mobile-first. Sem app de loja.
@@ -20,12 +26,13 @@ O dono tem um painel (`/dashboard`) com a agenda do dia.
    o serviço inteiro tem que caber antes do fechamento/almoço.
 4. Horários no passado nunca aparecem como disponíveis.
 5. Reserva cancelada libera o horário na hora.
+6. Reserva `PENDING` que o dono não confirma a tempo expira sozinha e libera o horário (US16).
 
 ## Escopo do MVP
 Dentro: cadastro do lava-jato (serviços, duração, preço, boxes, horário de funcionamento),
 página pública de reserva em 4 passos (serviço → dia → horário → dados), painel do dono
 (agenda do dia, confirmar/cancelar, marcar "carro pronto").
-Fora por enquanto: pagamento Pix, WhatsApp automático, fidelidade, marketplace.
+Fora por enquanto: pagamento Pix, anúncios (próxima fase), assinaturas, fidelidade.
 Ficam em `docs/backlog.md`.
 
 ## Quem é dono de cada pasta
@@ -33,13 +40,14 @@ Cada agente só edita a própria pasta. Precisa mudar a de outro? Peça a ele.
 
 | Agente    | Pastas                                                          |
 |-----------|-----------------------------------------------------------------|
-| produto   | `docs/` (exceto `docs/api.md`, `docs/design/`, `docs/security/`, `docs/ops/`) |
+| produto   | `docs/` (exceto `docs/api.md`, `docs/design/`, `docs/security/`, `docs/ops/`, `docs/seo/`) |
 | design    | `docs/design/`, `public/brand/`, `src/styles/`                  |
 | backend   | `prisma/`, `src/server/`, `src/app/api/`, `src/lib/scheduling/`, `docs/api.md`, `next.config.ts`, `src/proxy.ts` |
 | frontend  | `src/app/` (exceto `api/`), `src/components/`, `public/` (exceto `public/brand/`) |
 | qa        | `tests/`, `e2e/`, `playwright.config.ts`                        |
 | seguranca | `docs/security/` (só relatórios; quem corrige é o dono da pasta)  |
 | devops    | `.github/`, `vercel.json`, `docs/ops/`                          |
+| seo       | `docs/seo/` (só especificações; quem implementa é o dono da pasta) |
 | ninguém   | `tools/` (ferramentas locais do líder: monitor e chat dos agentes) |
 
 O contrato entre backend e frontend fica em `docs/api.md` (backend escreve, frontend lê).
@@ -48,7 +56,7 @@ O contrato entre backend e frontend fica em `docs/api.md` (backend escreve, fron
 O time conversa no canal **#geral**, que o dono do produto acompanha ao vivo no monitor
 (`http://localhost:4545`). Escreva em português, curto e direto, como num Slack de trabalho.
 - Postar: `npm run -s chat -- post <seu-nome> "mensagem"` (nomes: `lider`, `produto`, `design`,
-  `backend`, `frontend`, `qa`, `seguranca`, `devops`). Marque quem precisa agir com `@nome` (ou `@todos`).
+  `backend`, `frontend`, `qa`, `seguranca`, `devops`, `seo`). Marque quem precisa agir com `@nome` (ou `@todos`).
 - Ler: `npm run -s chat -- read 40` (tudo) ou `npm run -s chat -- read --for <seu-nome>` (o que é pra você).
 - Quando postar: ao começar ("começando X"), ao pedir algo a outro agente (em vez de editar a
   pasta dele), ao responder um pedido, ao mudar um contrato (`docs/api.md`, tokens de design)
@@ -61,7 +69,7 @@ Veja ao vivo em `http://localhost:4545/fluxo`. Siga esta ordem; não pule etapas
 1. **Usuário** pede/decide → 2. **lider** faz triagem, fixa o contrato e cria tarefas
    (`npm run -s tasks -- list`) → 3. **produto** escreve a história com critérios de aceite →
 4. **design** (só se há tela nova) → 5. **backend** e **frontend** em paralelo contra `docs/api.md` →
-6. **design** revisa telas → 7. **seguranca** audita → 8. **qa** testa só a mudança e aprova ou
+6. **design** e **seo** revisam as telas públicas → 7. **seguranca** audita → 8. **qa** testa só a mudança e aprova ou
    devolve → 9. **devops** valida CI/deploy/ops (quando aplicável) → 10. **lider** entrega ao usuário (commit/deploy só com o usuário).
 
 Voltas: QA reprova → dono da pasta corrige → QA de novo. Achado de segurança → dono corrige →
