@@ -6,7 +6,10 @@ import { AuthLayout } from "@/components/site/AuthLayout";
 import { getOwnerCarWash } from "@/app/dashboard/_lib/session";
 import { siteCopy } from "@/app/site-copy";
 
-export const metadata: Metadata = { title: "Entrar" };
+export const metadata: Metadata = {
+  title: "Entrar",
+  robots: { index: false, follow: false },
+};
 
 export default function LoginPage() {
   return (

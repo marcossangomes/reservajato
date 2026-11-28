@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
+import { SITE_NAME, SITE_URL } from "./site";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -9,6 +10,7 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     template: "%s · Reservajato",
     default: "Reservajato — agenda online para lava-jatos",
@@ -16,7 +18,20 @@ export const metadata: Metadata = {
   description:
     "Seu lava-jato com link de reserva próprio: o cliente escolhe serviço e horário pelo celular, sem instalar nada, e você acompanha a agenda do dia.",
   openGraph: {
-    images: [{ url: "/brand/og-image.png", width: 1200, height: 630 }],
+    type: "website",
+    locale: "pt_BR",
+    siteName: SITE_NAME,
+    images: [
+      {
+        url: "/brand/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Reservajato — agenda online para lava-jatos",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
   },
 };
 
