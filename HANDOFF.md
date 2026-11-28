@@ -4,9 +4,18 @@ Leia primeiro: `CLAUDE.md` (regras do time, donos de pasta, ciclo, idioma). Este
 atual e o que falta. Escreva em português com o usuário; código em inglês.
 
 ## Produto
-Reservajato (antes "Lavajato.app"): SaaS de agendamento online para lava-jatos. Página pública `/l/<slug>`,
-painel do dono `/dashboard`, link privado do cliente `/reserva/<token>`. Sem cobrança por enquanto
-(decisão do usuário). Busca de lava-jatos "perto de mim" foi discutida, ainda não aprovada.
+Reservajato (antes "Lavajato.app"): **plataforma de dois lados** que conecta motoristas a lava-jatos.
+- **Motorista:** busca na `/` (por endereço, bairro, cidade, serviço e distância gratuita `"Perto de mim"`), página pública `/l/<slug>`, link privado `/reserva/<token>`.
+- **Fornecedor (lava-jato):** página comercial `/para-lava-jatos`, painel `/dashboard` (agenda por box, serviços, horários, bloqueios, avisos WhatsApp).
+- **Monetização inicial:** uso gratuito para retenção + **anúncios/destaques patrocinados** primeiro, depois planos/assinaturas (ver `docs/backlog.md`).
+
+## Entregas recentes nesta sessão (já commitadas na `main`, após `98f8ba3`)
+- **Agente `seo` (Sofia):** `.claude/agents/seo.md`, `CLAUDE.md`, `guard.py`, `sensors.py`, `chat.mjs`, `autopilot.mjs` e monitor (`http://localhost:4545`).
+- **US15 (Marketplace `/` + `/para-lava-jatos`):** home focada no motorista, `/para-lava-jatos` para donos, `GET /api/public/car-washes`.
+- **US16 (Expiração de `PENDING` — substituiu D2):** `pendingExpiresAt`, `CancelledBy.SYSTEM`, `NotificationKind.BOOKING_EXPIRED` (template `lavajato_reserva_expirada` — adicionar no setup da Meta!), expiração preguiçosa e no cron `/api/internal/maintenance`.
+- **US17 (Busca dinâmica + distância gratuita):** `CarWash.latitude`/`longitude`, seed de dev com 8 lava-jatos (`prisma/seed.mjs`), geocodificação best-effort via Nominatim, `distanceKm` (Haversine), dropdown instantâneo (sem flicker no debounce), `"Buscar em todas as cidades"`, botão `"Perto de mim"` (`Permissions-Policy: geolocation=(self)` em `next.config.ts`) e link `"Ver no mapa"`.
+- **SEO P0/P1:** `SITE_URL` + `metadataBase`, `src/app/robots.ts`, `src/app/sitemap.ts` (`listIndexableCarWashSlugs()`), `canonical`, `noindex` em `/entrar`, `/cadastro`, `/dashboard` e `/?q=`, e JSON-LD (`WebSite`, `FAQPage`, `AutoWash`).
+- **Monitor (`/sala`, `/fluxo`):** `tools/agent-monitor/server.mjs` agora lê tanto `~/.claude/projects/` quanto `~/.gemini/antigravity/brain/`.
 
 ## Onde está no ar
 - Produção: https://www.reservajato.com.br (apex `reservajato.com.br` redireciona 307 para o www) e
@@ -31,7 +40,7 @@ sem exibição e trocados uma vez porque o Grammarly estava ativo no navegador),
 Nunca exiba nem grave valores de segredos.
 
 ## Pendências (ordem sugerida)
-1. **Push** dos commits locais (troca do e-mail de suporte + este arquivo). O push é bloqueado para
+1. **Push** dos commits locais (incluindo US15, US16, US17, SEO P0/P1 e este arquivo; há 2 novas migrações em `prisma/migrations/` — o `vercel-build` roda `prisma migrate deploy`). O push é bloqueado para
    agentes (`deny` em `.claude/settings.json`); o usuário roda `git push` num terminal normal (o `!`
    trava esperando login). O push dispara deploy e ativa o novo `APP_BASE_URL`.
 2. **GoDaddy DNS** (o usuário faz; a GoDaddy bloqueia navegador automatizado):
@@ -79,4 +88,5 @@ APAGAR esse perfil. GoDaddy bloqueia esse navegador (Akamai) — não tente cont
 - `.env` não pode ser lido por agentes. Prisma confirma o banco com `npx prisma migrate status`.
 - Vercel pede verificação por e-mail para revelar variáveis: para trocar um valor, apague e recrie.
 - Economia de tokens: QA roda só os testes da mudança (suíte completa antes de release ou se pedido).
-- Último estado dos testes: 326/326 Vitest e 30/30 Playwright (antes da troca do e-mail de suporte).
+- Último estado dos testes: **335/335 Vitest** (`reservajato_test`, 0 skips) e **39/39 Playwright** (0 skips; após a última correção da busca `19ff4fb`).
+- Pendências novas no radar: **SEO P2** (`/lava-jatos/[cidade]` em `docs/seo/audit-and-plan.md`) e **anúncios/destaques patrocinados** (`docs/backlog.md`). Nota: `Mobbin MCP` exige plano pago.
