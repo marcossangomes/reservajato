@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escritório · Reservajato</title>
+<style>
+  :root { --bg:#0b1530; --panel:#142650; --line:#23386e; --text:#e7eefc; --muted:#93a6cf; --accent:#2bc4c4; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui,sans-serif; }
+  header { display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:10px 18px; background:#081a3e; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; }
+  header a { color:var(--accent); font-weight:600; text-decoration:none; }
+  .stats { display:flex; gap:8px; margin-left:auto; flex-wrap:wrap; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:4px 11px; font-size:12.5px; color:var(--text); }
+  button.pill { cursor:pointer; font:inherit; font-size:12.5px; }
+  button.pill.on { background:rgba(34,197,94,.2); border-color:var(--ok); }
+  button.pill.off { background:rgba(239,68,68,.15); border-color:var(--bad); }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; padding:16px; max-width:1500px; margin:0 auto; }
+  @media (max-width:1100px) { .layout { grid-template-columns:1fr; } }
+  .world { position:relative; width:100%; border-radius:14px; overflow:hidden; border:3px solid #2b1d12; box-shadow:0 12px 30px rgba(0,0,0,.5); background:#000; }
+  canvas { display:block; width:100%; height:auto; image-rendering:pixelated; image-rendering:crisp-edges; }
+  .overlay { position:absolute; inset:0; pointer-events:none; }
+  .tag { position:absolute; transform:translate(-50%,-100%); font:700 11px/1 ui-monospace,monospace; color:#fff; background:rgba(15,23,42,.8); padding:2px 5px; border-radius:4px; white-space:nowrap; }
+  .tag.off { opacity:.5; }
+  .bubble { position:absolute; transform:translate(-50%,-100%); max-width:240px; width:max-content; background:#fff; color:#0b1530; border:2px solid #0b1530; border-radius:6px;
+    padding:5px 8px; font:12px/1.35 ui-monospace,monospace; box-shadow:3px 3px 0 rgba(0,0,0,.35); }
+  .bubble::after { content:""; position:absolute; left:50%; bottom:-8px; transform:translateX(-50%); border:6px solid transparent; border-top-color:#0b1530; border-bottom:0; }
+  .bubble b { color:#1a5fe5; }
+  .board-num { position:absolute; transform:translate(-50%,-50%); font:700 12px/1 ui-monospace,monospace; color:#0b1530; text-align:center; }
+  .board-num small { display:block; font-size:8px; font-weight:600; color:#475569; }
+  .side { display:flex; flex-direction:column; gap:10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
+  .card h3 { margin:0 0 6px; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+  .row { display:grid; grid-template-columns:34px 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px dashed #22355f; }
+  .row:last-child { border:0; }
+  .row canvas { width:32px; height:40px; image-rendering:pixelated; }
+  .row .nm { font-weight:700; font-size:13px; }
+  .row .dg { font:11px ui-monospace,monospace; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px; }
+  .row .st { font-size:11px; color:var(--muted); text-align:right; }
+  .bar { height:5px; background:#0b1530; border-radius:999px; overflow:hidden; margin-top:3px; }
+  .bar i { display:block; height:100%; transition:width .8s, background .8s; }
+  .log { max-height:220px; overflow:auto; font-size:12.5px; }
+  .log div { padding:3px 0; border-bottom:1px dashed #22355f; }
+  .log .t { color:var(--muted); margin-right:5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏢 Escritório do time</h1>
+  <a href="/sala/vetor">versão vetorial</a><a href="/sala/cards">cards</a><a href="/fluxo">🔗 fluxo</a><a href="/">monitor</a>
+  <div class="stats">
+    <span class="pill">trabalhando <b id="s-active">0</b></span>
+    <span class="pill">msgs #geral <b id="s-msgs">0</b></span>
+    <span class="pill" id="s-conn">conectando…</span>
+    <button class="pill" id="autopilot" type="button">🤖 piloto: …</button>
+  </div>
+</header>
+<div class="layout">
+  <div class="world" id="world"><canvas id="cv" width="320" height="224"></canvas><div class="overlay" id="ov"></div></div>
+  <aside class="side">
+    <div class="card"><h3>Time</h3><div id="rows"></div></div>
+    <div class="card"><h3>Últimos acontecimentos</h3><div class="log" id="log"></div></div>
+  </aside>
+</div>
+<script>
+// ======================= data =======================
+const TEAM = [
+  { id: "lider", name: "Líder" }, { id: "produto", name: "Produto" }, { id: "design", name: "Diana" },
+  { id: "backend", name: "Backend" }, { id: "frontend", name: "Frontend" }, { id: "qa", name: "QA" },
+  { id: "seguranca", name: "Sérgio" }, { id: "devops", name: "DevOps" }, { id: "seo", name: "Sofia" },
+];
+const IDS = TEAM.map((m) => m.id);
+const LOOK = {
+  lider:     { skin: "#e0ac69", hair: "#3b2416", hs: "short",    shirt: "#1d4ed8", pants: "#1e293b", acc: "headset", tie: "#b91c1c" },
+  produto:   { skin: "#f1c27d", hair: "#6b3e26", hs: "curly",    shirt: "#7c3aed", pants: "#334155", acc: null },
+  design:    { skin: "#c68642", hair: "#111827", hs: "long",     shirt: "#db2777", pants: "#1f2937", acc: "beret" },
+  backend:   { skin: "#8d5524", hair: "#111827", hs: "short",    shirt: "#0e7490", pants: "#0f172a", acc: "hood" },
+  frontend:  { skin: "#ffdbac", hair: "#c2410c", hs: "short",    shirt: "#2563eb", pants: "#1e3a8a", acc: "glasses" },
+  qa:        { skin: "#e0ac69", hair: "#4b5563", hs: "short",    shirt: "#f1f5f9", pants: "#15803d", acc: "glasses" },
+  seguranca: { skin: "#a16e4b", hair: "#1f2937", hs: "bald",     shirt: "#1f2937", pants: "#111827", acc: "helmet" },
+  devops:    { skin: "#f1c27d", hair: "#78350f", hs: "short",    shirt: "#4f46e5", pants: "#1e293b", acc: "hardhat" },
+  seo:       { skin: "#ffdbac", hair: "#a16207", hs: "ponytail", shirt: "#65a30d", pants: "#365314", acc: null },
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+const state = { agents: new Map(), events: [], chat: [] };
+const T = 16, COLS = 20, ROWS = 14;
+
+// ======================= map =======================
+// floor types per tile: W wall, . wood, m meeting carpet, k kitchen, r rug, g reception, | partition
+const MAP = [
+  "WWWWWWWWWWWWWWWWWWWW",
+  "WWWWWWWWWWWWWWWWWWWW",
+  "W............|mmmmmW",
+  "W............|mmmmmW",
+  "W............|mmmmmW",
+  "W............|mmmmmW",
+  "W............|mmmmmW",
+  "W.............||.||W",
+  "W.............gggggW",
+  "Wkkkkk.rrrrrr|gggggW",
+  "Wkkkkk|rrrrrr|gggggW",
+  "Wkkkkk|rrrrrr|gggggW",
+  "Wkkkkk|rrrrrr|gggggW",
+  "WWWWWWWWWWWWWWWWWWWW",
+];
+const DESKS = [];   // { id, x, y } desk occupies (x,y),(x+1,y); seat at (x,y+1)
+TEAM.forEach((m, i) => { const r = Math.floor(i / 3), c = i % 3; DESKS.push({ id: m.id, x: 1 + c * 4, y: 2 + r * 2 }); });
+const blocked = new Set();
+const key = (x, y) => `${x},${y}`;
+for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if ("W|".includes(MAP[y][x])) blocked.add(key(x, y));
+for (const d of DESKS) { blocked.add(key(d.x, d.y)); blocked.add(key(d.x + 1, d.y)); }
+const FURN = [
+  { t: "table", x: 15, y: 3, w: 3, h: 3 }, { t: "coffee", x: 1, y: 9 }, { t: "fridge", x: 2, y: 9 }, { t: "counter", x: 3, y: 9 }, { t: "counter", x: 4, y: 9 },
+  { t: "kitTable", x: 3, y: 11 }, { t: "sofa", x: 8, y: 12, w: 3 }, { t: "lowTable", x: 9, y: 10 }, { t: "plant", x: 12, y: 12 }, { t: "plant", x: 12, y: 2 },
+  { t: "plant", x: 5, y: 12 }, { t: "reception", x: 15, y: 9, w: 2 }, { t: "plant", x: 18, y: 8 },
+];
+for (const f of FURN) for (let dx = 0; dx < (f.w || 1); dx++) for (let dy = 0; dy < (f.h || 1); dy++) blocked.add(key(f.x + dx, f.y + dy));
+const SEAT = Object.fromEntries(DESKS.map((d) => [d.id, { x: d.x, y: d.y + 1 }]));
+const MEET = [[14,3],[14,4],[14,5],[18,3],[18,4],[18,5],[15,2],[16,2],[17,2],[15,6],[16,6],[17,6]].map(([x, y]) => ({ x, y }));
+const COPA = [[1,10],[2,10],[4,10],[5,10],[1,12],[2,12],[4,12],[5,11],[1,11]].map(([x, y]) => ({ x, y }));
+const LOUNGE = [[8,11],[9,11],[10,11],[7,10],[11,10],[7,9],[11,9],[8,9],[10,9]].map(([x, y]) => ({ x, y }));
+const BOARD = [[14,2],[18,2]].map(([x, y]) => ({ x, y }));
+const DOOR = [[14,11],[15,11],[16,11],[17,11],[18,11],[14,12],[15,12],[16,12],[17,12]].map(([x, y]) => ({ x, y }));
+
+function bfs(from, to) {
+  const s = key(from.x, from.y), g = key(to.x, to.y);
+  if (s === g) return [];
+  const prev = new Map([[s, null]]); const q = [from];
+  while (q.length) {
+    const c = q.shift();
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const n = { x: c.x + dx, y: c.y + dy }; const k = key(n.x, n.y);
+      if (n.x < 0 || n.y < 0 || n.x >= COLS || n.y >= ROWS || prev.has(k)) continue;
+      if (blocked.has(k) && k !== g) continue;
+      prev.set(k, key(c.x, c.y));
+      if (k === g) { const path = []; let cur = k; while (cur && cur !== s) { const [x, y] = cur.split(",").map(Number); path.unshift({ x, y }); cur = prev.get(cur); } return path; }
+      q.push(n);
+    }
+  }
+  return [to];
+}
+
+// ======================= pixel helpers =======================
+const cv = $("cv"); const ctx = cv.getContext("2d"); ctx.imageSmoothingEnabled = false;
+const px = (c, x, y, w = 1, h = 1) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); const r = Math.min(255, Math.max(0, ((n >> 16) & 255) * f)), g = Math.min(255, Math.max(0, ((n >> 8) & 255) * f)), b = Math.min(255, Math.max(0, (n & 255) * f)); return `rgb(${r|0},${g|0},${b|0})`; }
+
+// ======================= world drawing =======================
+let tick = 0;
+function skyColor() { const h = new Date().getHours(); return h >= 6 && h < 17 ? ["#7dd3fc", "#e0f2fe", 0] : h >= 17 && h < 19 ? ["#fb923c", "#fde68a", .12] : ["#0f172a", "#1e3a8a", .32]; }
+function floor(x, y, t) {
+  const X = x * T, Y = y * T;
+  if (t === ".") { px("#8b5a33", X, Y, T, T); for (let i = 0; i < 4; i++) { px(i % 2 ? "#94623a" : "#7f512e", X, Y + i * 4, T, 4); px("#5e3b20", X + ((y + i) % 2 ? 6 : 12), Y + i * 4, 1, 4); } px("#6b4425", X, Y + 15, T, 1); }
+  else if (t === "m") { px("#4c3a8a", X, Y, T, T); if ((x + y) % 2) px("#54409a", X + 2, Y + 2, 12, 12); }
+  else if (t === "k") { px((x + y) % 2 ? "#e2e8f0" : "#cbd5e1", X, Y, T, T); px("#94a3b8", X, Y, T, 1); px("#94a3b8", X, Y, 1, T); }
+  else if (t === "r") { px("#0f766e", X, Y, T, T); px("#14b8a6", X + 1, Y + 1, T - 2, 1); if ((x * 3 + y) % 4 === 0) px("#115e59", X + 6, Y + 6, 4, 4); }
+  else if (t === "g") { px("#64748b", X, Y, T, T); px("#5b6b80", X + 8, Y, 8, 8); px("#5b6b80", X, Y + 8, 8, 8); }
+}
+function wall(x, y) {
+  const X = x * T, Y = y * T;
+  if (y === 0) { px("#cbd5e1", X, Y, T, T); px("#e2e8f0", X, Y, T, 3); return; }
+  if (y === 1) {
+    px("#94a3b8", X, Y, T, T); px("#475569", X, Y + 13, T, 3);
+    if (x % 4 === 2 && x < 13) { const [a, b] = skyColor(); px("#334155", X + 1, Y - 12, 14, 22); const grd = ctx.createLinearGradient(0, Y - 11, 0, Y + 9); grd.addColorStop(0, a); grd.addColorStop(1, b); ctx.fillStyle = grd; ctx.fillRect(X + 2, Y - 11, 12, 20); px("#334155", X + 7, Y - 11, 1, 20); px("#334155", X + 2, Y - 2, 12, 1); }
+    return;
+  }
+  if (y === 13) { px("#475569", X, Y, T, T); px("#64748b", X, Y, T, 2); if (x === 17) { px("#7c4a24", X + 2, Y - 2, 12, 16); px("#facc15", X + 11, Y + 6, 2, 2); } return; }
+  px("#94a3b8", X, Y, T, T); px("#64748b", X + T - 2, Y, 2, T);
+}
+function partition(x, y) { const X = x * T, Y = y * T; px("#cbd5e1", X + 5, Y, 6, T); px("#94a3b8", X + 10, Y, 1, T); px("#e2e8f0", X + 5, Y, 1, T); }
+function desk(d, active) {
+  const X = d.x * T, Y = d.y * T;
+  px("#5b3a1e", X + 1, Y + 13, 30, 3); px("#a16207", X + 1, Y + 3, 30, 11); px("#ca8a04", X + 1, Y + 3, 30, 2);
+  // monitor
+  px("#0f172a", X + 10, Y - 4, 12, 9); px(active ? (tick % 40 < 20 ? "#38bdf8" : "#22d3ee") : "#1e293b", X + 11, Y - 3, 10, 6);
+  if (active) { for (let i = 0; i < 3; i++) px("#e0f2fe", X + 12, Y - 2 + i * 2, 3 + ((tick / 6 + i * 3) % 6), 1); }
+  px("#334155", X + 15, Y + 5, 2, 2); px("#1e293b", X + 9, Y + 9, 14, 3); px("#475569", X + 24, Y + 9, 3, 3);
+  px("#f8fafc", X + 3, Y + 6, 5, 4); // papers
+}
+function chair(x, y) { const X = x * T, Y = y * T; px("#1e293b", X + 3, Y + 2, 10, 9); px("#334155", X + 4, Y + 3, 8, 6); px("#0f172a", X + 7, Y + 11, 2, 3); }
+function furniture(f) {
+  const X = f.x * T, Y = f.y * T;
+  switch (f.t) {
+    case "table": px("#3b2410", X + 2, Y + 4, f.w * T - 4, f.h * T - 6); px("#7c4a24", X + 1, Y + 1, f.w * T - 2, f.h * T - 6); px("#9a5b2c", X + 1, Y + 1, f.w * T - 2, 3);
+      px("#f8fafc", X + 10, Y + 12, 6, 8); px("#f8fafc", X + 26, Y + 20, 7, 5); px("#38bdf8", X + 20, Y + 10, 8, 6); break;
+    case "coffee": px("#334155", X + 2, Y + 1, 12, 14); px("#475569", X + 3, Y + 2, 10, 5); px("#ef4444", X + 11, Y + 3, 2, 2); px("#0f172a", X + 5, Y + 9, 6, 4); px("#f8fafc", X + 6, Y + 11, 4, 3);
+      for (let i = 0; i < 3; i++) { const p = ((tick + i * 13) % 40) / 40; px(`rgba(255,255,255,${.6 * (1 - p)})`, X + 7 + Math.sin(p * 6 + i) * 2, Y + 8 - p * 14, 2, 2); } break;
+    case "fridge": px("#e2e8f0", X + 2, Y, 12, 16); px("#94a3b8", X + 2, Y + 6, 12, 1); px("#64748b", X + 11, Y + 2, 1, 3); px("#64748b", X + 11, Y + 8, 1, 4); break;
+    case "counter": px("#78716c", X, Y + 2, T, 13); px("#a8a29e", X, Y + 2, T, 3); if (f.x === 4) { px("#f8fafc", X + 4, Y + 5, 4, 3); px("#f97316", X + 10, Y + 5, 3, 3); } break;
+    case "kitTable": px("#a16207", X + 1, Y + 3, 14, 10); px("#ca8a04", X + 1, Y + 3, 14, 2); px("#f8fafc", X + 5, Y + 6, 3, 3); break;
+    case "sofa": px("#166534", X, Y + 2, f.w * T, 13); px("#22c55e", X + 2, Y + 4, f.w * T - 4, 6); px("#15803d", X, Y + 2, 3, 13); px("#15803d", X + f.w * T - 3, Y + 2, 3, 13);
+      for (let i = 1; i < f.w; i++) px("#15803d", X + i * T, Y + 4, 1, 6); break;
+    case "lowTable": px("#3f2a14", X + 2, Y + 5, 12, 8); px("#7c4a24", X + 2, Y + 4, 12, 7); px("#f8fafc", X + 5, Y + 6, 3, 3); break;
+    case "plant": px("#9a3412", X + 5, Y + 9, 6, 6); px("#7c2d12", X + 5, Y + 14, 6, 1);
+      for (const [dx, dy, c] of [[7,2,"#15803d"],[4,4,"#16a34a"],[9,4,"#16a34a"],[6,6,"#22c55e"],[2,6,"#15803d"],[11,6,"#15803d"],[8,0,"#22c55e"]]) px(c, X + dx, Y + dy + Math.round(Math.sin((tick + f.x * 7) / 30)), 4, 4); break;
+    case "reception": px("#1e293b", X, Y + 2, f.w * T, 13); px("#475569", X, Y + 2, f.w * T, 3); px("#2bc4c4", X + 12, Y + 7, 8, 2); break;
+  }
+}
+function taskBoard() { const X = 15 * T, Y = 0 * T + 3; px("#334155", X - 1, Y - 1, 3 * T + 2, 24); px("#f8fafc", X, Y, 3 * T, 22); px("#cbd5e1", X + 12, Y + 1, 1, 20); px("#cbd5e1", X + 24, Y + 1, 1, 20); px("#cbd5e1", X + 36, Y + 1, 1, 20);
+  const pal = ["#fde047", "#93c5fd", "#fca5a5", "#86efac"]; for (let c = 0; c < 4; c++) for (let i = 0; i < Math.min(3, boardCounts[c]); i++) px(pal[c], X + c * 12 + 3, Y + 3 + i * 5, 6, 4); }
+let boardCounts = [0, 0, 0, 0];
+
+// ======================= character sprite =======================
+// 16x20 sprite, feet at bottom. dir: 0 down, 1 up, 2 left, 3 right. frame: 0 stand, 1/2 steps.
+function drawChar(id, cx, by, dir, frame, opts = {}) {
+  const l = LOOK[id]; const X = Math.round(cx - 8), Y = Math.round(by - 20);
+  const flip = dir === 3; const side = dir === 2 || dir === 3;
+  const P = (c, x, y, w = 1, h = 1) => px(c, flip ? X + 16 - x - w : X + x, Y + y, w, h);
+  ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(X + 8, Y + 19, 5, 2, 0, 0, Math.PI * 2); ctx.fill();
+  const shoe = "#111827", pantsD = shade(l.pants, .8), shirtD = shade(l.shirt, .78);
+  // legs
+  if (!opts.sitting) {
+    const lOff = frame === 1 ? -1 : 0, rOff = frame === 2 ? -1 : 0;
+    if (side) { P(l.pants, 6, 14, 3, 4 + (frame ? -1 : 0)); P(pantsD, 8 + (frame === 1 ? 1 : frame === 2 ? -1 : 0), 14, 2, 4); P(shoe, 6 + (frame === 1 ? -1 : frame === 2 ? 1 : 0), 18, 4, 1); }
+    else { P(l.pants, 5, 14, 3, 4 + lOff); P(l.pants, 8, 14, 3, 4 + rOff); P(pantsD, 7, 14, 1, 4); P(shoe, 5, 18 + lOff, 3, 1); P(shoe, 8, 18 + rOff, 3, 1); }
+  }
+  // body
+  P(l.shirt, 4, 9, 8, 6); P(shirtD, 4, 14, 8, 1); P(shirtD, 4, 9, 1, 5);
+  if (l.tie && dir === 0) { P(l.tie, 7, 9, 2, 4); }
+  if (id === "qa" && dir === 0) P("#cbd5e1", 8, 9, 1, 5);
+  // arms (swing while walking, tap while typing)
+  const sw = opts.walking ? (frame === 1 ? 1 : frame === 2 ? -1 : 0) : 0;
+  const tap = opts.typing ? (Math.floor(tick / 6) % 2) : 0;
+  if (side) { P(shirtD, 6, 10 + sw, 3, 4); P(l.skin, 6, 14 + sw, 3, 1); }
+  else { P(shirtD, 3, 10 + sw - tap, 1, 4); P(shirtD, 12, 10 - sw - (1 - tap) * (opts.typing ? 1 : 0), 1, 4); P(l.skin, 3, 14 + sw - tap, 1, 1); P(l.skin, 12, 14 - sw, 1, 1); }
+  if (opts.coffee) { P("#f8fafc", 12, 11, 3, 3); P("#7c2d12", 13, 11, 1, 1); }
+  if (opts.carrying) { P("#f8fafc", 11, 10, 5, 4); P("#94a3b8", 11, 10, 5, 1); P("#ef4444", 13, 12, 1, 1); }
+  // head
+  P(l.skin, 4, 2, 8, 7); P(shade(l.skin, .85), 4, 8, 8, 1);
+  const H = l.hair;
+  if (dir === 1) { if (l.hs !== "bald") P(H, 4, 1, 8, 7); else P(shade(l.skin, .9), 4, 2, 8, 6); }
+  else {
+    // face
+    if (dir === 0) { P("#0f172a", 6, 5, 1, 2); P("#0f172a", 9, 5, 1, 2); P(shade(l.skin, .75), 7, 7, 2, 1); }
+    else { P("#0f172a", 5, 5, 1, 2); P(shade(l.skin, .75), 4, 7, 2, 1); }
+    switch (l.hs) {
+      case "short": P(H, 4, 1, 8, 2); P(H, side ? 9 : 4, 3, side ? 3 : 1, side ? 3 : 1); if (!side) P(H, 11, 3, 1, 1); break;
+      case "curly": P(H, 3, 1, 10, 3); P(H, 3, 4, 1, 2); P(H, 12, 4, 1, 2); break;
+      case "long": P(H, 3, 1, 10, 3); P(H, 3, 4, 2, 7); if (!side) P(H, 11, 4, 2, 7); break;
+      case "ponytail": P(H, 4, 1, 8, 2); P(H, 12, 3, 2, 2); P(H, 13, 5, 2, 4); break;
+      case "bald": P(shade(l.skin, 1.08), 5, 2, 3, 1); break;
+    }
+  }
+  // accessories
+  switch (l.acc) {
+    case "headset": P("#0f172a", 4, 1, 8, 1); P("#0f172a", 3, 4, 1, 3); if (!side) P("#0f172a", 12, 4, 1, 3); if (dir === 0) P("#0f172a", 4, 7, 2, 1); break;
+    case "glasses": if (dir === 0) { P("#0f172a", 5, 5, 3, 1); P("#0f172a", 8, 5, 3, 1); P("rgba(255,255,255,.5)", 6, 5, 1, 1); } else if (side) P("#0f172a", 4, 5, 3, 1); break;
+    case "beret": P("#b91c1c", 3, 0, 9, 2); P("#991b1b", 8, -1, 2, 1); break;
+    case "hood": P(l.shirt, 3, 1, 10, 2); P(l.shirt, 3, 3, 1, 6); if (!side) P(l.shirt, 12, 3, 1, 6); if (dir === 1) P(l.shirt, 4, 1, 8, 7); break;
+    case "helmet": P("#334155", 3, 0, 10, 3); P("#1e293b", 3, 3, 10, 1); break;
+    case "hardhat": P("#facc15", 4, -1, 8, 3); P("#eab308", 2, 2, 12, 1); P("#fde047", 6, -1, 2, 1); break;
+  }
+  if (opts.offline) { ctx.fillStyle = "rgba(11,21,48,.45)"; ctx.fillRect(X, Y - 2, 16, 22); }
+  if (opts.raining) { const cy = Y - 9; px("#94a3b8", X + 3, cy, 10, 4); px("#cbd5e1", X + 5, cy - 2, 6, 3); for (let i = 0; i < 3; i++) { const d = (tick + i * 7) % 14; px("#60a5fa", X + 4 + i * 3, cy + 4 + d / 2, 1, 2); } }
+  if (opts.zzz && tick % 90 < 60) { const k = (tick % 90) / 60; ctx.fillStyle = `rgba(226,232,240,${1 - k})`; ctx.font = "6px monospace"; ctx.fillText("z", X + 13, Y - 1 - k * 6); }
+}
+
+// ======================= movement =======================
+const SPEED = 3.4; // tiles per second
+const mover = {};
+TEAM.forEach((m, i) => { const d = DOOR[i % DOOR.length]; mover[m.id] = { x: d.x, y: d.y, tile: { ...d }, path: [], goal: d, dir: 0, cls: ["offline"], walkT: 0 }; });
+const override = {}, wander = {};
+function setGoal(id, goal, cls) {
+  const m = mover[id]; m.cls = cls;
+  if (m.goal && m.goal.x === goal.x && m.goal.y === goal.y) return;
+  m.goal = goal;
+  const start = m.path.length ? m.path[0] : m.tile;
+  m.path = (m.path.length ? [m.path[0]] : []).concat(bfs(start, goal));
+}
+function step(dt) {
+  for (const id of IDS) {
+    const m = mover[id];
+    if (!m.path.length) { m.walkT = 0; continue; }
+    const t = m.path[0]; const dx = t.x - m.x, dy = t.y - m.y; const d = Math.hypot(dx, dy); const s = SPEED * dt;
+    if (Math.abs(dx) > Math.abs(dy)) m.dir = dx < 0 ? 2 : 3; else if (dy) m.dir = dy < 0 ? 1 : 0;
+    if (d <= s) { m.x = t.x; m.y = t.y; m.tile = { ...t }; m.path.shift(); } else { m.x += dx / d * s; m.y += dy / d * s; }
+    m.walkT += dt;
+    const ov = override[id]; if (ov && !m.path.length && !ov.arrivedAt && m.tile.x === ov.goal.x && m.tile.y === ov.goal.y) ov.arrivedAt = Date.now();
+  }
+}
+
+// ======================= stats & behaviour =======================
+function roleOf(a) { if (!a) return null; if (a.kind === "lead") return "lider"; const n = String(a.name || "").toLowerCase(); return IDS.find((r) => n === r || n.startsWith(r)) || null; }
+function memberStats(id, now) {
+  const agents = [...state.agents.values()].filter((a) => roleOf(a) === id); const keys = new Set(agents.map((a) => a.key));
+  const ev = state.events.filter((e) => keys.has(e.agent));
+  const recentErrors = ev.filter((e) => now - e.at < 600000 && (e.status === "error" || e.status === "denied")).length;
+  const burst = ev.filter((e) => e.kind === "tool" && now - e.at < 120000).length;
+  const lastPost = Math.max(0, ...state.chat.filter((m) => m.from === id).map((m) => Date.parse(m.at)));
+  const unanswered = state.chat.filter((m) => m.from !== id && Date.parse(m.at) > lastPost && (m.mentions || []).includes(id) && now - Date.parse(m.at) < 3600000).length;
+  const status = agents.some((a) => a.status === "active") ? "active" : agents.some((a) => a.status === "waiting") ? "waiting" : agents.some((a) => a.status === "done") ? "done" : agents.length ? "idle" : "offline";
+  const stress = Math.max(0, Math.min(100, Math.round(recentErrors * 14 + unanswered * 12 + burst * 1.5 + (status === "active" ? 8 : 0))));
+  const latest = agents.sort((a, b) => b.lastAt - a.lastAt)[0];
+  return { status, stress, recentErrors, doing: latest?.current || (latest?.task ? `tarefa: ${latest.task}` : "") };
+}
+const LABELS = { active: "trabalhando", waiting: "esperando", done: "entregou", idle: "na copa", offline: "fora", meeting: "em reunião" };
+const MOODS = [[85, "🤯"], [65, "😰"], [45, "😬"], [25, "🙂"], [0, "😌"]];
+const stressColor = (v) => v >= 65 ? "var(--bad)" : v >= 40 ? "var(--warn)" : "var(--ok)";
+const free = (list, taken) => list.find((p) => !taken.has(key(p.x, p.y))) || list[0];
+function meetingGroup(now) { const t = [...new Set(state.chat.filter((m) => now - Date.parse(m.at) < 40000 && IDS.includes(m.from)).map((m) => m.from))].sort(); return t.length >= 2 ? t : []; }
+function idle(id, status, now, taken) {
+  const w = wander[id]; if (w && w.status === status && now < w.at && !taken.has(key(w.goal.x, w.goal.y))) return w;
+  const r = Math.random();
+  const pool = status === "idle" ? (r < .65 ? ["copa", ["coffee"]] : r < .85 ? ["board", []] : ["lounge", []]) : (r < .6 ? ["lounge", ["zzz"]] : r < .85 ? ["copa", ["coffee"]] : ["board", []]);
+  const list = { copa: COPA, lounge: LOUNGE, board: BOARD }[pool[0]];
+  const options = list.filter((p) => !taken.has(key(p.x, p.y)));
+  const goal = options.length ? options[Math.floor(Math.random() * options.length)] : list[0];
+  return (wander[id] = { goal, cls: pool[1], status, at: now + 7000 + Math.random() * 8000 });
+}
+function decide() {
+  const now = Date.now(); const meeting = meetingGroup(now); const taken = new Set(); let active = 0;
+  for (const m of TEAM) {
+    const s = memberStats(m.id, now); if (s.status === "active") active++;
+    const rain = s.recentErrors > 0 && s.status !== "offline" ? ["raining"] : [];
+    let label = s.status; const ov = override[m.id];
+    if (ov && (!ov.arrivedAt || now - ov.arrivedAt < 1800)) setGoal(m.id, ov.goal, ["carrying", ...rain]);
+    else {
+      if (ov) delete override[m.id];
+      if (meeting.includes(m.id)) { const g = MEET[meeting.indexOf(m.id) % MEET.length]; setGoal(m.id, g, ["sitting", ...rain]); label = "meeting"; }
+      else if (s.status === "active" || s.status === "waiting") setGoal(m.id, SEAT[m.id], [s.status === "active" ? "typing" : "", "sitting", "desk", ...rain]);
+      else if (s.status === "done" || s.status === "idle") { const w = idle(m.id, s.status, now, taken); setGoal(m.id, w.goal, [...w.cls, ...rain]); }
+      else setGoal(m.id, free(DOOR, taken), ["offline"]);
+    }
+    taken.add(key(mover[m.id].goal.x, mover[m.id].goal.y));
+    const mood = s.status === "offline" ? "💤" : s.status === "done" && s.stress < 25 ? "😎" : MOODS.find(([t]) => s.stress >= t)[1];
+    $(`st-${m.id}`).textContent = `${mood} ${LABELS[label] || label}`; $(`dg-${m.id}`).textContent = s.doing || "—";
+    const bar = $(`sb-${m.id}`); bar.style.width = `${Math.max(3, s.stress)}%`; bar.style.background = stressColor(s.stress);
+  }
+  $("s-active").textContent = active; $("s-msgs").textContent = state.chat.length;
+}
+
+// ======================= render loop =======================
+const tags = {}, bubbles = {};
+function render() {
+  tick++;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const t = MAP[y][x]; if (t === "W") wall(x, y); else if (t === "|") { floor(x, y, x === 13 && y > 8 ? "r" : "."); partition(x, y); } else floor(x, y, t); }
+  taskBoard();
+  const actors = [];
+  for (const d of DESKS) { chair(d.x, d.y + 1); }
+  for (const p of MEET) chair(p.x, p.y);
+  for (const d of DESKS) actors.push({ y: d.y + .5, draw: () => desk(d, mover[d.id].cls.includes("typing") && !mover[d.id].path.length) });
+  for (const f of FURN) actors.push({ y: f.y + (f.h || 1) - 1 + .4, draw: () => furniture(f) });
+  for (const id of IDS) {
+    const m = mover[id]; const walking = m.path.length > 0;
+    const sitting = !walking && m.cls.includes("sitting");
+    const atDesk = sitting && m.cls.includes("desk");
+    const dir = atDesk ? 1 : sitting ? (m.x <= 14 ? 3 : m.x >= 18 ? 2 : m.y <= 2 ? 0 : 1) : m.dir;
+    const frame = walking ? [0, 1, 0, 2][Math.floor(m.walkT * 8) % 4] : 0;
+    actors.push({ y: m.y + (atDesk ? -.2 : .6), draw: () => drawChar(id, m.x * T + 8 + (atDesk ? 8 : 0), m.y * T + 15 + (sitting ? -2 : 0) + (frame ? -1 : 0), dir, frame, {
+      walking, sitting, typing: atDesk && m.cls.includes("typing"), coffee: !walking && m.cls.includes("coffee"), carrying: m.cls.includes("carrying"),
+      raining: m.cls.includes("raining"), offline: m.cls.includes("offline"), zzz: !walking && m.cls.includes("zzz") }) });
+  }
+  actors.sort((a, b) => a.y - b.y).forEach((a) => a.draw());
+  const [, , tint] = skyColor(); if (tint) { ctx.fillStyle = `rgba(15,23,42,${tint})`; ctx.fillRect(0, 0, cv.width, cv.height); }
+  placeOverlay();
+}
+function placeOverlay() {
+  const s = cv.clientWidth / cv.width;
+  for (const id of IDS) {
+    const m = mover[id]; const sitDesk = !m.path.length && m.cls.includes("desk");
+    const cx = (m.x * T + 8 + (sitDesk ? 8 : 0)) * s, top = (m.y * T - 6) * s;
+    const tg = tags[id]; tg.style.left = `${cx}px`; tg.style.top = `${top}px`; tg.classList.toggle("off", m.cls.includes("offline"));
+    const b = bubbles[id]; if (b.style.display !== "none") { b.style.left = `${Math.min(cv.clientWidth - 125, Math.max(125, cx))}px`; b.style.top = `${top - 16}px`; }
+  }
+  const bs = document.querySelectorAll(".board-num"); bs.forEach((el, i) => { el.style.left = `${(15 * T + i * 12 + 6) * s}px`; el.style.top = `${14 * s}px`; el.style.fontSize = `${Math.max(9, 7 * s)}px`; });
+}
+let lastT = performance.now();
+function loop(now) { const dt = Math.min(.25, (now - lastT) / 1000); lastT = now; step(dt); render(); requestAnimationFrame(loop); }
+
+// ======================= chat, overlay, side panel =======================
+function say(msg) {
+  if (!IDS.includes(msg.from)) return;
+  const b = bubbles[msg.from]; b.innerHTML = esc(msg.text.length > 140 ? msg.text.slice(0, 139) + "…" : msg.text).replace(/@([a-z]+)/g, "<b>@$1</b>");
+  b.style.display = "block"; clearTimeout(b._t); b._t = setTimeout(() => (b.style.display = "none"), 9000);
+  const to = (msg.mentions || []).find((m) => IDS.includes(m) && m !== msg.from);
+  if (to) {
+    const tt = mover[to].tile; const around = [[0,1],[1,0],[-1,0],[0,-1],[1,1],[-1,1]].map(([dx, dy]) => ({ x: tt.x + dx, y: tt.y + dy })).find((p) => !blocked.has(key(p.x, p.y)) && p.y < ROWS - 1) || tt;
+    override[msg.from] = { goal: around, arrivedAt: null }; decide();
+  }
+}
+function log(html, at) { const d = document.createElement("div"); d.innerHTML = `<span class="t">${new Date(at).toLocaleTimeString("pt-BR", { hour12: false })}</span>${html}`; $("log").prepend(d); while ($("log").children.length > 50) $("log").lastChild.remove(); }
+const who = (id) => TEAM.find((t) => t.id === id)?.name || id;
+function build() {
+  const ov = $("ov");
+  for (const m of TEAM) {
+    const t = document.createElement("div"); t.className = "tag"; t.textContent = m.name; ov.appendChild(t); tags[m.id] = t;
+    const b = document.createElement("div"); b.className = "bubble"; b.style.display = "none"; ov.appendChild(b); bubbles[m.id] = b;
+  }
+  ["a fazer", "fazendo", "em QA", "pronto"].forEach((label, i) => { const n = document.createElement("div"); n.className = "board-num"; n.innerHTML = `<span id="bn-${i}">0</span><small>${label}</small>`; ov.appendChild(n); });
+  $("rows").innerHTML = TEAM.map((m) => `<div class="row"><canvas id="pv-${m.id}" width="16" height="20"></canvas><div><div class="nm">${m.name}</div><div class="dg" id="dg-${m.id}">—</div><div class="bar"><i id="sb-${m.id}"></i></div></div><div class="st" id="st-${m.id}">fora</div></div>`).join("");
+  // portraits: draw each character once on the main canvas, then copy it into its small canvas
+  for (const m of TEAM) { ctx.clearRect(0, 0, 32, 32); drawChar(m.id, 8, 21, 0, 0, {}); $(`pv-${m.id}`).getContext("2d").drawImage(cv, 0, 1, 16, 20, 0, 0, 16, 20); }
+}
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => { $("s-conn").textContent = "🟢 ao vivo"; }; es.onerror = () => { $("s-conn").textContent = "🔴 reconectando…"; };
+  es.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "snapshot") { state.agents = new Map(msg.agents.map((a) => [a.key, a])); state.events = msg.events; state.chat = msg.chat || []; state.chat.slice(-10).forEach((m) => log(`<b>${esc(who(m.from))}</b>: ${esc(m.text.slice(0, 120))}`, Date.parse(m.at))); }
+    else if (msg.type === "agents") state.agents = new Map(msg.agents.map((a) => [a.key, a]));
+    else if (msg.type === "event") { state.events.push(msg.event); if (state.events.length > 1500) state.events.splice(0, 300); }
+    else if (msg.type === "event-update") { const ev = state.events.find((x) => x.id === msg.event.id); if (ev) Object.assign(ev, msg.event); }
+    else if (msg.type === "chat") { state.chat.push(msg.message); say(msg.message); log(`💬 <b>${esc(who(msg.message.from))}</b>: ${esc(msg.message.text.slice(0, 120))}`, Date.parse(msg.message.at)); }
+    decide();
+  };
+}
+async function autopilot(toggle) {
+  const btn = $("autopilot"); const cur = btn.dataset.on === "1"; if (toggle && cur && !confirm("Desligar o piloto automático?")) return;
+  try { const s = await (await fetch(toggle ? `/autopilot?enabled=${cur ? 0 : 1}` : "/autopilot", { method: toggle ? "POST" : "GET" })).json();
+    btn.dataset.on = s.enabled ? "1" : "0"; btn.className = `pill ${s.enabled ? "on" : "off"}`; btn.textContent = s.enabled ? `🤖 piloto: LIGADO (${s.used}/${s.agentsPerHour}/h)` : "🤖 piloto: desligado"; } catch {}
+}
+async function board() { try { const tasks = await (await fetch("/tasks")).json(); const c = { todo: 0, doing: 0, review: 0, done: 0 }; for (const t of tasks) if (c[t.state] !== undefined) c[t.state]++; boardCounts = [c.todo, c.doing, c.review, c.done]; boardCounts.forEach((v, i) => ($(`bn-${i}`).textContent = v)); } catch {} }
+$("autopilot").addEventListener("click", () => autopilot(true));
+build(); connect(); autopilot(false); board(); decide();
+setInterval(decide, 1000); setInterval(board, 8000); setInterval(() => autopilot(false), 5000);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

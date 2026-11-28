@@ -572,6 +572,11 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === "/sala" || url.pathname === "/escritorio") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    fs.createReadStream(path.join(HERE, "office-pixel.html")).pipe(res);
+    return;
+  }
+  if (url.pathname === "/sala/vetor") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     fs.createReadStream(path.join(HERE, "office.html")).pipe(res);
     return;
   }
