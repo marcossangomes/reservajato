@@ -1,9 +1,11 @@
-import type { CarWash } from "@/app/l/[slug]/_lib/api";
+import type { CarWash, PublicBusinessHours } from "@/app/l/[slug]/_lib/api";
 import {
   buildCarWashWhatsappUrl,
   buildInstagramUrl,
   formatLocation,
   getInitials,
+  formatOpenStatus,
+  getOpenStatus,
 } from "@/app/l/[slug]/_lib/contact";
 import { copy } from "@/app/l/[slug]/copy";
 import { InstagramIcon, WhatsappIcon } from "@/components/ui/icons";
@@ -27,8 +29,16 @@ export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg"
  * Top block of the car wash page: avatar, name (the page h1), location and contact buttons.
  * Below 640px the contact buttons are icon-only (with an aria-label).
  */
-export function CarWashHeader({ carWash }: { carWash: CarWash }) {
+export function CarWashHeader({
+  carWash,
+  businessHours,
+}: {
+  carWash: CarWash;
+  businessHours?: PublicBusinessHours[];
+}) {
   const location = formatLocation(carWash);
+  const hours = businessHours ?? carWash.businessHours ?? [];
+  const status = hours.length > 0 ? getOpenStatus(hours, carWash.timezone) : null;
   return (
     <header className="border-b border-line bg-white">
       <div className="container-site flex items-center gap-3 py-4 sm:gap-4 sm:py-5">
@@ -38,6 +48,11 @@ export function CarWashHeader({ carWash }: { carWash: CarWash }) {
             {carWash.name}
           </h1>
           {location && <p className="truncate text-sm text-muted">{location}</p>}
+          {status && (
+            <p className={`text-sm font-bold ${status.isOpen ? "text-success-700" : "text-danger-700"}`}>
+              {formatOpenStatus(status)}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {carWash.instagram && (

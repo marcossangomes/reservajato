@@ -9,6 +9,7 @@ import { LoadError } from "@/components/booking/LoadError";
 import { Spinner } from "@/components/booking/Spinner";
 import { CarWashHeader } from "@/components/carwash/CarWashHeader";
 import { CarWashInfo } from "@/components/carwash/InfoSections";
+import { MobileBookingBar } from "@/components/carwash/MobileBookingBar";
 import { PublicFooter } from "@/components/carwash/PublicFooter";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SITE_NAME, SITE_URL } from "@/app/site";
@@ -178,11 +179,12 @@ async function CarWashContent({ slug }: { slug: string }) {
   return (
     <>
       <JsonLd data={buildAutoWashJsonLd(data)} />
-      <CarWashHeader carWash={carWash} />
-      <main className="container-site grid flex-1 gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start lg:gap-10 lg:py-10">
+      <CarWashHeader carWash={carWash} businessHours={data.businessHours} />
+      <main className="container-site grid flex-1 gap-6 py-6 pb-28 lg:pb-10 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start lg:gap-10 lg:py-10">
         <section
+          id="reservar"
           aria-label={copy.bookingCard.title}
-          className="rounded-card border border-line bg-white p-5 shadow-raised lg:sticky lg:top-24 lg:order-2 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+          className="rounded-card border border-line bg-white p-5 shadow-raised scroll-mt-4 lg:sticky lg:top-24 lg:order-2 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
         >
           {carWash.acceptingBookings ? (
             <BookingFlow slug={slug} data={data} />
@@ -191,9 +193,10 @@ async function CarWashContent({ slug }: { slug: string }) {
           )}
         </section>
         <div className="lg:order-1">
-          <CarWashInfo carWash={carWash} services={data.services} businessHours={data.businessHours} />
+          <CarWashInfo carWash={carWash} services={data.services} businessHours={data.businessHours} showServices={!carWash.acceptingBookings} />
         </div>
       </main>
+      {carWash.acceptingBookings && <MobileBookingBar services={data.services} />}
       <PublicFooter />
     </>
   );
