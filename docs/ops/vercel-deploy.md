@@ -65,7 +65,7 @@ Dono: `devops` (consulte `docs/api.md` para o contrato das variáveis de ambient
 ## 6. Build na Vercel (Prisma)
 - `postinstall: prisma generate` recria o cliente do Prisma a cada instalação (a Vercel reaproveita cache).
 - A Vercel usa o script `vercel-build`: aplica as migrações (`prisma migrate deploy`) e depois faz o build.
-  As migrações usam `DIRECT_URL` se existir (Neon/Supabase: URL **direta**, sem pooler) e, se não, `DATABASE_URL`.
+  As migrações usam `DIRECT_URL`, ou `DATABASE_URL_UNPOOLED` (criada pela integração Neon da Vercel), ou `DATABASE_URL`, nessa ordem.
 - No Neon: `DATABASE_URL` = URL **com pooler** (host com `-pooler`, `?sslmode=require&pgbouncer=true`);
   `DIRECT_URL` = URL direta (`?sslmode=require`).
 - Nunca rode `prisma/seed.mjs` em produção.
