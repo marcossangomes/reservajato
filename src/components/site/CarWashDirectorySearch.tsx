@@ -401,19 +401,19 @@ export function CarWashDirectorySearch({
   return (
     <>
       <section className="border-b border-line bg-white">
-        <div className="container-site py-10 md:py-14">
+        <div className="container-site py-5 md:py-14">
           <div className="max-w-3xl">
-            <p className="text-xs font-bold uppercase tracking-wider text-brand-700">{hero.badge}</p>
-            <h1 className="mt-3 text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-display">
+            <p className="hidden text-xs font-bold uppercase tracking-wider text-brand-700 sm:block">{hero.badge}</p>
+            <h1 className="text-2xl sm:mt-3 sm:text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-display">
               {hero.headline}
             </h1>
-            <p className="mt-4 max-w-2xl text-lg text-muted sm:text-xl">{hero.subheadline}</p>
+            <p className="mt-4 hidden max-w-2xl text-lg text-muted sm:block sm:text-xl">{hero.subheadline}</p>
 
             <form
               action="/"
               method="get"
               onSubmit={handleFormSubmit}
-              className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-stretch sm:gap-2.5"
+              className="mt-4 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:items-stretch sm:gap-2.5"
             >
               {/* Search input + instant suggestions dropdown */}
               <div
@@ -568,7 +568,7 @@ export function CarWashDirectorySearch({
                   name="city"
                   value={city}
                   onChange={(event) => handleCityChange(event.target.value)}
-                  className="h-12 min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-white px-3.5 text-base text-ink focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:order-1 sm:w-52 sm:flex-none"
+                  className="hidden h-12 min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-white px-3.5 text-base text-ink focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:order-1 sm:block sm:w-52 sm:flex-none"
                 >
                   <option value="">{hero.allCities}</option>
                   {availableCities.map((item) => (
@@ -585,7 +585,7 @@ export function CarWashDirectorySearch({
                   aria-busy={geoStatus === "loading" ? "true" : undefined}
                   aria-pressed={geoStatus === "active" ? "true" : undefined}
                   aria-label={geoStatus === "active" ? hero.nearMeClearLabel : undefined}
-                  className={`inline-flex h-12 min-h-11 shrink-0 items-center justify-center gap-2 rounded-control border px-3.5 text-base font-semibold transition focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-wait disabled:opacity-80 sm:order-3 sm:px-4 ${
+                  className={`inline-flex h-12 min-h-11 w-full shrink-0 items-center sm:w-auto justify-center gap-2 rounded-control border px-3.5 text-base font-semibold transition focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-wait disabled:opacity-80 sm:order-3 sm:px-4 ${
                     geoStatus === "active"
                       ? "border-brand-600 bg-brand-50 text-brand-800 hover:bg-brand-100"
                       : "border-line-strong bg-white text-brand-700 hover:bg-brand-50"
@@ -632,50 +632,7 @@ export function CarWashDirectorySearch({
               </div>
             )}
 
-            {availableCities.length > 0 && (
-              <nav aria-label={hero.cityChipsLabel} className="mt-4 flex flex-wrap gap-2">
-                <Link
-                  href={buildHomeHref(trimmedQuery, "")}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    handleCityChange("");
-                  }}
-                  aria-current={!normalizedCity ? "page" : undefined}
-                  className={`inline-flex min-h-11 items-center rounded-control border px-3.5 py-2 text-sm font-semibold transition ${
-                    !normalizedCity
-                      ? "border-brand-600 bg-brand-50 text-brand-800"
-                      : "border-line-strong bg-white text-ink hover:border-brand-600 hover:bg-brand-50"
-                  }`}
-                >
-                  {hero.allCitiesChip}
-                </Link>
-                {availableCities.map((item) => {
-                  const isActive =
-                    normalizedCity !== "" && normalizeCityKey(item.city) === normalizedCity;
-                  const label = item.state ? `${item.city}/${item.state}` : item.city;
-                  return (
-                    <Link
-                      key={`${item.city}-${item.state ?? ""}`}
-                      href={buildHomeHref(trimmedQuery, item.city)}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        handleCityChange(item.city);
-                      }}
-                      aria-current={isActive ? "page" : undefined}
-                      className={`inline-flex min-h-11 items-center rounded-control border px-3.5 py-2 text-sm font-semibold transition ${
-                        isActive
-                          ? "border-brand-600 bg-brand-50 text-brand-800"
-                          : "border-line-strong bg-white text-ink hover:border-brand-600 hover:bg-brand-50"
-                      }`}
-                    >
-                      {label}
-                    </Link>
-                  );
-                })}
-              </nav>
-            )}
-
-            <p className="mt-4 text-sm text-muted">
+            <p className="mt-4 hidden text-sm text-muted sm:block">
               {hero.partnerPrompt}{" "}
               <Link
                 href="/para-lava-jatos"
@@ -685,7 +642,7 @@ export function CarWashDirectorySearch({
               </Link>
             </p>
 
-            <ul className="mt-6 flex flex-col gap-2 text-slate-800 sm:flex-row sm:flex-wrap sm:gap-x-6">
+            <ul className="mt-6 hidden flex-col gap-2 text-slate-800 sm:flex sm:flex-row sm:flex-wrap sm:gap-x-6">
               {hero.points.map((point) => (
                 <li key={point} className="flex items-center gap-2 font-semibold">
                   <CheckIcon className="shrink-0 text-brand-700" />
@@ -844,9 +801,9 @@ export function CarWashDirectorySearch({
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                         <Link
                           href={`/l/${carWash.slug}`}
-                          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-brand-700 underline-offset-4 hover:text-brand-800 hover:underline"
+                          className={`${buttonClass("secondary", "lg")} min-h-12 w-full sm:w-auto`}
                         >
-                          {directory.bookCta} →
+                          {directory.bookCta}
                         </Link>
                         {fullAddress && (
                           <a
@@ -867,6 +824,49 @@ export function CarWashDirectorySearch({
               })}
             </ul>
           )}
+          {availableCities.length > 0 && (
+              <nav aria-label={hero.cityChipsLabel} className="mt-8 flex flex-wrap gap-2">
+                <Link
+                  href={buildHomeHref(trimmedQuery, "")}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    handleCityChange("");
+                  }}
+                  aria-current={!normalizedCity ? "page" : undefined}
+                  className={`inline-flex min-h-11 items-center rounded-control border px-3.5 py-2 text-sm font-semibold transition ${
+                    !normalizedCity
+                      ? "border-brand-600 bg-brand-50 text-brand-800"
+                      : "border-line-strong bg-white text-ink hover:border-brand-600 hover:bg-brand-50"
+                  }`}
+                >
+                  {hero.allCitiesChip}
+                </Link>
+                {availableCities.map((item) => {
+                  const isActive =
+                    normalizedCity !== "" && normalizeCityKey(item.city) === normalizedCity;
+                  const label = item.state ? `${item.city}/${item.state}` : item.city;
+                  return (
+                    <Link
+                      key={`${item.city}-${item.state ?? ""}`}
+                      href={buildHomeHref(trimmedQuery, item.city)}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        handleCityChange(item.city);
+                      }}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`inline-flex min-h-11 items-center rounded-control border px-3.5 py-2 text-sm font-semibold transition ${
+                        isActive
+                          ? "border-brand-600 bg-brand-50 text-brand-800"
+                          : "border-line-strong bg-white text-ink hover:border-brand-600 hover:bg-brand-50"
+                      }`}
+                    >
+                      {label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
+
         </div>
       </section>
     </>
