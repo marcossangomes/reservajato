@@ -9,7 +9,7 @@ import {
 import { formatDuration, formatPrice } from "@/app/l/[slug]/_lib/format";
 import { copy } from "@/app/l/[slug]/copy";
 import { buttonClass } from "@/components/ui/buttonStyles";
-import { InstagramIcon, MapPinIcon, WhatsappIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, InstagramIcon, MapPinIcon, WhatsappIcon } from "@/components/ui/icons";
 
 function Card({
   title,
@@ -65,7 +65,16 @@ function ServicesSection({ services }: { services: Service[] }) {
 function HoursSection({ hours, timezone }: { hours: PublicBusinessHours[]; timezone: string }) {
   const today = getTodayWeekday(timezone);
   return (
-    <Card title={copy.info.hours}>
+    <section className="rounded-card border border-line bg-white shadow-card">
+      <details className="group">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-card px-5 py-3 sm:px-6 [&::-webkit-details-marker]:hidden">
+          <span className="text-xl font-extrabold">{copy.info.hours}</span>
+          <span className="flex shrink-0 items-center gap-1 text-base font-bold text-brand-800">
+            {copy.hoursToggle}
+            <ChevronDownIcon className="shrink-0 transition-transform group-open:rotate-180" />
+          </span>
+        </summary>
+        <div className="px-5 pb-5 sm:px-6">
       <dl className="flex flex-col gap-1">
         {copy.info.weekdayOrder.map((weekday) => {
           const rule = hours.find((item) => item.weekday === weekday);
@@ -93,7 +102,9 @@ function HoursSection({ hours, timezone }: { hours: PublicBusinessHours[]; timez
           );
         })}
       </dl>
-    </Card>
+        </div>
+      </details>
+    </section>
   );
 }
 
@@ -151,17 +162,20 @@ export function CarWashInfo({
   carWash,
   services,
   businessHours,
+  showServices = false,
 }: {
   carWash: CarWash;
   services: Service[];
   businessHours?: PublicBusinessHours[];
+  /** Services already appear in the booking flow; list them here only when it is hidden. */
+  showServices?: boolean;
 }) {
   const address = formatAddress(carWash);
   const hours = businessHours ?? carWash.businessHours ?? [];
   return (
     <div className="flex flex-col gap-5">
       {carWash.about && <AboutSection about={carWash.about} />}
-      {services.length > 0 && <ServicesSection services={services} />}
+      {showServices && services.length > 0 && <ServicesSection services={services} />}
       {hours.length > 0 && <HoursSection hours={hours} timezone={carWash.timezone} />}
       {address && <AddressSection address={address} />}
       <ContactSection carWash={carWash} />

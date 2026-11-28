@@ -48,6 +48,19 @@ export const copy = {
     shift: (opensAt: string, closesAt: string) => `${opensAt}–${closesAt}`,
     shiftSeparator: " · ",
   },
+  openStatus: {
+    open: (closesAt: string) => `Aberto agora · fecha às ${closesAt}`,
+    closedOpensToday: (opensAt: string) => `Fechado · abre às ${opensAt}`,
+    closedOpensTomorrow: (opensAt: string) => `Fechado · abre amanhã às ${opensAt}`,
+    closedOpensOn: (weekday: string, opensAt: string) => `Fechado · abre ${weekday} às ${opensAt}`,
+    closedNoSchedule: "Fechado",
+  },
+  hoursToggle: "Ver todos os horários",
+  stickyBar: {
+    from: (price: string) => `A partir de ${price}`,
+    cta: "Reservar horário",
+    ctaLabel: "Ir para a reserva: escolher serviço, dia e horário",
+  },
   bookingCard: {
     title: "Agende seu horário",
     minLeadTime: "Reservas com pelo menos 1 hora de antecedência.",
