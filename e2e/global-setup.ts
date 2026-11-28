@@ -12,9 +12,12 @@ import {
   OWNER_EMAIL,
   OWNER_PASSWORD,
   NOT_READY_SLUG,
+  OVERDUE_PENDING_BOOKING_ID,
   OWNER_WHATSAPP,
   PAST_CUSTOMER,
   POLISHING,
+  SECOND_CITY_CAR_WASH_NAME,
+  SECOND_CITY_SLUG,
   SIMPLE_WASH,
   SLUG,
   TIME_ZONE,
@@ -43,6 +46,12 @@ export default async function globalSetup(): Promise<void> {
         name: CAR_WASH_NAME,
         timezone: TIME_ZONE,
         ownerWhatsapp: OWNER_WHATSAPP,
+        addressLine: "Rua das Flores, 123",
+        city: "Campinas",
+        state: "SP",
+        neighborhood: "Cambuí",
+        latitude: -22.9056,
+        longitude: -47.0608,
         owner: { create: { email: OWNER_EMAIL, passwordHash: await hashPassword(OWNER_PASSWORD) } },
         businessHours: {
           create: [1, 2, 3, 4, 5, 6].map((weekday) => ({
@@ -136,6 +145,57 @@ export default async function globalSetup(): Promise<void> {
         priceCents: SIMPLE_WASH.priceCents,
         status: "READY",
         idempotencyKey: randomUUID(),
+      },
+    });
+
+    // US16: an overdue PENDING booking whose confirmation deadline has passed.
+    const overdueCustomer = await db.customer.create({
+      data: { carWashId: carWash.id, name: "Cliente Pendente Vencido", whatsapp: "11977770003" },
+    });
+    const overdueStart = localIso(days.customer, "16:00");
+    await db.booking.create({
+      data: {
+        id: OVERDUE_PENDING_BOOKING_ID,
+        carWashId: carWash.id,
+        serviceId: simpleWash.id,
+        bayId: box1.id,
+        customerId: overdueCustomer.id,
+        customerName: overdueCustomer.name,
+        customerWhatsapp: overdueCustomer.whatsapp,
+        startsAt: new Date(overdueStart),
+        endsAt: addMinutesIso(overdueStart, SIMPLE_WASH.durationMinutes),
+        durationMinutes: SIMPLE_WASH.durationMinutes,
+        priceCents: SIMPLE_WASH.priceCents,
+        status: "PENDING",
+        pendingExpiresAt: new Date(Date.now() - 60_000),
+        idempotencyKey: randomUUID(),
+      },
+    });
+
+    // Second ready CarWash in another city for the home directory city filter.
+    await db.carWash.create({
+      data: {
+        slug: SECOND_CITY_SLUG,
+        name: SECOND_CITY_CAR_WASH_NAME,
+        timezone: TIME_ZONE,
+        ownerWhatsapp: "11999990002",
+        addressLine: "Av. Paulista, 1000",
+        city: "São Paulo",
+        state: "SP",
+        neighborhood: "Moema",
+        latitude: -23.5614,
+        longitude: -46.6559,
+        services: { create: { ...SIMPLE_WASH } },
+        bays: { create: { name: "Box 1" } },
+        businessHours: {
+          create: [1, 2, 3, 4, 5, 6].map((weekday) => ({
+            weekday,
+            opensAt: "08:00",
+            closesAt: "18:00",
+            breakStart: "12:00",
+            breakEnd: "13:00",
+          })),
+        },
       },
     });
 

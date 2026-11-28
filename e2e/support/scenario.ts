@@ -20,6 +20,8 @@ export const E2E_DATABASE_URL = "postgresql://reservajato:dev@localhost:5432/res
 export const TIME_ZONE = "America/Sao_Paulo";
 export const SLUG = "e2e-reservajato";
 export const CAR_WASH_NAME = "Lava-jato E2E";
+export const SECOND_CITY_SLUG = "e2e-sao-paulo";
+export const SECOND_CITY_CAR_WASH_NAME = "Lava-jato Paulista";
 export const OWNER_EMAIL = "owner@e2e-reservajato.test";
 export const OWNER_PASSWORD = "e2e-password-123";
 export const OWNER_WHATSAPP = "11999990000";
@@ -29,6 +31,8 @@ export const PAST_CUSTOMER = "Cliente Passado";
 
 /** Fixed id of the seeded booking that ended 31 days ago: its /reserva link must be expired (US11.4). */
 export const EXPIRED_BOOKING_ID = "e2e-expired-booking";
+/** Fixed id of the seeded PENDING booking whose confirmation deadline has passed (US16). */
+export const OVERDUE_PENDING_BOOKING_ID = "e2e-overdue-pending";
 
 /**
  * Manage token of a booking with the E2E secret: `<id>.<HMAC-SHA256 base64url>` (docs/api.md), with the

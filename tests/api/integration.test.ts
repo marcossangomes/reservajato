@@ -16,6 +16,8 @@ vi.mock("next/server", async (importOriginal) => ({
   connection: async () => {},
 }));
 import "./publicBookings.suite";
+import "./publicDirectory.suite";
+import "./pendingExpiry.suite";
 import "./owner.suite";
 import "./ownerSettings.suite";
 import "./security.suite";

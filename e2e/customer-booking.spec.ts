@@ -11,7 +11,15 @@ import {
   slotButton,
   visibleSlotTimes,
 } from "./support/flows";
-import { CONFLICT_TIME, OWNER_WHATSAPP, PENDING_SUMMARY_HEADING, SIMPLE_WASH, scenarioDays } from "./support/scenario";
+import {
+  CONFLICT_TIME,
+  OVERDUE_PENDING_BOOKING_ID,
+  OWNER_WHATSAPP,
+  PENDING_SUMMARY_HEADING,
+  SIMPLE_WASH,
+  manageTokenFor,
+  scenarioDays,
+} from "./support/scenario";
 
 const days = scenarioDays();
 
@@ -43,6 +51,7 @@ test.describe("US04 / US05 / US06 customer books on the phone", () => {
     await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toBeVisible();
     const summary = page.getByRole("region", { name: "Resumo da reserva" });
     await expect(summary.getByText("Aguardando confirmação do lava-jato")).toBeVisible();
+    await expect(summary.getByText(/O lava-jato precisa confirmar até/)).toBeVisible();
     await expect(summary.getByText(`${SIMPLE_WASH.name} (40 min)`)).toBeVisible();
     await expect(summary.getByText("09:00", { exact: true })).toBeVisible();
     await expect(summary.getByText("R$ 40,00")).toBeVisible();
@@ -128,5 +137,15 @@ test.describe("US05.10 the phone timezone does not change the times", () => {
     await page.getByRole("button", { name: "Reservar" }).click();
     await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toBeVisible();
     await expect(page.getByRole("region", { name: "Resumo da reserva" }).getByText("08:20", { exact: true })).toBeVisible();
+  });
+});
+
+test.describe("US16 expired PENDING booking on /reserva/[token]", () => {
+  test("displays the expired status and reason when confirmation deadline has passed", async ({ page }) => {
+    await page.goto(`/reserva/${manageTokenFor(OVERDUE_PENDING_BOOKING_ID)}`);
+    await expect(page.getByText("Expirada", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("O lava-jato não confirmou a tempo e o horário foi liberado. Você pode fazer uma nova reserva."),
+    ).toBeVisible();
   });
 });
