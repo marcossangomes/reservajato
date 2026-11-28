@@ -1,0 +1,82 @@
+# Passagem de contexto — Reservajato (28/11/2026)
+
+Leia primeiro: `CLAUDE.md` (regras do time, donos de pasta, ciclo, idioma). Este arquivo resume o estado
+atual e o que falta. Escreva em português com o usuário; código em inglês.
+
+## Produto
+Reservajato (antes "Lavajato.app"): SaaS de agendamento online para lava-jatos. Página pública `/l/<slug>`,
+painel do dono `/dashboard`, link privado do cliente `/reserva/<token>`. Sem cobrança por enquanto
+(decisão do usuário). Busca de lava-jatos "perto de mim" foi discutida, ainda não aprovada.
+
+## Onde está no ar
+- Produção: https://www.reservajato.com.br (apex `reservajato.com.br` redireciona 307 para o www) e
+  https://reservajato.vercel.app. Funções em `gru1` (São Paulo), junto do banco.
+- Smoke test feito em produção: cadastro → login → página pública → exclusão de conta OK (banco vazio).
+
+## Contas (tudo do Reservajato usa UM usuário: `marcossangomes`)
+- GitHub: `marcossangomes/reservajato` (privado). Remote `origin` = HTTPS. O repositório
+  `marcosangomes-wq/reservajato` NÃO é usado (só tem "Initial commit").
+- Vercel: time `marcossangomes-projects`, projeto `reservajato`, plano **Hobby** (só cron diário).
+  Login da Vercel ligado ao GitHub `marcossangomes` (o `marcosangomes-wq` saiu do login; o app da Vercel
+  continua instalado nele porque o projeto `diesel-seminovos-md` usa).
+- Banco: Neon `reservajato-db` (gru1, Free, Auth desligado), criado pela integração da Vercel.
+- Domínio: GoDaddy (DNS lá; nameservers domaincontrol.com). E-mail GoDaddy (secureserver) já ativo.
+- Suporte: `suporte@reservajato.com.br` (SUPPORT_EMAIL em `src/app/site.ts`; precisa existir na GoDaddy).
+
+## Variáveis na Vercel (Production; Preview tem segredos próprios)
+`DATABASE_URL` (pooler), `DATABASE_URL_UNPOOLED` (direta, usada nas migrações pelo script `vercel-build`),
+outras `DATABASE_*` da integração, `BOOKING_TOKEN_SECRET` e `CRON_SECRET` (Secret, 64 chars, gerados
+sem exibição e trocados uma vez porque o Grammarly estava ativo no navegador), `APP_BASE_URL` =
+`https://www.reservajato.com.br` (só vale a partir do próximo deploy), `WHATSAPP_PROVIDER=log`.
+Nunca exiba nem grave valores de segredos.
+
+## Pendências (ordem sugerida)
+1. **Push** dos commits locais (troca do e-mail de suporte + este arquivo). O push é bloqueado para
+   agentes (`deny` em `.claude/settings.json`); o usuário roda `git push` num terminal normal (o `!`
+   trava esperando login). O push dispara deploy e ativa o novo `APP_BASE_URL`.
+2. **GoDaddy DNS** (o usuário faz; a GoDaddy bloqueia navegador automatizado):
+   - CNAME `_domainconnect` → voltar para `_domainconnect.gd.domaincontrol.com` (foi editado por engano).
+   - CNAME `www` → `3e50884f2568e0dd.vercel-dns-017.com` (hoje aponta para `@`; funciona, mas o CNAME é o correto).
+   - Criar a caixa `suporte@reservajato.com.br` no e-mail da GoDaddy.
+3. **WhatsApp (Meta)** — usuário JÁ LOGADO na Meta no navegador de automação. Decisão: portfólio e app
+   NOVOS "Reservajato", separados da Itskynet. Passos em `docs/whatsapp-setup.md`:
+   portfólio (nome Reservajato, e-mail suporte@reservajato.com.br) → app tipo WhatsApp → número de teste
+   grátis + celular do usuário como destinatário → 5 templates `reservajato_*` (Utility, pt_BR) →
+   usuário do sistema + token permanente → na Vercel: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
+   `WHATSAPP_TEMPLATE_LANG=pt_BR`, `WHATSAPP_PROVIDER=meta`. Peça confirmação antes de criar recursos,
+   aceitar termos ou cadastrar pagamento. Número real: o usuário precisa de um chip próprio (não temos).
+   Cron de 10 min (lembrete/novas tentativas): cron-job.org chamando
+   `GET /api/internal/notifications/dispatch` com `Authorization: Bearer <CRON_SECRET>` — ao configurar,
+   gere um CRON_SECRET novo e grave nos dois lugares (o atual é Secret e não pode ser lido).
+   Referência útil (outro projeto do usuário, NÃO reutilizar número/app): `~/Workspace/action-plan/forge-bot`
+   (bot WhatsApp da Itskynet: webhook assinado, conversa por botões). Não ler `pin_whatsapp.txt` nem tokens.
+4. **Operação do dia (US15, proposta, aguardando respostas do usuário)**: novos estados Chegou/no box
+   (check-in a partir de 30 min antes), Entregue (baixa, com forma de pagamento só anotada), Não veio
+   (15 min de tolerância), encaixe; "Carro pronto" só após check-in (trava pedida pelo usuário: nunca
+   finalizar carro com horário no futuro). Perguntas abertas: anotar pagamento na baixa? tolerâncias 15/30?
+   encaixe agora?
+5. Texto da tela de cadastro deixar claro que é só para o DONO do lava-jato (cliente nunca cria conta).
+6. Redirect apex 307 → trocar para 308 em Vercel → Domains.
+7. Segurança em aberto (docs/security/owasp-review.md): SEC-09 CSP, SEC-13 npm audit (prisma CLI),
+   SEC-18 seed sem trava de produção, SEC-14 troca/recuperação de senha.
+8. Renomear a pasta local para `~/Workspace/reservajato` por último (copiar a memória em
+   `~/.claude/projects/-home-marcos-Workspace-lavajato-team-agent/memory` para o novo caminho).
+
+## Navegador de automação
+Chromium do Playwright com perfil temporário em
+`/tmp/claude-1000/-home-marcos-Workspace-lavajato-team-agent/8c4b1815-8e20-49f7-bde2-d62f51d1c553/scratchpad/vercel-profile`,
+porta de depuração `127.0.0.1:9222` (`chromium.connectOverCDP`). Está logado em Vercel, GitHub
+(marcossangomes), Google e Meta. Extensões vieram pela sincronização do Google: **Grammarly foi
+desligado** (pode ler campos); outra abre `sound-ultimate.com` sozinha. Ao terminar: fechar o navegador e
+APAGAR esse perfil. GoDaddy bloqueia esse navegador (Akamai) — não tente contornar.
+
+## Armadilhas conhecidas
+- Hook `.claude/hooks/guard.py` bloqueia qualquer comando Bash com o texto `next build`/`npm run build`
+  sem `NEXT_DIST_DIR` (falso positivo ao editar package.json: use o editor). Mudar o guard exige ok do usuário.
+- Builds locais sempre com `NEXT_DIST_DIR=.next-<nome>` e porta própria; a 3000 é do usuário.
+- Banco local: container Docker `reservajato-db` (usuário/senha dev, bancos `reservajato` e
+  `reservajato_test`). Se cair: `docker start reservajato-db`.
+- `.env` não pode ser lido por agentes. Prisma confirma o banco com `npx prisma migrate status`.
+- Vercel pede verificação por e-mail para revelar variáveis: para trocar um valor, apague e recrie.
+- Economia de tokens: QA roda só os testes da mudança (suíte completa antes de release ou se pedido).
+- Último estado dos testes: 326/326 Vitest e 30/30 Playwright (antes da troca do e-mail de suporte).

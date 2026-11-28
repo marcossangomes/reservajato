@@ -5,7 +5,7 @@ endpoint público de leitura da reserva, 404 real para slug inexistente (US09), 
 automática opcional (US10).
 
 1. **Revisão jurídica dos textos de `/privacidade` e `/termos`**: os textos atuais são provisórios (estilo LGPD); precisam de advogado antes de divulgar em escala.
-2. **Trocar o e-mail de suporte provisório `contato@reservajato.com.br`** por um e-mail real e monitorado.
+2. **Trocar o e-mail de suporte provisório `suporte@reservajato.com.br`** por um e-mail real e monitorado.
 3. **Avisos por WhatsApp**: em andamento, ver US14. Pendente fora dela: responder mensagens, chatbot, número próprio por lava-jato, cobrança do custo (pergunta aberta: quem paga as conversas da Meta).
 4. **Remarcar reserva por link**: o cancelamento já existe (US11); falta trocar de horário sem cancelar.
 5. **Expiração de `PENDING`**: evita horário preso quando o dono não age (D2 decidiu não expirar no MVP; reavaliar com dados reais).

@@ -355,7 +355,7 @@ Critérios de aceite:
    são coletados (nome, WhatsApp, placa, modelo), finalidade (só o agendamento), com quem
    são compartilhados (o lava-jato escolhido), por quanto tempo, e como pedir correção ou exclusão
    pelo e-mail de suporte.
-4. O e-mail de suporte provisório é `contato@reservajato.com.br`, em um único lugar do código/texto (fácil de trocar).
+4. O e-mail de suporte provisório é `suporte@reservajato.com.br`, em um único lugar do código/texto (fácil de trocar).
 5. O passo 4 da reserva mostra os avisos exatos: "Sem pagamento antecipado — você paga no local." e
    "Seus dados são usados só para este agendamento.", com link para `/privacidade`.
 6. Os avisos são verdadeiros: não há campo de pagamento, e os dados não são usados em nada além da reserva.
