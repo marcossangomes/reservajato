@@ -136,6 +136,10 @@ Convenções:
 
 ### Público (cliente, sem login)
 
+`GET /api/public/car-washes?q=&city=&lat=&lng=`
+→ `200 { carWashes: [{ slug, name, addressLine, neighborhood, city, state, about, distanceKm, minPriceCents, serviceCount, services: [{ id, name, durationMinutes, priceCents }] }], cities: [{ city, state, count }] }`
+Lista até 24 lava-jatos prontos para receber reservas (`acceptingBookings: true`: ao menos 1 `Service` ativo, 1 `Bay` ativo e 1 `BusinessHours`). `q` (opcional, máx. 80 chars) filtra por nome, `addressLine` (rua/endereço), cidade, bairro, UF ou nome de serviço ativo sem diferenciar acentos/maiúsculas e aceitando múltiplas palavras. `city` (opcional, máx. 80 chars) filtra por cidade exata (sem diferenciar acentos/maiúsculas). `lat` (`[-90, 90]`) e `lng` (`[-180, 180]`) são opcionais e devem ser enviados juntos: se apenas um for informado ou algum estiver fora do intervalo / não numérico, retorna `400 VALIDATION_ERROR` (parâmetros vazios são ignorados). Quando `lat`/`lng` válidos são informados, `distanceKm` traz a distância em km via Haversine arredondada para 1 casa decimal (`null` se o lava-jato não tiver coordenadas) e a lista é ordenada do menor `distanceKm` para o maior (lava-jatos sem coordenadas ficam no fim). Sem `lat`/`lng`, `distanceKm` é `null`. `cities` traz a lista ordenada de cidades com lava-jatos ativos (`{ city, state, count }`).
+
 `GET /api/public/car-washes/{slug}`
 → `200 { carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state, instagram, about, autoConfirmBookings, whatsappNotificationsEnabled, acceptingBookings }, businessHours: [{ weekday, opensAt, closesAt, breakStart, breakEnd }], services: [{ id, name, durationMinutes, priceCents }] }`
 `addressLine`, `neighborhood`, `city`, `state`, `instagram` (handle sem `@`, minúsculas) e `about` são `string | null`.
@@ -162,8 +166,8 @@ Sempre hoje + 14 dias (15 itens). `closed` = sem `BusinessHours` ou `TimeOff` de
 Corpo: `{ serviceId, startsAt, customer: { name, whatsapp }, plate?, carModel?, whatsappOptIn?, idempotencyKey }`
 (`whatsappOptIn`: boolean opcional, padrão `false`; consentimento para avisos por WhatsApp, ver "Avisos por WhatsApp")
 (`whatsapp` só dígitos com DDD, 10–11; `idempotencyKey` obrigatoriamente um UUID, ex. `crypto.randomUUID()`, gerado pelo navegador por tentativa de reserva; outro formato = `400` com `fields.idempotencyKey`).
-→ `201 { booking: { id, status: "PENDING" | "CONFIRMED", startsAt, endsAt, localDate, localTime, bayName, manageToken, service: { name, durationMinutes, priceCents } } }`
-(`status` é `CONFIRMED` se o lava-jato ligou `autoConfirmBookings`). `manageToken` é o segredo do link privado `/reserva/{manageToken}`
+→ `201 { booking: { id, status: "PENDING" | "CONFIRMED", startsAt, endsAt, localDate, localTime, bayName, manageToken, pendingExpiresAt, service: { name, durationMinutes, priceCents } } }`
+(`status` é `CONFIRMED` se o lava-jato ligou `autoConfirmBookings`; nesse caso `pendingExpiresAt` é `null`. Se entrar como `PENDING`, `pendingExpiresAt` é ISO 8601 UTC calculado como `max(createdAt + 30min, min(createdAt + 24h, startsAt - 2h))`). `manageToken` é o segredo do link privado `/reserva/{manageToken}`
 (formato `<id>.<HMAC-SHA256 base64url>`, não adivinhável; HMAC com chave de `BOOKING_TOKEN_SECRET` ou, se ausente, uma chave
 aleatória gerada uma vez e guardada na tabela `app_secret`; nada secreto fica na reserva). A repetição idempotente (200) devolve o MESMO token.
 → mesmo `idempotencyKey` repetido com o mesmo WhatsApp, serviço e horário → `200` com a mesma reserva (US06.5). Se algum dos três
@@ -177,9 +181,10 @@ almoço, passado, fora da granularidade, fora da janela), `400 VALIDATION_ERROR`
 `GET /api/public/bookings/{token}`
 O link expira 30 dias após o fim da reserva (`endsAt`): depois disso o `GET` e o `cancel` respondem `404 NOT_FOUND` e
 `getPublicBooking` devolve `null`. A página `/reserva/{token}` deve tratar isso como "link expirado".
-→ `200 { booking: { id, status, startsAt, endsAt, localDate, localTime, bayName, service: { name, durationMinutes, priceCents }, customer: { name }, carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state }, cancelledBy, whatsappOptIn, canCancel, cancelDeadline } }`
+→ `200 { booking: { id, status, startsAt, endsAt, localDate, localTime, bayName, service: { name, durationMinutes, priceCents }, customer: { name }, carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state }, cancelledBy, pendingExpiresAt, whatsappOptIn, canCancel, cancelDeadline } }`
 → `404 NOT_FOUND` (token inválido). Não expõe WhatsApp, placa nem modelo do cliente.
-`cancelledBy`: `"OWNER" | "CUSTOMER" | null` (`null` se não cancelada).
+`cancelledBy`: `"OWNER" | "CUSTOMER" | "SYSTEM" | null` (`null` se não cancelada; `"SYSTEM"` quando expira por falta de confirmação).
+`pendingExpiresAt`: ISO 8601 UTC ou `null` (`null` para reservas auto-confirmadas ou antigas).
 `cancelDeadline = startsAt - 2h`; `canCancel` = status `PENDING`/`CONFIRMED` e agora < `cancelDeadline`.
 
 `POST /api/public/bookings/{token}/cancel` (sem corpo)
@@ -193,7 +198,7 @@ O link expira 30 dias após o fim da reserva (`endsAt`): depois disso o `GET` e 
 
 #### Avisos por WhatsApp (US14)
 Mensagens (`NotificationKind`): `BOOKING_RECEIVED` (nasce `PENDING`), `BOOKING_CONFIRMED` (dono confirma, ou nasce confirmada com `autoConfirmBookings`),
-`BOOKING_CANCELLED_BY_OWNER`, `CAR_READY`, `REMINDER` (1 h antes; só `CONFIRMED`; só se a reserva foi criada mais de 2 h antes do início).
+`BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED` (reserva `PENDING` expirada por `SYSTEM` após `pendingExpiresAt`, template `lavajato_reserva_expirada`), `CAR_READY`, `REMINDER` (1 h antes; só `CONFIRMED`; só se a reserva foi criada mais de 2 h antes do início).
 Cancelamento pelo cliente não envia. Só envia com `Booking.whatsappOptIn = true` E `CarWash.whatsappNotificationsEnabled = true`; falha de envio nunca afeta a reserva.
 Outbox na tabela `notification` (`UNIQUE(booking_id, kind)`; status `PENDING|SENT|FAILED|SKIPPED`; até 3 tentativas, espera de 5 min e 30 min).
 O aviso é enfileirado na mesma transação da mudança de status e despachado logo depois (`after()`); o cron é a rede de segurança.
@@ -211,11 +216,11 @@ Telefone guardado só com dígitos; enviado como E.164 (`+55` + dígitos). Purga
 Todas as rotas abaixo exigem sessão (`401` sem ela) e só enxergam o `CarWash` do dono (`404` para dados de outro).
 
 `GET /api/owner/bookings?date=YYYY-MM-DD`
-→ `200 { date, pendingCount, bookings: [{ id, status, startsAt, endsAt, localTime, localEndTime, bay: { id, name }, service: { id, name }, customer: { name, whatsapp }, plate, carModel, cancelReason, cancelledBy, whatsappOptIn }] }` (ordenado por início; inclui canceladas).
+→ `200 { date, pendingCount, bookings: [{ id, status, startsAt, endsAt, localTime, localEndTime, bay: { id, name }, service: { id, name }, customer: { name, whatsapp }, plate, carModel, cancelReason, cancelledBy, pendingExpiresAt, whatsappOptIn }] }` (ordenado por início; inclui canceladas; expira `PENDING` vencidas antes de listar).
 `POST /api/owner/bookings/{id}/confirm` · `/ready` · `/cancel` (corpo opcional `{ reason }` no cancel)
-→ `200 { booking }` com o status novo; `409 INVALID_TRANSITION` se a transição não é permitida.
+→ `200 { booking }` com o status novo; `409 INVALID_TRANSITION` se a transição não é permitida (inclusive ao tentar confirmar reserva `PENDING` cujo `pendingExpiresAt` já venceu).
 
-Cada reserva do dono traz também `localDate`, `cancelReason` (`null` se não cancelada) e `cancelledBy` (`"OWNER" | "CUSTOMER" | null`).
+Cada reserva do dono traz também `localDate`, `cancelReason` (`null` se não cancelada), `cancelledBy` (`"OWNER" | "CUSTOMER" | "SYSTEM" | null`) e `pendingExpiresAt` (`string | null`).
 `confirm`: só de `PENDING`; `ready`: só de `CONFIRMED`; `cancel`: de `PENDING`/`CONFIRMED`. O `UPDATE` é
 condicional ao status, então duas abas simultâneas: uma ganha, a outra recebe `409`.
 `confirm` / `ready` / `cancel` devolvem `{ booking }` completo, no mesmo formato de um item da lista acima.
@@ -231,7 +236,7 @@ Retenção de dados (job de manutenção, `src/server/maintenance/purge.ts`):
   (status e horários ficam). O `Customer` sem reserva é apagado. Sessões expiradas e `rate_limit_hit` com mais de 24 h são apagados.
 - Roda de forma oportunista (no máximo 1 vez por hora por instância) e em `GET` ou `POST /api/internal/maintenance` com
   `Authorization: Bearer ${CRON_SECRET}` (compatível com o Vercel Cron) → `200 { purged: { anonymizedBookings,
-  deletedCustomers, deletedSessions, deletedRateLimitHits } }`; `401` com segredo errado; `404` se `CRON_SECRET` não existe.
+  deletedNotifications, deletedCustomers, deletedSessions, deletedRateLimitHits }, expiredPendingBookings }`; `401` com segredo errado; `404` se `CRON_SECRET` não existe. (Também expira reservas `PENDING` com `pendingExpiresAt <= now`).
 - O nome e o WhatsApp mostrados no painel e em `/reserva` vêm da própria reserva (cópia feita na criação); o formulário
   público nunca altera reservas antigas.
 
@@ -244,6 +249,7 @@ Perfil do lava-jato (dados públicos de confiança):
   Endereço é tudo-ou-nada: se `addressLine`, `city` ou `state` vier preenchido, os três são obrigatórios
   (erro no campo que faltou). `instagram` aceita `handle`, `@handle` ou URL `instagram.com/handle`
   (com ou sem `https://`/`www.`, barra final); guarda só o handle em minúsculas (`^[a-z0-9._]{1,30}$`). `about` ≤ 280.
+  Ao salvar endereço completo (`addressLine`, `city`, `state`), o backend tenta geocodificação gratuita best-effort via Nominatim/OpenStreetMap (timeout 2s, desativada em `NODE_ENV=test`); falhas nunca travam nem falham o `PUT`. Se o endereço for limpo (ou alterado sem sucesso no geocoding), `latitude`/`longitude` são zeradas.
 
 Serviços:
 - `GET /api/owner/services` → `{ services: [{ id, name, durationMinutes, priceCents, active }] }`
@@ -280,6 +286,7 @@ Autenticação: `fields` do signup: `carWashName`, `slug`, `email`, `password`, 
 
 Páginas renderizadas no servidor NÃO chamam a própria API por HTTP. Elas importam as funções de
 `src/server/` (somente leitura para o frontend):
+- `listPublicCarWashes({ query?, city?, lat?, lng? })` e `listPublicCities()` (`src/server/public/carWash.ts`) → mesma lista de lava-jatos e cidades do `GET /api/public/car-washes`.
 - `getPublicCarWash(slug)` → mesmo corpo do `GET /api/public/car-washes/{slug}` ou `null`.
 - `getCurrentOwner()` → `{ owner, carWash }` ou `null`, lendo o cookie via `cookies()` de `next/headers`.
 - `getPublicBooking(token)` (`src/server/public/booking.ts`) → mesmo corpo do `GET /api/public/bookings/{token}` ou `null`

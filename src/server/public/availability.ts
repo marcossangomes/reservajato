@@ -1,6 +1,7 @@
 import { getAvailableSlots } from "@/lib/scheduling";
 import type { AvailableSlot, BusinessHoursRule, Weekday } from "@/lib/scheduling";
 import { addDays, localToUtc, toLocalDate, weekdayOf } from "@/lib/scheduling/timezone";
+import { expirePendingBookings } from "@/server/booking/expirePending";
 import { db } from "@/server/db";
 
 /** Minimum notice: no slot starting before `now + MIN_LEAD_MINUTES` is offered or accepted. */
@@ -56,6 +57,7 @@ export async function slotsForDate(
   now: Date,
   options: { ignoreBookings?: boolean } = {},
 ): Promise<AvailableSlot[]> {
+  if (!options.ignoreBookings) await expirePendingBookings(now, carWash.id);
   const from = localToUtc(date, 0, carWash.timezone);
   const to = localToUtc(addDays(date, 1), 0, carWash.timezone);
   const data = await loadAvailabilityData(carWash.id, from, to);
@@ -76,6 +78,7 @@ export type DayStatus = "available" | "closed" | "full";
 
 /** Today plus 14 days with their status for the given service duration. */
 export async function listDays(carWash: CarWashContext, durationMinutes: number, now: Date) {
+  await expirePendingBookings(now, carWash.id);
   const today = toLocalDate(now, carWash.timezone);
   const dates = Array.from({ length: 15 }, (_, index) => addDays(today, index));
   const from = localToUtc(dates[0], 0, carWash.timezone);

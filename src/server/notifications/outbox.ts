@@ -60,6 +60,7 @@ function isStillRelevant(kind: NotificationKind, status: string, startsAt: Date,
     case "BOOKING_CONFIRMED":
       return status === "CONFIRMED";
     case "BOOKING_CANCELLED_BY_OWNER":
+    case "BOOKING_EXPIRED":
       return status === "CANCELLED";
     case "CAR_READY":
       return status === "READY";

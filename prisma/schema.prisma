@@ -23,6 +23,7 @@ enum BookingStatus {
 enum CancelledBy {
   OWNER
   CUSTOMER
+  SYSTEM
 
   @@map("cancelled_by")
 }
@@ -31,6 +32,7 @@ enum NotificationKind {
   BOOKING_RECEIVED
   BOOKING_CONFIRMED
   BOOKING_CANCELLED_BY_OWNER
+  BOOKING_EXPIRED
   CAR_READY
   REMINDER
 
@@ -56,6 +58,8 @@ model CarWash {
   neighborhood                 String?
   city                         String?
   state                        String? // two-letter UF, uppercase
+  latitude                     Float?
+  longitude                    Float?
   instagram                    String? // handle without "@", lowercase
   about                        String?
   autoConfirmBookings          Boolean  @default(false) @map("auto_confirm_bookings")
@@ -187,6 +191,7 @@ model Booking {
   cancelledAt      DateTime?     @map("cancelled_at") @db.Timestamptz(3)
   cancelReason     String?       @map("cancel_reason")
   cancelledBy      CancelledBy?  @map("cancelled_by")
+  pendingExpiresAt DateTime?     @map("pending_expires_at") @db.Timestamptz(3)
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -198,6 +203,7 @@ model Booking {
 
   @@index([bayId, startsAt])
   @@index([carWashId, startsAt])
+  @@index([status, pendingExpiresAt])
   @@map("booking")
 }
 

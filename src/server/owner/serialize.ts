@@ -20,6 +20,7 @@ export function serializeOwnerBooking(booking: OwnerBookingRow, timezone: string
     carModel: booking.carModel,
     cancelReason: booking.cancelReason,
     cancelledBy: booking.cancelledBy,
+    pendingExpiresAt: booking.pendingExpiresAt ? booking.pendingExpiresAt.toISOString() : null,
     whatsappOptIn: booking.whatsappOptIn,
   };
 }

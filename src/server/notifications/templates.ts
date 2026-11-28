@@ -5,6 +5,7 @@ export const TEMPLATE_NAMES: Record<NotificationKind, string> = {
   BOOKING_RECEIVED: "reservajato_reserva_recebida",
   BOOKING_CONFIRMED: "reservajato_reserva_confirmada",
   BOOKING_CANCELLED_BY_OWNER: "reservajato_reserva_cancelada",
+  BOOKING_EXPIRED: "lavajato_reserva_expirada",
   CAR_READY: "reservajato_carro_pronto",
   REMINDER: "reservajato_lembrete",
 };

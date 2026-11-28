@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { parse } from "@/server/http";
 import { phoneSchema } from "@/server/auth/service";
 import type { OwnerSession } from "@/server/auth/session";
+import { geocodeBrazilianAddress } from "@/server/public/geocode";
 
 const BRAZILIAN_STATES = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
@@ -102,6 +103,35 @@ export function getOwnerCarWash({ carWash }: OwnerSession) {
 /** Replaces the whole profile (absent optional fields become null). The slug is never editable. */
 export async function updateOwnerCarWash({ carWash }: OwnerSession, rawBody: unknown) {
   const input = parse(putSchema, rawBody);
+  const normalizedState = input.state?.toUpperCase() ?? null;
+  const addressChanged =
+    input.addressLine !== carWash.addressLine ||
+    input.neighborhood !== carWash.neighborhood ||
+    input.city !== carWash.city ||
+    normalizedState !== carWash.state;
+
+  let latitude = carWash.latitude;
+  let longitude = carWash.longitude;
+
+  if (input.addressLine === null || input.city === null || normalizedState === null) {
+    latitude = null;
+    longitude = null;
+  } else if (addressChanged || latitude === null || longitude === null) {
+    const coords = await geocodeBrazilianAddress({
+      addressLine: input.addressLine,
+      neighborhood: input.neighborhood,
+      city: input.city,
+      state: normalizedState,
+    });
+    if (coords) {
+      latitude = coords.latitude;
+      longitude = coords.longitude;
+    } else if (addressChanged) {
+      latitude = null;
+      longitude = null;
+    }
+  }
+
   const updated = await db.carWash.update({
     where: { id: carWash.id },
     data: {
@@ -110,7 +140,9 @@ export async function updateOwnerCarWash({ carWash }: OwnerSession, rawBody: unk
       addressLine: input.addressLine,
       neighborhood: input.neighborhood,
       city: input.city,
-      state: input.state?.toUpperCase() ?? null,
+      state: normalizedState,
+      latitude,
+      longitude,
       instagram: input.instagram === null ? null : normalizeInstagram(input.instagram),
       about: input.about,
       autoConfirmBookings: input.autoConfirmBookings,

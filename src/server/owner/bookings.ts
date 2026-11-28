@@ -2,6 +2,7 @@ import { z } from "zod";
 import { localDateSchema } from "@/server/dates";
 import { addDays, localToUtc } from "@/lib/scheduling/timezone";
 import { db } from "@/server/db";
+import { expirePendingBookings } from "@/server/booking/expirePending";
 import { enqueueNotification, scheduleDispatch } from "@/server/notifications/outbox";
 import { ApiError, parse } from "@/server/http";
 import type { OwnerSession } from "@/server/auth/session";
@@ -12,6 +13,7 @@ const dateSchema = localDateSchema();
 export async function listDayBookings(session: OwnerSession, rawDate: string | null) {
   const date = parse(z.object({ date: dateSchema }), { date: rawDate ?? undefined }).date;
   const { carWash } = session;
+  await expirePendingBookings(new Date(), carWash.id);
   const from = localToUtc(date, 0, carWash.timezone);
   const to = localToUtc(addDays(date, 1), 0, carWash.timezone);
   const bookings = await db.booking.findMany({
@@ -51,6 +53,7 @@ export async function transitionBooking(
   const { carWash } = session;
   const rule = TRANSITIONS[action];
   const body = action === "cancel" ? parse(cancelBodySchema, rawBody) : undefined;
+  await expirePendingBookings(new Date(), carWash.id);
 
   const NOTICE_KIND = { confirm: "BOOKING_CONFIRMED", ready: "CAR_READY", cancel: "BOOKING_CANCELLED_BY_OWNER" } as const;
   // The status change and its notice are queued together; a failed notice never undoes the change.

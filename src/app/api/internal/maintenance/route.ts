@@ -1,11 +1,14 @@
 import { handle, json } from "@/server/http";
+import { expirePendingBookings } from "@/server/booking/expirePending";
 import { requireCronSecret } from "@/server/internalAuth";
 import { purgeExpiredData } from "@/server/maintenance/purge";
 
 async function run(request: Request) {
   return handle(request, async () => {
     requireCronSecret(request, "maintenance_unauthorized");
-    return json({ purged: await purgeExpiredData(new Date()) });
+    const now = new Date();
+    const expiredPendingBookings = await expirePendingBookings(now);
+    return json({ purged: await purgeExpiredData(now), expiredPendingBookings });
   });
 }
 

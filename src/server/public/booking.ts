@@ -4,6 +4,7 @@ import { toLocalDate, toLocalTime } from "@/lib/scheduling/timezone";
 import { db } from "@/server/db";
 import { ApiError, parse } from "@/server/http";
 import { verifyManageToken } from "@/server/booking/manageToken";
+import { expirePendingBookings } from "@/server/booking/expirePending";
 import { skipPendingNotifications } from "@/server/notifications/outbox";
 import { consumeHit } from "@/server/rateLimit";
 
@@ -46,6 +47,7 @@ function serialize(booking: Row, now: Date) {
       state: booking.carWash.state,
     },
     cancelledBy: booking.cancelledBy,
+    pendingExpiresAt: booking.pendingExpiresAt ? booking.pendingExpiresAt.toISOString() : null,
     whatsappOptIn: booking.whatsappOptIn,
     canCancel: (CANCELLABLE as readonly string[]).includes(booking.status) && now < deadline,
     cancelDeadline: deadline.toISOString(),
@@ -55,8 +57,12 @@ function serialize(booking: Row, now: Date) {
 async function findByToken(token: string, now: Date): Promise<Row | null> {
   const id = await verifyManageToken(token);
   if (!id) return null;
-  const booking = await db.booking.findUnique({ where: { id }, include });
+  let booking = await db.booking.findUnique({ where: { id }, include });
   if (!booking || now.getTime() > booking.endsAt.getTime() + LINK_VALID_AFTER_END_MS) return null;
+  if (booking.status === "PENDING" && booking.pendingExpiresAt && booking.pendingExpiresAt <= now) {
+    await expirePendingBookings(now, booking.carWashId);
+    booking = (await db.booking.findUnique({ where: { id }, include })) ?? booking;
+  }
   return booking;
 }
 

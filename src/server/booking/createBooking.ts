@@ -50,6 +50,18 @@ export const createBookingSchema = z.object({
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 
+const MIN_PENDING_EXPIRY_MS = 30 * 60 * 1000;
+const MAX_PENDING_EXPIRY_MS = 24 * 60 * 60 * 1000;
+const PENDING_CUTOFF_BEFORE_START_MS = 2 * 60 * 60 * 1000;
+
+/** Confirmation deadline for PENDING bookings: max(createdAt + 30m, min(createdAt + 24h, startsAt - 2h)). */
+export function computePendingExpiresAt(createdAt: Date, startsAt: Date): Date {
+  const minExpiry = createdAt.getTime() + MIN_PENDING_EXPIRY_MS;
+  const maxExpiry = createdAt.getTime() + MAX_PENDING_EXPIRY_MS;
+  const beforeStart = startsAt.getTime() - PENDING_CUTOFF_BEFORE_START_MS;
+  return new Date(Math.max(minExpiry, Math.min(maxExpiry, beforeStart)));
+}
+
 const bookingInclude = { bay: true, service: true } as const;
 type BookingWithRelations = Prisma.BookingGetPayload<{ include: typeof bookingInclude }>;
 
@@ -64,6 +76,7 @@ async function serialize(booking: BookingWithRelations, timezone: string) {
     localTime: toLocalTime(booking.startsAt, timezone),
     bayName: booking.bay.name,
     manageToken: manageToken,
+    pendingExpiresAt: booking.pendingExpiresAt ? booking.pendingExpiresAt.toISOString() : null,
     service: {
       name: booking.service.name,
       durationMinutes: booking.durationMinutes,
@@ -215,6 +228,7 @@ async function placeBooking(
               priceCents: service.priceCents,
               status: carWash.autoConfirmBookings ? "CONFIRMED" : "PENDING",
               confirmedAt: carWash.autoConfirmBookings ? new Date() : null,
+              pendingExpiresAt: carWash.autoConfirmBookings ? null : computePendingExpiresAt(now, slot.startsAt),
               idempotencyKey: input.idempotencyKey,
               plate: input.plate ?? null,
               carModel: input.carModel ?? null,

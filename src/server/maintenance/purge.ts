@@ -1,3 +1,4 @@
+import { expirePendingBookings } from "@/server/booking/expirePending";
 import { db } from "@/server/db";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,7 +17,8 @@ export interface PurgeResult {
 }
 
 /**
- * Retention job (LGPD). Idempotent and safe to run concurrently:
+ * Retention job (LGPD) and pending-booking expiry sweep. Idempotent and safe to run concurrently:
+ * - overdue PENDING bookings are expired to CANCELLED (`cancelledBy: SYSTEM`);
  * - bookings that started more than 12 months ago lose name, WhatsApp, plate, car model and cancel reason (status
  *   and times stay for metrics);
  * - customers without any booking left are deleted (a one-day grace protects a customer that is
@@ -24,6 +26,7 @@ export interface PurgeResult {
  * - expired sessions and rate-limit rows older than 24 h are deleted.
  */
 export async function purgeExpiredData(now: Date): Promise<PurgeResult> {
+  await expirePendingBookings(now);
   const bookingCutoff = new Date(now.getTime() - BOOKING_RETENTION_DAYS * DAY_MS);
   // Notices of bookings about to be anonymized go first (they reference a phone number indirectly).
   const notifications = await db.notification.deleteMany({
