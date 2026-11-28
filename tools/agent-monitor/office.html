@@ -64,15 +64,15 @@
   .table { position:absolute; left:82.5%; top:27%; width:16%; height:16%; transform:translate(-50%,-50%); border-radius:50%; background:#4a3a7a; border:2px solid #6b56a8; }
   .whiteboard { position:absolute; left:82.5%; top:10%; width:20%; height:5%; transform:translateX(-50%); background:#e7eefc; border-radius:4px; color:#0b1530; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; }
 
-  .agent { position:absolute; transform:translate(-50%,-60%); transition: left var(--dur,1.2s) linear, top var(--dur,1.2s) linear, opacity .6s; z-index:5; text-align:center; width:0; }
+  .agent { position:absolute; transform:translate(-50%,-60%); transition: opacity .6s; z-index:5; text-align:center; width:0; }
   .agent .body { position:relative; display:inline-block; }
   .agent .head { width:clamp(34px,4vw,54px); filter:drop-shadow(0 5px 5px rgba(0,0,0,.45)); }
   .agent .head svg { width:100%; height:auto; display:block; overflow:visible; }
   .fig .leg, .fig .arm-l, .fig .arm-r { transform-box:fill-box; transform-origin:50% 0; }
-  .agent.walking .fig .leg-l { animation: legL .45s ease-in-out infinite; }
-  .agent.walking .fig .leg-r { animation: legR .45s ease-in-out infinite; }
-  .agent.walking .fig .arm-l { animation: legR .45s ease-in-out infinite; }
-  .agent.walking .fig .arm-r { animation: legL .45s ease-in-out infinite; }
+  .agent.walking .fig .leg-l { animation: legL .5s ease-in-out infinite; }
+  .agent.walking .fig .leg-r { animation: legR .5s ease-in-out infinite; }
+  .agent.walking .fig .arm-l { animation: legR .5s ease-in-out infinite; }
+  .agent.walking .fig .arm-r { animation: legL .5s ease-in-out infinite; }
   .agent.typing .fig .arm-l { animation: tap .35s ease-in-out infinite; }
   .agent.typing .fig .arm-r { animation: tap .35s ease-in-out infinite .17s; }
   .agent.resting .fig { transform:rotate(-8deg); transform-origin:50% 90%; }
@@ -85,7 +85,9 @@
   .agent .mood { position:absolute; right:-10px; bottom:-4px; font-size:14px; }
   .agent .carry { position:absolute; left:-14px; top:-6px; font-size:15px; display:none; }
   .agent.carrying .carry { display:block; }
-  .agent.walking .head { animation: walk .45s ease-in-out infinite; }
+  .agent.walking .head { animation: walk .5s ease-in-out infinite; }
+  .agent:not(.walking) .head { animation: breathe 3.2s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform:translateY(0) scaleY(1) } 50% { transform:translateY(-1px) scaleY(1.015) } }
   .agent.offline .head { filter:grayscale(.8) drop-shadow(0 5px 5px rgba(0,0,0,.45)); }
   .agent.typing .head { animation: type 1s ease-in-out infinite; }
   .agent.offline { opacity:.4; }
@@ -119,7 +121,7 @@
   .log div { padding:3px 0; border-bottom:1px dashed #22355f; }
   .log .t { color:var(--muted); margin-right:5px; font-variant-numeric:tabular-nums; }
 
-  @keyframes walk { 0%,100% { transform:translateY(0) rotate(-4deg) } 50% { transform:translateY(-5px) rotate(4deg) } }
+  @keyframes walk { 0%,100% { transform:translateY(0) rotate(-3deg) } 25% { transform:translateY(-3px) rotate(0) } 50% { transform:translateY(0) rotate(3deg) } 75% { transform:translateY(-3px) rotate(0) } }
   @keyframes type { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-2px) } }
   @keyframes zz { 0% { opacity:0; transform:translate(0,6px) } 40% { opacity:1 } 100% { opacity:0; transform:translate(8px,-10px) } }
   @media (prefers-reduced-motion: reduce) { .agent { transition:none } * { animation:none !important } }
@@ -278,63 +280,107 @@ function build() {
         <div class="head"><span class="face">${figure(m.id)}</span></div><span class="mood" id="md-${m.id}"></span></div>
       <div><span class="name">${m.name}</span></div>
     </div>`).join("");
+  TEAM.forEach((m, i) => { mover[m.id] = { x: DOOR[i].x, y: DOOR[i].y, path: [], goal: null, cls: ["offline"], left: false }; });
   $("rows").innerHTML = TEAM.map((m) => `
     <div class="row"><div class="av" style="--c:${m.color};background:none">${figure(m.id)}</div>
       <div><div class="nm">${m.name}</div><div class="dg" id="dg-${m.id}">—</div><div class="bar"><i id="sb-${m.id}"></i></div></div>
       <div class="st" id="st-${m.id}">fora</div></div>`).join("");
 }
 
-const override = {};          // id -> { pos, until, cls } for temporary walks (delivering, meeting)
-const pos = {};               // current target, to detect movement
-
+// ---------- movement engine (requestAnimationFrame, constant speed, corridor routing) ----------
+const SPEED = 11;                 // % of the stage per second
 const CORRIDOR_Y = 62.5;
 const zoneOf = (pt) => (pt.y < 58 && pt.x < 66 ? "work" : pt.y < 48 && pt.x >= 66 ? "meet" : "low");
-function place(id, target, extraCls = []) {
-  const el = $(`ag-${id}`);
-  const prev = pos[id];
-  for (const c of ["typing", "resting", "offline", "carrying", "coffee", "sitting", "raining"]) el.classList.toggle(c, extraCls.includes(c));
-  el.classList.toggle("edge-r", target.x > 72); el.classList.toggle("edge-l", target.x < 18);
-  if (prev && Math.abs(prev.x - target.x) < 0.5 && Math.abs(prev.y - target.y) < 0.5) return;
-  pos[id] = target;
-  // Walk through the corridor when changing area, so nobody crosses desks.
-  const path = !prev ? [target]
-    : zoneOf(prev) === zoneOf(target) ? [target]
-    : [{ x: prev.x, y: CORRIDOR_Y }, { x: target.x, y: CORRIDOR_Y }, target];
-  clearTimeout(el._w); (el._steps || []).forEach(clearTimeout); el._steps = [];
-  let from = prev || target, t = 0;
-  el.classList.add("walking");
-  for (const step of path) {
-    const dist = Math.hypot(step.x - from.x, step.y - from.y);
-    const dur = Math.max(0.35, dist / 22); // seconds, ~constant speed
-    const goingLeft = step.x < from.x - 0.3;
-    el._steps.push(setTimeout(() => { el.style.setProperty("--dur", `${dur}s`); el.classList.toggle("left", goingLeft); el.style.left = `${step.x}%`; el.style.top = `${step.y}%`; }, t * 1000));
-    t += dur; from = step;
+const AREAS = {
+  copa: { x: [7, 29], y: [72, 90] },
+  lounge: { x: [40, 62], y: [72, 90] },
+  board: { x: [74, 90], y: [40, 44] },
+};
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (area) => ({ x: rnd(...AREAS[area].x), y: rnd(...AREAS[area].y) });
+const mover = {};   // id -> { x, y, path, goal, cls, left }
+const pos = {};     // last goal per agent (used to find where someone is)
+const override = {}; // id -> { goal, cls, holdMs, arrivedAt }
+const wander = {};   // id -> { at, goal, cls }
+
+function routeTo(m, goal) {
+  const from = m.path.length ? m.path[m.path.length - 1] : { x: m.x, y: m.y };
+  if (zoneOf({ x: m.x, y: m.y }) === zoneOf(goal)) return [goal];
+  return [{ x: m.x, y: CORRIDOR_Y }, { x: goal.x, y: CORRIDOR_Y }, goal];
+}
+function setGoal(id, goal, cls) {
+  const m = mover[id];
+  m.cls = cls;
+  pos[id] = goal;
+  if (m.goal && Math.hypot(m.goal.x - goal.x, m.goal.y - goal.y) < 0.6) return;
+  m.goal = goal;
+  m.path = routeTo(m, goal);
+}
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.25, (now - last) / 1000); last = now; // tolerate slow frames without slowing down the walk
+  for (const id of IDS) {
+    const m = mover[id]; if (!m) continue;
+    const el = $(`ag-${id}`);
+    if (m.path.length) {
+      const t = m.path[0];
+      const dx = t.x - m.x, dy = t.y - m.y, d = Math.hypot(dx, dy);
+      const step = SPEED * dt * (d < 2 ? 0.6 + 0.4 * (d / 2) : 1); // slow down a bit when arriving
+      if (d <= step) { m.x = t.x; m.y = t.y; m.path.shift(); }
+      else { m.x += (dx / d) * step; m.y += (dy / d) * step; }
+      if (Math.abs(dx) > 0.2) m.left = dx < 0;
+    }
+    const walking = m.path.length > 0;
+    el.style.left = `${m.x}%`; el.style.top = `${m.y}%`;
+    el.style.zIndex = String(5 + Math.round(m.y));
+    el.classList.toggle("walking", walking);
+    el.classList.toggle("left", m.left);
+    for (const c of ["typing", "resting", "offline", "carrying", "coffee", "sitting", "raining"]) {
+      el.classList.toggle(c, (m.cls || []).includes(c) && (!walking || c === "carrying" || c === "raining" || c === "offline"));
+    }
+    el.classList.toggle("edge-r", m.x > 72); el.classList.toggle("edge-l", m.x < 18);
+    const ov = override[id];
+    if (ov && !walking && !ov.arrivedAt && Math.hypot(m.x - ov.goal.x, m.y - ov.goal.y) < 0.6) ov.arrivedAt = Date.now();
   }
-  el._w = setTimeout(() => el.classList.remove("walking"), t * 1000 + 50);
+  requestAnimationFrame(tick);
 }
 
 function meetingGroup(now) {
-  const recent = state.chat.filter((m) => now - Date.parse(m.at) < 45000 && IDS.includes(m.from));
-  const talkers = [...new Set(recent.map((m) => m.from))];
+  const recent = state.chat.filter((m) => now - Date.parse(m.at) < 40000 && IDS.includes(m.from));
+  const talkers = [...new Set(recent.map((m) => m.from))].sort();
   return talkers.length >= 2 ? talkers : [];
+}
+
+// Idle agents don't stand still: every few seconds they stroll somewhere plausible.
+function idleGoal(id, status, now) {
+  const w = wander[id];
+  if (w && w.status === status && now < w.at) return w;
+  const r = Math.random();
+  const next = status === "idle"
+    ? (r < 0.7 ? { goal: pick("copa"), cls: ["coffee"] } : r < 0.85 ? { goal: pick("board"), cls: [] } : { goal: pick("lounge"), cls: [] })
+    : (r < 0.65 ? { goal: pick("lounge"), cls: ["resting"] } : r < 0.9 ? { goal: pick("copa"), cls: ["coffee"] } : { goal: pick("board"), cls: [] });
+  wander[id] = { ...next, status, at: now + rnd(7000, 15000) };
+  return wander[id];
 }
 
 function render() {
   const now = Date.now();
   const meeting = meetingGroup(now);
-  let active = 0, ci = 0, si = 0, di = 0, mi = 0;
+  let active = 0, di = 0;
   for (const m of TEAM) {
     const s = memberStats(m.id, now);
     if (s.status === "active") active++;
-    const ov = override[m.id] && override[m.id].until > now ? override[m.id] : null;
     let label = s.status;
     const rain = s.recentErrors > 0 && s.status !== "offline" ? ["raining"] : [];
-    if (ov) place(m.id, ov.pos, [...ov.cls, ...rain]);
-    else if (meeting.includes(m.id)) { place(m.id, MEET[mi++ % MEET.length], ["sitting", ...rain]); label = "meeting"; }
-    else if (s.status === "active" || s.status === "waiting") place(m.id, SEAT(m.id), s.status === "active" ? ["typing", "sitting", ...rain] : ["sitting", ...rain]);
-    else if (s.status === "done") place(m.id, SOFA[si++ % SOFA.length], ["resting", ...rain]);
-    else if (s.status === "idle") place(m.id, COPA[ci++ % COPA.length], ["coffee", ...rain]);
-    else place(m.id, DOOR[di++ % DOOR.length], ["offline"]);
+    const ov = override[m.id];
+    if (ov && (!ov.arrivedAt || now - ov.arrivedAt < ov.holdMs)) setGoal(m.id, ov.goal, [...ov.cls, ...rain]);
+    else {
+      if (ov) delete override[m.id];
+      if (meeting.includes(m.id)) { setGoal(m.id, MEET[meeting.indexOf(m.id) % MEET.length], ["sitting", ...rain]); label = "meeting"; }
+      else if (s.status === "active" || s.status === "waiting") setGoal(m.id, SEAT(m.id), s.status === "active" ? ["typing", "sitting", ...rain] : ["sitting", ...rain]);
+      else if (s.status === "done" || s.status === "idle") { const w = idleGoal(m.id, s.status, now); setGoal(m.id, w.goal, [...w.cls, ...rain]); }
+      else setGoal(m.id, DOOR[di++ % DOOR.length], ["offline"]);
+    }
     $(`desk-${m.id}`).classList.toggle("busy", s.status === "active");
     $(`md-${m.id}`).textContent = s.status === "offline" ? "" : s.status === "done" && s.stress < 25 ? "😎" : MOODS.find(([t]) => s.stress >= t)[1];
     $(`st-${m.id}`).textContent = LABELS[label] || label;
@@ -351,11 +397,13 @@ function say(msg) {
   const bb = $(`bb-${msg.from}`);
   bb.innerHTML = esc(msg.text.length > 160 ? msg.text.slice(0, 159) + "…" : msg.text).replace(/@([a-z]+)/g, "<b>@$1</b>");
   bb.classList.add("show");
-  clearTimeout(bubbleTimers[msg.from]); bubbleTimers[msg.from] = setTimeout(() => bb.classList.remove("show"), 8000);
-  // Walk to the first mentioned teammate with an envelope, then come back (render() resumes the normal spot).
+  clearTimeout(bubbleTimers[msg.from]); bubbleTimers[msg.from] = setTimeout(() => bb.classList.remove("show"), 9000);
+  // Walk to the first mentioned teammate with an envelope, wait a moment there, then go back.
   const to = (msg.mentions || []).find((m) => IDS.includes(m) && m !== msg.from);
-  if (to && pos[to]) {
-    override[msg.from] = { pos: { x: Math.min(92, Math.max(6, pos[to].x + (pos[to].x > 80 ? -5 : 4))), y: pos[to].y + 2 }, until: Date.now() + 4500, cls: ["carrying"] };
+  const target = to && (mover[to] ? { x: mover[to].x, y: mover[to].y } : pos[to]);
+  if (target) {
+    const goal = { x: Math.min(92, Math.max(6, target.x + (target.x > 80 ? -5 : 4))), y: Math.min(92, target.y + 2) };
+    override[msg.from] = { goal, cls: ["carrying"], holdMs: 1800, arrivedAt: null };
     render();
   }
 }
@@ -413,8 +461,9 @@ async function board() {
   } catch {}
 }
 build(); connect(); autopilot(false); sky(); board();
+requestAnimationFrame(tick);
 setInterval(sky, 60000); setInterval(board, 8000);
-setInterval(render, 2000); setInterval(() => autopilot(false), 5000);
+setInterval(render, 1000); setInterval(() => autopilot(false), 5000);
 </script>
 </body>
 </html>
