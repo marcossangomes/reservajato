@@ -1,7 +1,7 @@
 /**
  * Integration tests of owner sign-up and settings rules: US01.1-3 and US01.6 (API), US02.2,
  * US02.3, US02.6, US03.2, US03.7 and US07.8. Loaded by tests/api/integration.test.ts.
- * Contract: docs/api.md. Skipped when DATABASE_URL does not point to lavajato_test.
+ * Contract: docs/api.md. Skipped when DATABASE_URL does not point to reservajato_test.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createP8CarWash, insertBooking, type P8CarWash } from "./helpers/p8CarWash";
@@ -43,7 +43,7 @@ function validSignup(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe.skipIf(!isTestDatabaseConfigured())("owner sign-up and settings (lavajato_test database)", () => {
+describe.skipIf(!isTestDatabaseConfigured())("owner sign-up and settings (reservajato_test database)", () => {
   beforeEach(async () => {
     await resetDatabase();
     freezeNow(TUESDAY_DEC_1, "09:00");

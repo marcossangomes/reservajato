@@ -18,7 +18,7 @@ const optionalText = z
   .optional()
   .transform((value) => (value == null || value.trim() === "" ? null : value.trim()));
 
-const INSTAGRAM_ERROR = "Informe um usuário do Instagram válido (ex.: lavajatodojoao).";
+const INSTAGRAM_ERROR = "Informe um usuário do Instagram válido (ex.: lavagemdojoao).";
 
 const putSchema = z
   .object({

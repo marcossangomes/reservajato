@@ -19,7 +19,7 @@ const profile = {
   neighborhood: "Vila Mariana",
   city: "São Paulo",
   state: "SP",
-  instagram: "lavajatodojoao",
+  instagram: "lavagemdojoao",
   whatsappNotificationsEnabled: true,
   about:
     "Lavagem completa e polimento com produtos de qualidade. Atendimento com hora marcada, sem fila.",

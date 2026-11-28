@@ -12,7 +12,7 @@ export function PublicFooter() {
       <div className="container-site flex flex-col items-center justify-between gap-1 py-3 sm:flex-row">
         <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-xs text-muted hover:text-ink">
           <LogoMark size={16} />
-          {copy.footer.poweredBy} Lavajato.app
+          {copy.footer.poweredBy} Reservajato
         </Link>
         <nav className="flex gap-3">
           <Link href="/privacidade" className={linkClass}>

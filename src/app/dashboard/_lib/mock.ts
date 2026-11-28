@@ -244,7 +244,7 @@ let profile: CarWashProfile = {
   neighborhood: "Vila Mariana",
   city: "São Paulo",
   state: "SP",
-  instagram: "lavajatodojoao",
+  instagram: "lavagemdojoao",
   about: "Lavagem e estética automotiva com atendimento rápido e capricho.",
 };
 

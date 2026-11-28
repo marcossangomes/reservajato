@@ -15,7 +15,7 @@ A página mostra poucas avaliações e nota baixa. As reclamações encontradas:
 
 ## Falhas típicas e como evitamos
 
-| Falha típica | Como o Lavajato.app evita |
+| Falha típica | Como o Reservajato evita |
 |---|---|
 | Mostrar/aceitar horário com lava-jato fechado | Slots calculados no servidor a partir de `BusinessHours`, `break` e `TimeOff`; a API revalida e rejeita (US03, US05, US06) |
 | Serviço longo que não cabe antes do almoço/fechamento | A duração do `Service` define o slot; polimento de 180 min só aparece se terminar antes de 12:00 ou 18:00 (US05) |

@@ -59,7 +59,7 @@
       "Bash(NEXT_DIST_DIR=* npx next *)",
       "Bash(curl * http://localhost:*)",
       "Bash(curl http://localhost:*)",
-      "Bash(docker start lavajato-db)",
+      "Bash(docker start reservajato-db)",
       "Bash(docker ps*)",
       "Bash(lsof -ti tcp:*)"
     ],

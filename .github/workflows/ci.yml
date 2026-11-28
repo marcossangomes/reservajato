@@ -18,19 +18,19 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: lavajato
+          POSTGRES_USER: reservajato
           POSTGRES_PASSWORD: dev
-          POSTGRES_DB: lavajato_test
+          POSTGRES_DB: reservajato_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U lavajato -d lavajato_test"
+          --health-cmd="pg_isready -U reservajato -d reservajato_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
 
     env:
-      DATABASE_URL: postgresql://lavajato:dev@localhost:5432/lavajato_test?schema=public
+      DATABASE_URL: postgresql://reservajato:dev@localhost:5432/reservajato_test?schema=public
       BOOKING_TOKEN_SECRET: ci-only-test-secret-with-at-least-32-chars
       NEXT_PUBLIC_USE_MOCK_API: "0"
 

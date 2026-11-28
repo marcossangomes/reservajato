@@ -9,7 +9,7 @@ enviar de verdade pela API oficial da Meta (WhatsApp Cloud API).
    negócio**. É obrigatória para enviar para números reais em escala.
 2. Em **developers.facebook.com**, crie um app do tipo **Business** e adicione o produto **WhatsApp**.
    A Meta oferece um **número de teste grátis**, que envia para até 5 números cadastrados.
-3. Em *WhatsApp → API Setup*, adicione o número central do Lavajato.app. Ele **não pode estar em uso**
+3. Em *WhatsApp → API Setup*, adicione o número central do Reservajato. Ele **não pode estar em uso**
    no app WhatsApp comum. Anote o **Phone number ID**, que vai em `WHATSAPP_PHONE_NUMBER_ID`.
 4. Em *Business Settings → System Users*, crie um usuário de sistema e dê a ele acesso ao app e à
    conta do WhatsApp Business. Gere um **token permanente** com as permissões
@@ -22,15 +22,15 @@ rodapé ou botões). Variáveis, sempre nesta ordem:
 - `{{1}}`: primeiro nome (ex.: Maria)
 - `{{2}}`: nome do lava-jato (ex.: Lava-Jato do João)
 - `{{3}}`: data e hora (ex.: 28/11 às 09:00)
-- `{{4}}`: link da reserva (ex.: https://lavajato.app/reserva/abc)
+- `{{4}}`: link da reserva (ex.: https://reservajato.com.br/reserva/abc)
 
 | Nome do template | Corpo |
 |---|---|
-| `lavajato_reserva_recebida` | Olá, {{1}}! Recebemos seu pedido de reserva no {{2}} para {{3}}. Assim que o lava-jato confirmar, avisamos por aqui. Acompanhe, altere ou cancele em: {{4}} Para parar de receber avisos, desative no mesmo link. |
-| `lavajato_reserva_confirmada` | Olá, {{1}}! Sua reserva no {{2}} está confirmada para {{3}}. Detalhes e cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
-| `lavajato_reserva_cancelada` | Olá, {{1}}. Infelizmente o {{2}} precisou cancelar sua reserva de {{3}}. Veja os detalhes em: {{4}} Se quiser, faça uma nova reserva pelo mesmo link do lava-jato. |
-| `lavajato_carro_pronto` | Olá, {{1}}! Seu carro está pronto no {{2}} (reserva de {{3}}). Pode vir buscar. Detalhes em: {{4}} Para parar de receber avisos, desative no mesmo link. |
-| `lavajato_lembrete` | Olá, {{1}}! Lembrete: sua reserva no {{2}} é hoje, {{3}}, daqui a cerca de 1 hora. Detalhes ou cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
+| `reservajato_reserva_recebida` | Olá, {{1}}! Recebemos seu pedido de reserva no {{2}} para {{3}}. Assim que o lava-jato confirmar, avisamos por aqui. Acompanhe, altere ou cancele em: {{4}} Para parar de receber avisos, desative no mesmo link. |
+| `reservajato_reserva_confirmada` | Olá, {{1}}! Sua reserva no {{2}} está confirmada para {{3}}. Detalhes e cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
+| `reservajato_reserva_cancelada` | Olá, {{1}}. Infelizmente o {{2}} precisou cancelar sua reserva de {{3}}. Veja os detalhes em: {{4}} Se quiser, faça uma nova reserva pelo mesmo link do lava-jato. |
+| `reservajato_carro_pronto` | Olá, {{1}}! Seu carro está pronto no {{2}} (reserva de {{3}}). Pode vir buscar. Detalhes em: {{4}} Para parar de receber avisos, desative no mesmo link. |
+| `reservajato_lembrete` | Olá, {{1}}! Lembrete: sua reserva no {{2}} é hoje, {{3}}, daqui a cerca de 1 hora. Detalhes ou cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 
 A Meta não aceita variável no começo nem no fim do corpo; por isso todos terminam com uma frase fixa.
 Se a Meta pedir ajuste no texto, mantenha as 4 variáveis na mesma ordem. Os nomes dos templates
@@ -43,15 +43,19 @@ estão em `src/server/notifications/templates.ts`.
 | `WHATSAPP_ACCESS_TOKEN` | o token permanente do passo 1.4 |
 | `WHATSAPP_PHONE_NUMBER_ID` | o ID do passo 1.3 |
 | `WHATSAPP_TEMPLATE_LANG` | `pt_BR` |
-| `APP_BASE_URL` | o domínio público, ex.: `https://lavajato.app` (monta o link da reserva) |
+| `APP_BASE_URL` | o domínio público, ex.: `https://reservajato.com.br` (monta o link da reserva) |
 | `CRON_SECRET` | já existe; protege os endpoints internos |
 
 ## 4. Agendamento (lembrete de 1 h e novas tentativas)
 O endpoint `GET /api/internal/notifications/dispatch` (header `Authorization: Bearer <CRON_SECRET>`)
-precisa rodar **a cada 10 minutos**. O `vercel.json` já pede `*/10 * * * *`, o que exige o
-**plano Pro** da Vercel. **No plano Hobby o deploy falha** com esse cron: nesse caso, tire a
-entrada do `vercel.json` e use um agendador externo gratuito (ex.: cron-job.org) chamando o endpoint.
+precisa rodar **a cada 10 minutos**. Como usamos o **plano Hobby (grátis)** da Vercel, que só aceita
+cron 1x/dia, o `vercel.json` chama esse endpoint só 1x/dia como rede de segurança. O de 10 em 10
+minutos fica num agendador externo gratuito:
+1. Crie uma conta em **cron-job.org** (grátis).
+2. Novo cronjob: URL `https://<seu-domínio>/api/internal/notifications/dispatch`, a cada 10 minutos.
+3. Em *Advanced → Headers*, adicione `Authorization` = `Bearer <o mesmo valor de CRON_SECRET da Vercel>`.
+4. Salve e use "Test run": a resposta deve ser 200 com `{"dispatched":{...}}`. 401 = segredo errado.
 
 ## 5. Custo
 A Meta cobra por conversa iniciada pela empresa (categoria Utility). Ainda está em aberto quem paga
-esse custo, o Lavajato.app ou o lava-jato (pergunta aberta na US14).
+esse custo, o Reservajato ou o lava-jato (pergunta aberta na US14).

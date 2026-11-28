@@ -26,7 +26,7 @@ test.describe("US01.4 / US01.5 owner login", () => {
     await page.goto("/entrar");
     for (const [email, password] of [
       [OWNER_EMAIL, "wrong-password"],
-      ["nobody@e2e-lavajato.test", "wrong-password"],
+      ["nobody@e2e-reservajato.test", "wrong-password"],
     ]) {
       await page.getByLabel("E-mail").fill(email);
       await page.getByLabel("Senha").fill(password);

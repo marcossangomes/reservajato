@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Feedback sensors for the Lavajato.app agent team (harness).
+"""Feedback sensors for the Reservajato agent team (harness).
 
 - PostToolUse (Edit/Write): lint the edited .ts/.tsx/.mjs file right away; on errors, exit 2 so the
   agent sees them and fixes them before moving on.

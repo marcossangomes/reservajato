@@ -21,7 +21,7 @@ export const ownerCopy = {
     noAccount: "Criar conta",
     carWashName: "Nome do lava-jato",
     slug: "Endereço do seu link",
-    slugPreview: (slug: string) => `lavajato.app/l/${slug || "seu-endereco"}`,
+    slugPreview: (slug: string) => `reservajato.com.br/l/${slug || "seu-endereco"}`,
     slugHint: "Só letras minúsculas, números e hífen.",
     slugInvalid: "Use só letras minúsculas, números e hífen.",
     slugTaken: "Esse endereço já está em uso",

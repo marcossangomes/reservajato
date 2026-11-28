@@ -14,7 +14,7 @@ export function Logo({
   className = "",
 }: {
   variant?: "default" | "white";
-  /** Height in px; the width follows the logo proportion (719:107). */
+  /** Height in px; the width follows the logo proportion (683:107). */
   height?: number;
   className?: string;
 }) {
@@ -22,9 +22,9 @@ export function Logo({
   return (
     <Image
       src={src}
-      width={Math.round((height * 719) / 107)}
+      width={Math.round((height * 683) / 107)}
       height={height}
-      alt="Lavajato.app"
+      alt="Reservajato"
       priority
       unoptimized
       className={className}

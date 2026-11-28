@@ -123,7 +123,7 @@ test.describe("SEC-05 / LGPD owner deletes the account", () => {
       data: {
         carWashName: "Lava-jato Apagar",
         slug,
-        email: `${slug}@e2e-lavajato.test`,
+        email: `${slug}@e2e-reservajato.test`,
         password,
         ownerWhatsapp: "11999990002",
       },

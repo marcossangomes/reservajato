@@ -7,7 +7,7 @@ import {
   E2E_PORT,
 } from "./e2e/support/scenario";
 
-// Owner: qa. The E2E run uses the dedicated lavajato_test database (never the dev one) and a
+// Owner: qa. The E2E run uses the dedicated reservajato_test database (never the dev one) and a
 // production build (next build + next start), so it catches what users would really get.
 process.env.DATABASE_URL = E2E_DATABASE_URL;
 

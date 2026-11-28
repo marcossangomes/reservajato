@@ -1,4 +1,4 @@
-# Lavajato.app: histórias de usuário do MVP
+# Reservajato: histórias de usuário do MVP
 
 Versão 1. Termos de código seguem o glossário do CLAUDE.md (`CarWash`, `Service`, `Bay`,
 `BusinessHours`, `TimeOff`, `Booking`, `Customer`, `AvailableSlot`; status `PENDING`,
@@ -344,7 +344,7 @@ Critérios de aceite:
 ## US13. Site institucional e confiança
 
 Como visitante (dono em potencial ou cliente), quero uma home clara e textos legais, para confiar
-no Lavajato.app como empresa séria.
+no Reservajato como empresa séria.
 
 Critérios de aceite:
 1. A home `/` tem cabeçalho (logo, links, "Entrar", "Criar conta"), "Como funciona" (passos para
@@ -355,7 +355,7 @@ Critérios de aceite:
    são coletados (nome, WhatsApp, placa, modelo), finalidade (só o agendamento), com quem
    são compartilhados (o lava-jato escolhido), por quanto tempo, e como pedir correção ou exclusão
    pelo e-mail de suporte.
-4. O e-mail de suporte provisório é `contato@lavajato.app`, em um único lugar do código/texto (fácil de trocar).
+4. O e-mail de suporte provisório é `contato@reservajato.com.br`, em um único lugar do código/texto (fácil de trocar).
 5. O passo 4 da reserva mostra os avisos exatos: "Sem pagamento antecipado — você paga no local." e
    "Seus dados são usados só para este agendamento.", com link para `/privacidade`.
 6. Os avisos são verdadeiros: não há campo de pagamento, e os dados não são usados em nada além da reserva.
@@ -368,7 +368,7 @@ Critérios de aceite:
 Como cliente, quero receber avisos da minha reserva no WhatsApp, para não esquecer o horário nem
 ficar voltando ao link. Como dono, quero que isso seja automático, para não avisar um por um.
 
-Premissas: API oficial WhatsApp Cloud (Meta), número central do Lavajato.app; o nome do
+Premissas: API oficial WhatsApp Cloud (Meta), número central do Reservajato; o nome do
 `CarWash` vai no texto. Mensagens são templates aprovados pela Meta. `WHATSAPP_PROVIDER=log`
 (modo de teste) não envia nada, só registra; é o padrão até a Meta aprovar os templates.
 
@@ -409,7 +409,7 @@ Critérios de aceite:
 15. Fora desta história: responder mensagens, chatbot, número próprio por lava-jato, cobrança
     do custo das conversas.
 
-Pergunta aberta: quem paga as conversas da Meta (Lavajato.app, dono ou repasse no plano)?
+Pergunta aberta: quem paga as conversas da Meta (Reservajato, dono ou repasse no plano)?
 
 ---
 

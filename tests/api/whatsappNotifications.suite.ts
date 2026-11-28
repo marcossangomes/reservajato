@@ -1,6 +1,6 @@
 /**
  * US14 WhatsApp notices (docs/user-stories.md, contract in docs/api.md "Avisos por WhatsApp"),
- * against the "lavajato_test" database, calling the route handlers directly.
+ * against the "reservajato_test" database, calling the route handlers directly.
  *
  * Runs with WHATSAPP_PROVIDER=log, except the provider-failure tests, which switch to "meta"
  * with a mocked fetch (nothing leaves the machine).
@@ -112,7 +112,7 @@ function mockMetaFetch(status = 200) {
   return calls;
 }
 
-describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (lavajato_test database)", () => {
+describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reservajato_test database)", () => {
   let p8: P8CarWash;
 
   beforeEach(async () => {
@@ -512,7 +512,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (lavaj
     });
 
     it("US14.6 the message carries the car wash name and the /reserva link, never the plate or the phone in the text", async () => {
-      vi.stubEnv("APP_BASE_URL", "https://lavajato.test");
+      vi.stubEnv("APP_BASE_URL", "https://reservajato.test");
       const calls = mockMetaFetch(200);
       const { token } = await book("09:00", true);
       await dispatchOk();
@@ -523,10 +523,10 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (lavaj
         template: { name: string; components: { parameters: { text: string }[] }[] };
       };
       const texts = payload.template.components.flatMap((component) => component.parameters.map((p) => p.text));
-      expect(payload.template.name).toBe("lavajato_reserva_recebida");
+      expect(payload.template.name).toBe("reservajato_reserva_recebida");
       expect(payload.to).toBe(`55${MARIA.whatsapp}`);
       expect(texts).toContain(`Car wash ${p8.slug}`);
-      expect(texts).toContain(`https://lavajato.test/reserva/${token}`);
+      expect(texts).toContain(`https://reservajato.test/reserva/${token}`);
       expect(texts).toContain("09/12 às 09:00");
       expect(texts.join(" ")).not.toContain(TEST_PLATE);
       expect(texts.join(" ")).not.toContain(MARIA.whatsapp);

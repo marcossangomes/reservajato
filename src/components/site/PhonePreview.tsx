@@ -64,7 +64,7 @@ export function PhonePreview() {
             </span>
           </div>
           <p className="mt-2 flex items-center justify-center gap-1 text-[10px] text-muted">
-            <LogoMark size={12} /> Agendamento por Lavajato.app
+            <LogoMark size={12} /> Agendamento por Reservajato
           </p>
         </div>
       </div>

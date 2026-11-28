@@ -35,7 +35,7 @@ export function PublicLinkCard() {
   return (
     <section className="mt-6 rounded-card border border-line bg-white p-5 shadow-card">
       <h2 className="font-bold">{ownerCopy.agenda.publicLink}</h2>
-      <p className="mt-1 break-all text-slate-800">lavajato.app{path}</p>
+      <p className="mt-1 break-all text-slate-800">reservajato.com.br{path}</p>
       {notReady && (
         <p className="mt-2 rounded-control bg-warning-100 px-3 py-2 font-semibold text-warning-800">
           {ownerCopy.setup.notReadyWarning}

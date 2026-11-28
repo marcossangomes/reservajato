@@ -1,4 +1,4 @@
-# Lavajato.app — agendamento online para lava-jatos
+# Reservajato — agendamento online para lava-jatos
 
 SaaS para o dono do lava-jato. Cada lava-jato tem uma página pública de reserva
 (`/l/<slug>`, ex.: `/l/joao`) que ele divulga no WhatsApp e no Instagram. O cliente abre
@@ -33,7 +33,7 @@ Cada agente só edita a própria pasta. Precisa mudar a de outro? Peça a ele.
 
 | Agente    | Pastas                                                          |
 |-----------|-----------------------------------------------------------------|
-| produto   | `docs/` (exceto `docs/api.md`, `docs/design/`, `docs/security/`)  |
+| produto   | `docs/` (exceto `docs/api.md`, `docs/design/`, `docs/security/`, `docs/ops/`) |
 | design    | `docs/design/`, `public/brand/`, `src/styles/`                  |
 | backend   | `prisma/`, `src/server/`, `src/app/api/`, `src/lib/scheduling/`, `docs/api.md`, `next.config.ts`, `src/proxy.ts` |
 | frontend  | `src/app/` (exceto `api/`), `src/components/`, `public/` (exceto `public/brand/`) |

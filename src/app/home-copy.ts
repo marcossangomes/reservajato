@@ -73,7 +73,7 @@ export const homeCopy = {
       {
         question: "Preciso pagar?",
         answer:
-          "Criar a conta e usar o Lavajato.app é grátis neste momento. O sistema também não cobra nada do seu cliente: ele paga no local, direto para você.",
+          "Criar a conta e usar o Reservajato é grátis neste momento. O sistema também não cobra nada do seu cliente: ele paga no local, direto para você.",
       },
       {
         question: "O cliente precisa instalar algo?",
@@ -88,7 +88,7 @@ export const homeCopy = {
       {
         question: "O cliente paga pelo site?",
         answer:
-          "Não. Hoje o Lavajato.app não processa pagamentos. A reserva é só do horário, e o pagamento acontece no lava-jato, como você já faz.",
+          "Não. Hoje o Reservajato não processa pagamentos. A reserva é só do horário, e o pagamento acontece no lava-jato, como você já faz.",
       },
       {
         question: "Posso ter mais de um box?",

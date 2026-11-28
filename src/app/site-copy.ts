@@ -8,7 +8,7 @@ export const siteCopy = {
     openMenu: "Abrir menu",
     closeMenu: "Fechar menu",
     mainMenu: "Menu principal",
-    home: "Lavajato.app, página inicial",
+    home: "Reservajato, página inicial",
   },
   footer: {
     tagline: "Agenda online para lava-jatos. Feito para o dono e para o cliente que reserva pelo celular.",
@@ -18,7 +18,7 @@ export const siteCopy = {
     terms: "Termos de uso",
     support: "Suporte",
     supportText: "Dúvidas ou pedidos sobre seus dados:",
-    rights: "© Lavajato.app. Todos os direitos reservados.",
+    rights: "© Reservajato. Todos os direitos reservados.",
   },
   auth: {
     loginAsideTitle: "Sua agenda do lava-jato, sem planilha e sem caderno",

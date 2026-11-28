@@ -25,9 +25,9 @@ export function buildCalendarFile(event: CalendarEvent): string {
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Lavajato.app//Booking//PT",
+    "PRODID:-//Reservajato//Booking//PT",
     "BEGIN:VEVENT",
-    `UID:${event.uid}@lavajato.app`,
+    `UID:${event.uid}@reservajato.com.br`,
     `DTSTAMP:${toIcsDate(new Date().toISOString())}`,
     `DTSTART:${toIcsDate(event.startsAt)}`,
     `DTEND:${toIcsDate(event.endsAt)}`,

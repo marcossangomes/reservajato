@@ -8,7 +8,7 @@ import { SiteShell } from "@/components/site/SiteShell";
 import { homeCopy } from "./home-copy";
 
 export const metadata: Metadata = {
-  title: { absolute: "Lavajato.app — agenda online para lava-jatos" },
+  title: { absolute: "Reservajato — agenda online para lava-jatos" },
 };
 
 export default function Home() {

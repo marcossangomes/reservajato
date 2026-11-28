@@ -1,7 +1,7 @@
 /**
  * Single entry point of the API integration tests.
  *
- * Every suite truncates the shared "lavajato_test" database before each test, so they must
+ * Every suite truncates the shared "reservajato_test" database before each test, so they must
  * never run in parallel. Importing them from one test file keeps them in one worker, in order,
  * regardless of Vitest's file parallelism. Add new API suites (*.suite.ts) here.
  */
@@ -23,7 +23,7 @@ import "./whatsappNotifications.suite";
 
 if (!isTestDatabaseConfigured()) {
   console.warn(
-    "[tests/api] API integration tests SKIPPED: DATABASE_URL does not point to lavajato_test (see tests/README.md). A skipped run is not an approval.",
+    "[tests/api] API integration tests SKIPPED: DATABASE_URL does not point to reservajato_test (see tests/README.md). A skipped run is not an approval.",
   );
 }
 

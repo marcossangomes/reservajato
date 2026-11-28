@@ -19,17 +19,17 @@ export const LEGAL_UPDATED_AT = "27/11/2026";
 
 export const privacyPolicy: LegalDocument = {
   title: "Política de privacidade",
-  description: "Como o Lavajato.app e os lava-jatos tratam seus dados pessoais.",
+  description: "Como o Reservajato e os lava-jatos tratam seus dados pessoais.",
   updatedAt: LEGAL_UPDATED_AT,
   intro:
-    "Esta política explica, em linguagem simples, quais dados pessoais são coletados no Lavajato.app, para que servem, por quanto tempo ficam guardados e como você pode exercer seus direitos pela Lei Geral de Proteção de Dados (LGPD).",
+    "Esta política explica, em linguagem simples, quais dados pessoais são coletados no Reservajato, para que servem, por quanto tempo ficam guardados e como você pode exercer seus direitos pela Lei Geral de Proteção de Dados (LGPD).",
   sections: [
     {
       heading: "1. Quem é quem",
       paragraphs: [
-        "O Lavajato.app é uma plataforma de agendamento online. Cada lava-jato usa a plataforma para receber reservas dos seus clientes.",
-        "Dados dos clientes finais (quem reserva): o lava-jato é o controlador, ou seja, decide para que os dados são usados. O Lavajato.app atua como operador, tratando esses dados apenas para fornecer o sistema de agendamento ao lava-jato.",
-        "Dados do dono do lava-jato (quem cria a conta): o Lavajato.app trata esses dados para criar e manter a conta e permitir o acesso ao painel.",
+        "O Reservajato é uma plataforma de agendamento online. Cada lava-jato usa a plataforma para receber reservas dos seus clientes.",
+        "Dados dos clientes finais (quem reserva): o lava-jato é o controlador, ou seja, decide para que os dados são usados. O Reservajato atua como operador, tratando esses dados apenas para fornecer o sistema de agendamento ao lava-jato.",
+        "Dados do dono do lava-jato (quem cria a conta): o Reservajato trata esses dados para criar e manter a conta e permitir o acesso ao painel.",
       ],
     },
     {
@@ -129,15 +129,15 @@ export const privacyPolicy: LegalDocument = {
 
 export const termsOfUse: LegalDocument = {
   title: "Termos de uso",
-  description: "Regras de uso do Lavajato.app para lava-jatos e clientes.",
+  description: "Regras de uso do Reservajato para lava-jatos e clientes.",
   updatedAt: LEGAL_UPDATED_AT,
   intro:
-    "Ao usar o Lavajato.app, você concorda com estes termos. Eles valem para donos de lava-jato que criam conta e para clientes que fazem reservas pela página de um lava-jato.",
+    "Ao usar o Reservajato, você concorda com estes termos. Eles valem para donos de lava-jato que criam conta e para clientes que fazem reservas pela página de um lava-jato.",
   sections: [
     {
-      heading: "1. O que é o Lavajato.app",
+      heading: "1. O que é o Reservajato",
       paragraphs: [
-        "O Lavajato.app é uma ferramenta de agendamento online. Ela dá a cada lava-jato uma página de reserva e uma agenda do dia. O Lavajato.app não é o lava-jato e não presta o serviço de lavagem.",
+        "O Reservajato é uma ferramenta de agendamento online. Ela dá a cada lava-jato uma página de reserva e uma agenda do dia. O Reservajato não é o lava-jato e não presta o serviço de lavagem.",
       ],
     },
     {
@@ -168,7 +168,7 @@ export const termsOfUse: LegalDocument = {
     {
       heading: "5. Pagamentos",
       paragraphs: [
-        "Nesta versão, o Lavajato.app não processa pagamentos. A reserva não cobra nada do cliente. O pagamento é combinado e feito diretamente no lava-jato, no local.",
+        "Nesta versão, o Reservajato não processa pagamentos. A reserva não cobra nada do cliente. O pagamento é combinado e feito diretamente no lava-jato, no local.",
       ],
     },
     {
@@ -180,7 +180,7 @@ export const termsOfUse: LegalDocument = {
     {
       heading: "7. Limite de responsabilidade",
       paragraphs: [
-        "O Lavajato.app não se responsabiliza pelo serviço prestado pelo lava-jato, por danos ao veículo, por atrasos ou por acordos feitos entre cliente e lava-jato. Nossa responsabilidade se limita ao funcionamento da ferramenta de agendamento, nos limites da lei.",
+        "O Reservajato não se responsabiliza pelo serviço prestado pelo lava-jato, por danos ao veículo, por atrasos ou por acordos feitos entre cliente e lava-jato. Nossa responsabilidade se limita ao funcionamento da ferramenta de agendamento, nos limites da lei.",
       ],
     },
     {

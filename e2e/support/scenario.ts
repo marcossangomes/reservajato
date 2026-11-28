@@ -15,12 +15,12 @@ export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 export const E2E_DIST_DIR = ".next-qa";
 /** Test-only HMAC key: production builds refuse to start without a 32+ character secret. */
 export const E2E_BOOKING_TOKEN_SECRET = "e2e-only-booking-token-secret-0123456789";
-export const E2E_DATABASE_URL = "postgresql://lavajato:dev@localhost:5432/lavajato_test?schema=public";
+export const E2E_DATABASE_URL = "postgresql://reservajato:dev@localhost:5432/reservajato_test?schema=public";
 
 export const TIME_ZONE = "America/Sao_Paulo";
-export const SLUG = "e2e-lavajato";
+export const SLUG = "e2e-reservajato";
 export const CAR_WASH_NAME = "Lava-jato E2E";
-export const OWNER_EMAIL = "owner@e2e-lavajato.test";
+export const OWNER_EMAIL = "owner@e2e-reservajato.test";
 export const OWNER_PASSWORD = "e2e-password-123";
 export const OWNER_WHATSAPP = "11999990000";
 /** CarWash without services, bays or business hours (US01.6). */

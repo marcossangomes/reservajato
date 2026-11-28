@@ -1,5 +1,5 @@
 /**
- * Playwright global setup: wipes the lavajato_test database and seeds the E2E CarWash
+ * Playwright global setup: wipes the reservajato_test database and seeds the E2E CarWash
  * (scenario P8 of docs/user-stories.md) directly with Prisma.
  */
 import { randomUUID } from "node:crypto";
@@ -29,7 +29,7 @@ function addMinutesIso(iso: string, minutes: number): Date {
 
 export default async function globalSetup(): Promise<void> {
   process.env.DATABASE_URL = E2E_DATABASE_URL;
-  // Imported after DATABASE_URL is set, so the PrismaClient points to lavajato_test.
+  // Imported after DATABASE_URL is set, so the PrismaClient points to reservajato_test.
   const { db, resetDatabase } = await import("../tests/api/helpers/testDatabase");
   const { hashPassword } = await import("../src/server/auth/password");
 

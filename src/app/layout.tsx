@@ -10,8 +10,8 @@ const manrope = Manrope({
 
 export const metadata: Metadata = {
   title: {
-    template: "%s · Lavajato.app",
-    default: "Lavajato.app — agenda online para lava-jatos",
+    template: "%s · Reservajato",
+    default: "Reservajato — agenda online para lava-jatos",
   },
   description:
     "Seu lava-jato com link de reserva próprio: o cliente escolhe serviço e horário pelo celular, sem instalar nada, e você acompanha a agenda do dia.",

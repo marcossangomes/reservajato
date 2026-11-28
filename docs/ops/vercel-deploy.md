@@ -18,7 +18,7 @@ Dono: `devops` (consulte `docs/api.md` para o contrato das variáveis de ambient
 | `APP_BASE_URL` | `https://<dominio>` | opcional / URL de preview | Usada para montar o link nas mensagens de WhatsApp |
 | `WHATSAPP_PROVIDER` | `log` até aprovação Meta, depois `meta` | `log` | Em Preview manter sempre `log` para não disparar mensagens reais |
 | `WHATSAPP_ACCESS_TOKEN` | obrigatória quando `meta` | não usar credencial de prod | Token permanente do System User na Meta |
-| `WHATSAPP_PHONE_NUMBER_ID` | obrigatória quando `meta` | — | ID do número central do Lavajato.app |
+| `WHATSAPP_PHONE_NUMBER_ID` | obrigatória quando `meta` | — | ID do número central do Reservajato |
 | `WHATSAPP_TEMPLATE_LANG` | `pt_BR` | `pt_BR` | Deve bater com os templates aprovados (`docs/whatsapp-setup.md`) |
 | `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` | deixar vazias | deixar vazias | Na Vercel o app usa `x-vercel-forwarded-for` / `x-real-ip` |
 
@@ -28,7 +28,12 @@ Dono: `devops` (consulte `docs/api.md` para o contrato das variáveis de ambient
 - **Atenção ao `vercel.json` no plano Hobby**:
   - `vercel.json` agenda:
     - `/api/internal/maintenance` (`0 6 * * *`, 1x/dia — funciona no Hobby e no Pro)
-    - `/api/internal/notifications/dispatch` (`*/10 * * * *`, a cada 10 min — **exige Vercel Pro**).
+    - `/api/internal/notifications/dispatch` (`0 11 * * *`, 1x/dia — só rede de segurança).
+  - **Decisão (27/11): plano Hobby (grátis).** O despacho a cada 10 min (lembrete de 1 h e novas
+    tentativas) roda num **agendador externo gratuito** (cron-job.org), chamando
+    `GET https://<domínio>/api/internal/notifications/dispatch` a cada 10 min com o header
+    `Authorization: Bearer <CRON_SECRET>`. Sem ele, os avisos imediatos continuam saindo (via `after()`),
+    mas o lembrete de 1 h não sai e as novas tentativas só acontecem 1x/dia.
   - Se o projeto estiver no **plano Hobby**, o deploy falha com `*/10 * * * *`: remova essa entrada do `vercel.json` e configure um agendador externo (ex.: cron-job.org) chamando `GET /api/internal/notifications/dispatch` a cada 10 min com `Authorization: Bearer <CRON_SECRET>`.
 
 ## 4. Observabilidade e alertas mínimos (SRE)
@@ -56,3 +61,11 @@ Dono: `devops` (consulte `docs/api.md` para o contrato das variáveis de ambient
 ### C. `CRON_SECRET` ou `BOOKING_TOKEN_SECRET` vazado
 1. **CRON_SECRET**: rotacionar na Vercel imediatamente e atualizar no agendador externo (se houver).
 2. **BOOKING_TOKEN_SECRET**: rotacionar na Vercel; links `/reserva/{token}` antigos param de funcionar (clientes ainda podem ser atendidos via WhatsApp do lava-jato).
+
+## 6. Build na Vercel (Prisma)
+- `postinstall: prisma generate` recria o cliente do Prisma a cada instalação (a Vercel reaproveita cache).
+- A Vercel usa o script `vercel-build`: aplica as migrações (`prisma migrate deploy`) e depois faz o build.
+  As migrações usam `DIRECT_URL` se existir (Neon/Supabase: URL **direta**, sem pooler) e, se não, `DATABASE_URL`.
+- No Neon: `DATABASE_URL` = URL **com pooler** (host com `-pooler`, `?sslmode=require&pgbouncer=true`);
+  `DIRECT_URL` = URL direta (`?sslmode=require`).
+- Nunca rode `prisma/seed.mjs` em produção.

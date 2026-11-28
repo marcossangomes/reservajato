@@ -1,10 +1,10 @@
 /**
  * Integration tests of the public booking API (US06 and US08.2), calling the Next.js
- * route handlers directly against the dedicated "lavajato_test" Postgres database.
+ * route handlers directly against the dedicated "reservajato_test" Postgres database.
  * Contract: docs/api.md. Setup: tests/README.md.
  *
  * Loaded by tests/api/integration.test.ts (one file, so suites never truncate the database
- * concurrently). Skipped when DATABASE_URL does not point to lavajato_test; a skipped run is NOT an approval.
+ * concurrently). Skipped when DATABASE_URL does not point to reservajato_test; a skipped run is NOT an approval.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addDays, weekdayOf } from "../helpers/time";
@@ -67,7 +67,7 @@ function expectError(response: ApiResponse<unknown>, status: number, code: strin
   expect(response.body.error?.message.length).toBeGreaterThan(0);
 }
 
-describe.skipIf(!isTestDatabaseConfigured())("public booking API (lavajato_test database)", () => {
+describe.skipIf(!isTestDatabaseConfigured())("public booking API (reservajato_test database)", () => {
   let p8: P8CarWash;
 
   beforeEach(async () => {

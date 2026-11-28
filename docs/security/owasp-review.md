@@ -1,4 +1,4 @@
-# Revisão de segurança OWASP: Lavajato.app
+# Revisão de segurança OWASP: Reservajato
 
 - Autor: Sérgio (segurança)
 - Data: 2026-11-27

@@ -2,7 +2,7 @@
  * Test database guard and cleanup for API integration tests.
  *
  * Every function that writes refuses to run unless DATABASE_URL points to the
- * dedicated "lavajato_test" database, so a missing or wrong variable can never
+ * dedicated "reservajato_test" database, so a missing or wrong variable can never
  * wipe the development database.
  */
 // Relative path (not "@/server/db") so the Playwright global setup can load it too.
@@ -10,9 +10,9 @@ import { db } from "../../../src/server/db";
 
 export { db };
 
-export const TEST_DATABASE_NAME = "lavajato_test";
+export const TEST_DATABASE_NAME = "reservajato_test";
 
-/** True only when DATABASE_URL is a valid URL whose database name is exactly lavajato_test. */
+/** True only when DATABASE_URL is a valid URL whose database name is exactly reservajato_test. */
 export function isTestDatabaseConfigured(): boolean {
   const url = process.env.DATABASE_URL;
   if (!url) return false;
@@ -61,7 +61,7 @@ async function verifyKnownTables(): Promise<void> {
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
   );
   if (rows.length === 0) {
-    throw new Error("The lavajato_test database has no tables: run the migrations (see tests/README.md)");
+    throw new Error("The reservajato_test database has no tables: run the migrations (see tests/README.md)");
   }
   const unknown = rows.map((row) => row.tablename).filter((name) => !TABLES_CHILDREN_FIRST.includes(name));
   if (unknown.length > 0) {

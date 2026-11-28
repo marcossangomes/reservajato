@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse guard for the Lavajato.app agent team.
+"""PreToolUse guard for the Reservajato agent team.
 
 1. Folder ownership (CLAUDE.md table): a subagent may only Edit/Write files in its own folders.
    Applies only when the hook input carries an `agent_type` that matches a team member;
@@ -15,7 +15,7 @@ import re
 import sys
 
 OWNERS = {
-    "produto": {"allow": ["docs/"], "deny": ["docs/api.md", "docs/design/", "docs/security/"]},
+    "produto": {"allow": ["docs/"], "deny": ["docs/api.md", "docs/design/", "docs/security/", "docs/ops/"]},
     "design": {"allow": ["docs/design/", "public/brand/", "src/styles/"], "deny": []},
     "backend": {
         "allow": ["prisma/", "src/server/", "src/app/api/", "src/lib/scheduling/", "docs/api.md",

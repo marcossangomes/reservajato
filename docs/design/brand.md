@@ -1,4 +1,4 @@
-# Lavajato.app: guia de marca
+# Reservajato: guia de marca
 
 Dona: **design** (Diana). Tokens em `src/styles/theme.css`, arquivos da logo em `public/brand/`.
 Em dúvida, pergunte no #geral antes de inventar uma cor ou um estilo novo.
@@ -17,9 +17,15 @@ nenhum enfeite.
 e passa a ideia de agilidade. É uma forma geométrica única, de uma cor só, com o check
 recortado (transparente), então funciona em qualquer fundo e em impressão de uma cor.
 
-Wordmark: "Lavajato" em Manrope ExtraBold (800) convertida em curvas, com ".app" no azul da
-marca. Como as letras viraram curvas, a logo fica igual em qualquer máquina, com ou sem a fonte
-instalada.
+**Nome e grafia oficial: Reservajato** (uma palavra, só o R maiúsculo). Domínio principal:
+`reservajato.com.br`. Em texto corrido escreva sempre "Reservajato": nunca "ReservaJato",
+"Reserva Jato", "RESERVAJATO" nem "Reservajato.app".
+
+Wordmark: "Reservajato" em Manrope ExtraBold (800) convertida em curvas. "Reserva" em `ink`
+(`#0f172a`) e "jato" no azul da marca (`brand-600`); na versão branca, "Reserva" em branco e
+"jato" em `brand-200`. A troca de cor mostra as duas palavras sem quebrar o nome com maiúscula no
+meio; em uma cor só o nome continua legível, porque "reserva" é palavra comum. Como as letras viraram
+curvas, a logo fica igual em qualquer máquina, com ou sem a fonte instalada.
 
 | Arquivo | Uso |
 |---|---|
@@ -30,11 +36,11 @@ instalada.
 | `public/brand/og-image.svg` | Fonte da imagem de compartilhamento (1200×630). |
 | `public/brand/og-image.png` | A mesma imagem em PNG. **Use esta no `openGraph`/`twitter`**, porque WhatsApp, Facebook e X não aceitam SVG. |
 
-Proporção da logo horizontal: 719×107 (≈ 6,7:1).
+Proporção da logo horizontal: 683×107 (≈ 6,4:1).
 
 Regras:
 - **Altura mínima** da logo horizontal: 24 px (no cabeçalho use 28 a 32 px). Abaixo disso, use só o símbolo.
-- **Área de respiro:** em volta da logo, deixe livre pelo menos a altura do "L" (≈ 70% da altura da logo).
+- **Área de respiro:** em volta da logo, deixe livre pelo menos a altura do "R" (≈ 70% da altura da logo).
 - O símbolo sozinho funciona a partir de 16 px; o `favicon.svg` foi ajustado (gota maior, check mais grosso) para ficar legível em 16 px.
 - Fundo claro → `logo.svg`. Fundo `brand-600` ou mais escuro → `logo-white.svg`.
 - Não use a logo sobre foto sem uma camada sólida por baixo.
@@ -43,12 +49,13 @@ Não fazer:
 - não recolorir (nada de gradiente, sombra, contorno ou outra cor no símbolo);
 - não endireitar nem girar a gota, não esticar nem achatar;
 - não trocar a fonte do wordmark nem reescrevê-lo como texto;
+- não mudar a divisão de cor ("Reserva" escuro, "jato" azul) nem pôr o J em maiúscula;
 - não colocar o símbolo azul sobre fundo azul (use a versão branca).
 
 Como usar no Next:
 ```tsx
 import Image from "next/image";
-<Image src="/brand/logo.svg" alt="Lavajato.app" width={202} height={30} priority />
+<Image src="/brand/logo.svg" alt="Reservajato" width={191} height={30} priority />
 ```
 Favicon: copie o conteúdo de `public/brand/favicon.svg` para `src/app/icon.svg` (convenção do App
 Router) e aponte `openGraph.images` para `/brand/og-image.png` (1200×630) no `metadata` do
@@ -67,7 +74,7 @@ botões e detalhes.
 |---|---|---|
 | `brand-50` | `#f1f7ff` | Fundo de destaque leve (horário selecionado, faixa de aviso informativo) |
 | `brand-100` | `#e1eeff` | Fundo do badge "Confirmada", hover de item de lista |
-| `brand-200` | `#c6ddff` | Bordas de destaque, ".app" da logo branca |
+| `brand-200` | `#c6ddff` | Bordas de destaque, "jato" da logo branca |
 | `brand-300` | `#9fc4ff` | Links no rodapé escuro |
 | `brand-400` | `#699fff` | Ícones sobre fundo escuro |
 | `brand-500` | `#3a7bf9` | Ilustrações; **não** usar para texto branco (3,9:1) |

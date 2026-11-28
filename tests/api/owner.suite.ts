@@ -1,7 +1,7 @@
 /**
  * Integration tests of the owner API: auth, CarWash isolation, booking state machine
  * (US07.3-5, US08), bay deactivation (US02.4/US02.5) and TimeOff with affected bookings
- * (US03.5/US03.6). Route handlers are called directly against the "lavajato_test" database.
+ * (US03.5/US03.6). Route handlers are called directly against the "reservajato_test" database.
  * Contract: docs/api.md. Setup: tests/README.md. A skipped run is NOT an approval.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -39,7 +39,7 @@ const WRONG_CREDENTIALS_MESSAGE = "E-mail ou senha incorretos.";
 
 type BookingStatus = "PENDING" | "CONFIRMED" | "READY" | "CANCELLED";
 
-describe.skipIf(!isTestDatabaseConfigured())("owner API (lavajato_test database)", () => {
+describe.skipIf(!isTestDatabaseConfigured())("owner API (reservajato_test database)", () => {
   let carWashA: P8CarWash;
   let carWashB: P8CarWash;
   let cookieA: string;

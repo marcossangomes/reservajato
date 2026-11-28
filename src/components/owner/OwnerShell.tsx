@@ -53,7 +53,7 @@ function OwnerFrame({
     <div className="flex flex-1 flex-col bg-surface">
       <header className="sticky top-0 z-40 border-b border-line bg-white">
         <div className="container-site flex flex-wrap items-center gap-x-6 gap-y-1 py-2 lg:flex-nowrap lg:py-0">
-          <Link href="/dashboard" className="hidden min-h-11 items-center lg:inline-flex" aria-label="Lavajato.app">
+          <Link href="/dashboard" className="hidden min-h-11 items-center lg:inline-flex" aria-label="Reservajato">
             <Logo height={28} />
           </Link>
           <p className="min-w-0 flex-1 truncate text-lg font-extrabold lg:flex-none lg:max-w-60 lg:border-l lg:border-line lg:pl-6">

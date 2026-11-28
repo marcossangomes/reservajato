@@ -302,12 +302,13 @@ Hospedagem decidida: Vercel + PostgreSQL gerenciado. Variáveis de ambiente (Pro
 
 | `WHATSAPP_PROVIDER` | não | `log` (padrão: só registra no log, nada é enviado) ou `meta` |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG` | com `meta` | credenciais da WhatsApp Cloud API; idioma padrão `pt_BR` |
-| `APP_BASE_URL` | sim, para os links | URL pública (ex.: `https://lavajato.app`); monta o link `/reserva/{token}` nas mensagens |
+| `APP_BASE_URL` | sim, para os links | URL pública (ex.: `https://reservajato.com.br`); monta o link `/reserva/{token}` nas mensagens |
 
 Templates Meta (nomes em `src/server/notifications/templates.ts`), todos com 4 variáveis: `{{1}}` primeiro nome, `{{2}}` lava-jato, `{{3}}` data e hora (ex. `28/11 às 09:00`), `{{4}}` link.
 
-Cron de avisos: `*/10 * * * *` em `/api/internal/notifications/dispatch`. Cron de frequência menor que diária exige o plano Pro da
-Vercel (o Hobby só aceita 1x/dia e o deploy falha); no Hobby use um cron externo chamando o endpoint com o Bearer.
+Cron de avisos: `/api/internal/notifications/dispatch` precisa rodar a cada 10 min. Plano escolhido: **Hobby** (só cron 1x/dia),
+então o `vercel.json` chama 1x/dia (`0 11 * * *`) como rede de segurança e um agendador externo (cron-job.org) chama
+a cada 10 min com `Authorization: Bearer <CRON_SECRET>` (ver `docs/whatsapp-setup.md`).
 
 Cron: `vercel.json` na raiz chama `GET /api/internal/maintenance` todo dia às 06:00 UTC (purga LGPD, sessões e limites
 vencidos). Migrações: rodar `npx prisma migrate deploy` no build ou no pipeline (não `migrate dev`).

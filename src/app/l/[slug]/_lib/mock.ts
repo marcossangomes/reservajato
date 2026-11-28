@@ -40,7 +40,7 @@ export async function mockGetCarWash(slug: string): Promise<CarWashData | null> 
       neighborhood: "Vila Mariana",
       city: "São Paulo",
       state: "SP",
-      instagram: "lavajatodojoao",
+      instagram: "lavagemdojoao",
       about:
         "Lavagem e estética automotiva com atendimento rápido e capricho. Trabalhamos com produtos de qualidade e cuidamos do seu carro como se fosse nosso.",
       businessHours: [

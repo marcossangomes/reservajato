@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fluxo do time · Lavajato.app</title>
+<title>Fluxo do time · Reservajato</title>
 <style>
   :root { --bg:#0b1530; --panel:#142650; --line:#23386e; --text:#e7eefc; --muted:#93a6cf; --brand:#1a5fe5; --accent:#2bc4c4; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
   * { box-sizing: border-box; }
@@ -17,6 +17,7 @@
   .legend i.gate { border:0; width:10px; height:10px; background:var(--bad); transform:rotate(45deg); }
 
   .wrap { position:relative; max-width:1400px; margin:24px auto; padding:0 16px 40px; }
+  .wrap.diagram { padding-bottom:150px; }
   .chain { position:relative; display:grid; grid-template-columns:repeat(8, minmax(140px,1fr)); gap:34px 26px; align-items:center; }
   svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
 
@@ -62,7 +63,7 @@
   <div class="legend"><span><i></i>passa a vez</span><span><i class="back"></i>volta para corrigir</span><span><i class="gate"></i>portão (harness)</span></div>
 </header>
 
-<div class="wrap">
+<div class="wrap diagram">
   <div class="chain" id="chain"></div>
   <svg class="edges" id="edges"></svg>
 </div>
@@ -152,11 +153,11 @@ function box(id) {
   return { l:r.left-wrap.left, t:r.top-wrap.top, r:r.right-wrap.left, b:r.bottom-wrap.top, cx:(r.left+r.right)/2-wrap.left, cy:(r.top+r.bottom)/2-wrap.top };
 }
 
-function edgePath(a, b, back) {
+function edgePath(a, b, back, lane = 0) {
   const A = box(a), B = box(b);
   if (back) {
-    const sx = A.cx, sy = A.b, ex = B.cx, ey = B.b, dip = Math.max(A.b, B.b) + 46;
-    return { d:`M${sx},${sy} C${sx},${dip} ${ex},${dip} ${ex},${ey}`, mid:{ x:(sx+ex)/2, y:dip-12 } };
+    const sx = A.cx, sy = A.b, ex = B.cx, ey = B.b, dip = Math.max(A.b, B.b) + 40 + lane * 22;
+    return { d:`M${sx},${sy} C${sx},${dip} ${ex},${dip} ${ex},${ey}`, mid:{ x:(sx+ex)/2 + lane * 18, y:dip - 8 } };
   }
   let sx = A.r, sy = A.cy, ex = B.l, ey = B.cy;
   if (B.l < A.r) { sx = A.cx; sy = A.cy < B.cy ? A.b : A.t; ex = B.cx; ey = A.cy < B.cy ? B.t : B.b; }
@@ -176,19 +177,20 @@ function drawEdges() {
     html += `<path id="e-${a}-${b}" d="${p.d}" fill="none" stroke="rgba(43,196,196,.55)" stroke-width="2" marker-end="url(#arr)"/>`;
     if (label) html += `<text x="${p.mid.x}" y="${p.mid.y - 6}" fill="#93a6cf" font-size="11" text-anchor="middle">${label}</text>`;
   }
-  for (const [a, b, label] of BACK) {
-    const p = edgePath(a, b, true);
+  BACK.forEach(([a, b, label], lane) => {
+    const p = edgePath(a, b, true, lane);
     html += `<path id="b-${a}-${b}" d="${p.d}" fill="none" stroke="rgba(245,158,11,.6)" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#arrb)"/>`;
     html += `<text x="${p.mid.x}" y="${p.mid.y}" fill="#f59e0b" font-size="11" text-anchor="middle">${label}</text>`;
-  }
+  });
   svg.innerHTML = html;
   for (const [a, b, label] of GATES) {
     const A = box(a), B = box(b);
     const g = document.createElement("div");
     g.className = "gate";
     g.textContent = `◆ ${label}`;
-    g.style.left = `${a === b ? A.cx : (A.r + B.l) / 2}px`;
-    g.style.top = `${a === b ? A.t - 14 : A.cy - 34}px`;
+    const edge = a === b ? null : edgePath(a, b, false);
+    g.style.left = `${edge ? edge.mid.x : A.cx}px`;
+    g.style.top = `${edge ? edge.mid.y - 16 : A.t - 14}px`;
     document.querySelector(".wrap").appendChild(g);
   }
   const lane = document.createElement("div");

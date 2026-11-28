@@ -1,6 +1,6 @@
 /**
  * Security regressions (docs/security/owasp-review.md SEC-01..05, US12, US11.4) against the
- * "lavajato_test" database, calling the route handlers directly. Contract: docs/api.md.
+ * "reservajato_test" database, calling the route handlers directly. Contract: docs/api.md.
  *
  * Loaded by tests/api/integration.test.ts. A skipped run is NOT an approval.
  */
@@ -124,7 +124,7 @@ async function postRawBooking(slug: string, body: string, forwardedFor?: string)
   );
 }
 
-describe.skipIf(!isTestDatabaseConfigured())("security regressions (lavajato_test database)", () => {
+describe.skipIf(!isTestDatabaseConfigured())("security regressions (reservajato_test database)", () => {
   let p8: P8CarWash;
 
   beforeEach(async () => {

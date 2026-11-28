@@ -13,7 +13,7 @@ Se mudar o settings.json, feche e abra o Claude Code de novo.
 ## 3. Colar este prompt
 
 ```
-Crie um time de agentes para construir o MVP do Lavajato.app descrito no CLAUDE.md.
+Crie um time de agentes para construir o MVP do Reservajato descrito no CLAUDE.md.
 Use as definições de .claude/agents/: produto, backend, frontend e qa.
 
 Ordem de trabalho:
