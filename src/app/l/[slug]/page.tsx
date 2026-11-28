@@ -10,8 +10,10 @@ import { Spinner } from "@/components/booking/Spinner";
 import { CarWashHeader } from "@/components/carwash/CarWashHeader";
 import { CarWashInfo } from "@/components/carwash/InfoSections";
 import { PublicFooter } from "@/components/carwash/PublicFooter";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { SITE_NAME, SITE_URL } from "@/app/site";
 import type { CarWashData } from "./_lib/api";
-import { buildCarWashWhatsappUrl, formatLocation } from "./_lib/contact";
+import { buildCarWashWhatsappUrl, buildInstagramUrl, formatLocation } from "./_lib/contact";
 import { loadCarWash } from "./_lib/server";
 import { copy } from "./copy";
 
@@ -47,9 +49,18 @@ export async function generateMetadata({
   const { slug } = await params;
   const profile = await getCarWashProfile(slug);
   if (!profile) notFound();
+  const title = copy.title(profile.name);
+  const description = copy.description(profile.name, profile.place);
+  const url = `/l/${slug}`;
   return {
-    title: copy.title(profile.name),
-    description: copy.description(profile.name, profile.place),
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title: `${title} · ${SITE_NAME}`,
+      description,
+      url,
+    },
   };
 }
 
@@ -78,6 +89,76 @@ function PageSkeleton() {
   );
 }
 
+const SCHEMA_WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+function buildAutoWashJsonLd(data: CarWashData): Record<string, unknown> {
+  const { carWash, services } = data;
+  const hours = data.businessHours ?? carWash.businessHours ?? [];
+  const prices = services.map((s) => s.priceCents);
+  const formatBrl = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace(".", ",")}`;
+  const priceRange =
+    prices.length > 0
+      ? Math.min(...prices) === Math.max(...prices)
+        ? formatBrl(Math.min(...prices))
+        : `${formatBrl(Math.min(...prices))} - ${formatBrl(Math.max(...prices))}`
+      : undefined;
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "AutoWash",
+    name: carWash.name,
+    url: `${SITE_URL}/l/${carWash.slug}`,
+    description: carWash.about || copy.description(carWash.name, formatLocation(carWash)),
+    telephone: `+55${carWash.ownerWhatsapp}`,
+    ...(carWash.instagram ? { sameAs: [buildInstagramUrl(carWash.instagram)] } : {}),
+    ...(carWash.city && carWash.state
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            ...(carWash.addressLine ? { streetAddress: carWash.addressLine } : {}),
+            addressLocality: carWash.city,
+            addressRegion: carWash.state,
+            addressCountry: "BR",
+          },
+        }
+      : {}),
+    ...(hours.length > 0
+      ? {
+          openingHoursSpecification: hours
+            .filter((h) => h.weekday >= 0 && h.weekday <= 6)
+            .map((h) => ({
+              "@type": "OpeningHoursSpecification",
+              dayOfWeek: SCHEMA_WEEKDAYS[h.weekday],
+              opens: h.opensAt,
+              closes: h.closesAt,
+            })),
+        }
+      : {}),
+    ...(priceRange ? { priceRange } : {}),
+    ...(services.length > 0
+      ? {
+          makesOffer: services.map((s) => ({
+            "@type": "Offer",
+            priceCurrency: "BRL",
+            price: (s.priceCents / 100).toFixed(2),
+            itemOffered: {
+              "@type": "Service",
+              name: s.name,
+            },
+          })),
+        }
+      : {}),
+  };
+}
+
 async function CarWashContent({ slug }: { slug: string }) {
   // Everything below depends on "now" (open today, free days): render per request, not at prerender.
   await connection();
@@ -96,6 +177,7 @@ async function CarWashContent({ slug }: { slug: string }) {
   const { carWash } = data;
   return (
     <>
+      <JsonLd data={buildAutoWashJsonLd(data)} />
       <CarWashHeader carWash={carWash} />
       <main className="container-site grid flex-1 gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start lg:gap-10 lg:py-10">
         <section

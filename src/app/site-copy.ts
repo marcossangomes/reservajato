@@ -1,18 +1,21 @@
 /** User-facing texts (pt-BR) shared by the site header, footer and auth screens. */
 export const siteCopy = {
   nav: {
+    findCarWashes: "Buscar lava-jatos",
+    forPartners: "Para lava-jatos",
     howItWorks: "Como funciona",
     faq: "Perguntas frequentes",
     login: "Entrar",
-    signup: "Criar conta grátis",
+    signup: "Cadastrar lava-jato",
     openMenu: "Abrir menu",
     closeMenu: "Fechar menu",
     mainMenu: "Menu principal",
     home: "Reservajato, página inicial",
   },
   footer: {
-    tagline: "Agenda online para lava-jatos. Feito para o dono e para o cliente que reserva pelo celular.",
-    product: "Produto",
+    tagline:
+      "Plataforma que conecta motoristas a lava-jatos. Reserve pelo celular sem instalar nada ou gerencie a agenda do seu negócio.",
+    product: "Plataforma",
     legal: "Informações",
     privacy: "Política de privacidade",
     terms: "Termos de uso",
@@ -22,12 +25,12 @@ export const siteCopy = {
   },
   auth: {
     loginAsideTitle: "Sua agenda do lava-jato, sem planilha e sem caderno",
-    signupAsideTitle: "Comece a receber reservas hoje",
+    signupAsideTitle: "Cadastre seu lava-jato e receba reservas",
     benefits: [
+      "Apareça na busca para motoristas da sua região",
       "Link próprio para divulgar no WhatsApp e no Instagram",
       "O cliente reserva pelo celular, sem instalar nada",
       "O sistema nunca deixa dois carros no mesmo box",
-      "Agenda do dia por box, com confirmação em um toque",
     ],
     passwordNote: "Sua senha é guardada criptografada.",
     showPassword: "Mostrar caracteres",

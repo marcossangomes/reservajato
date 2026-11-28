@@ -125,6 +125,7 @@ export async function mockCreateBooking(
     id: crypto.randomUUID(),
     status: "PENDING",
     manageToken: `mock-${crypto.randomUUID()}`,
+    pendingExpiresAt: new Date(Date.now() + 2 * 3600_000).toISOString(),
     startsAt: input.startsAt,
     endsAt: new Date(startsAt.getTime() + service.durationMinutes * 60000).toISOString(),
     localDate: `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`,

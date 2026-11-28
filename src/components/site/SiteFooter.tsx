@@ -19,13 +19,13 @@ export function SiteFooter() {
           <h2 className="font-bold text-white">{siteCopy.footer.product}</h2>
           <ul className="mt-1 flex flex-col">
             <li>
-              <Link href="/#como-funciona" className={linkClass}>
-                {siteCopy.nav.howItWorks}
+              <Link href="/" className={linkClass}>
+                {siteCopy.nav.findCarWashes}
               </Link>
             </li>
             <li>
-              <Link href="/#perguntas" className={linkClass}>
-                {siteCopy.nav.faq}
+              <Link href="/para-lava-jatos" className={linkClass}>
+                {siteCopy.nav.forPartners}
               </Link>
             </li>
             <li>

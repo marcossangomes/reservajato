@@ -1,0 +1,791 @@
+"use client";
+
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
+import { buildMapUrl, formatAddress, formatLocation, hasAddress } from "@/app/l/[slug]/_lib/contact";
+import { formatDuration, formatPrice } from "@/app/l/[slug]/_lib/format";
+import { homeCopy } from "@/app/home-copy";
+import { buttonClass } from "@/components/ui/buttonStyles";
+import { CheckIcon, CloseIcon, MapPinIcon, SearchIcon } from "@/components/ui/icons";
+import type { PublicCarWashSummary, PublicCitySummary } from "@/server/public/carWash";
+
+interface CarWashDirectorySearchProps {
+  initialCarWashes: PublicCarWashSummary[];
+  cities: PublicCitySummary[];
+  initialQuery: string;
+  initialCity: string;
+}
+
+interface Coordinates {
+  lat: number;
+  lng: number;
+}
+
+type GeoStatus = "idle" | "loading" | "active";
+
+const DEBOUNCE_MS = 220;
+const MAX_SUGGESTIONS = 6;
+
+const distanceKmFormatter = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+export function normalizeCityKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function buildHomeHref(query: string, city: string): string {
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (city) params.set("city", city);
+  const qs = params.toString();
+  return qs ? `/?${qs}` : "/";
+}
+
+function formatDistance(distanceKm: number): string {
+  if (distanceKm > 0 && distanceKm < 1) {
+    const meters = Math.round((distanceKm * 1000) / 10) * 10;
+    return homeCopy.directory.distanceMeters(Math.max(10, meters));
+  }
+  return homeCopy.directory.distanceKm(distanceKmFormatter.format(distanceKm));
+}
+
+function formatCardLocation(carWash: PublicCarWashSummary): string | null {
+  const region = formatLocation(carWash);
+  const parts = [carWash.addressLine, region].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+export function CarWashDirectorySearch({
+  initialCarWashes,
+  cities: initialCities,
+  initialQuery,
+  initialCity,
+}: CarWashDirectorySearchProps) {
+  const { hero, directory } = homeCopy;
+  const listboxId = useId();
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const [query, setQuery] = useState(initialQuery);
+  const [city, setCity] = useState(initialCity);
+  const [coords, setCoords] = useState<Coordinates | null>(null);
+  const [geoStatus, setGeoStatus] = useState<GeoStatus>("idle");
+  const [geoError, setGeoError] = useState<string | null>(null);
+
+  const [carWashes, setCarWashes] = useState<PublicCarWashSummary[]>(initialCarWashes);
+  const [availableCities, setAvailableCities] = useState<PublicCitySummary[]>(initialCities);
+  const [isLoading, setIsLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const [isDropdownDismissed, setIsDropdownDismissed] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+
+  const cancelPendingRequests = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => cancelPendingRequests();
+  }, [cancelPendingRequests]);
+
+  const syncBrowserUrl = useCallback((nextQuery: string, nextCity: string) => {
+    const href = buildHomeHref(nextQuery.trim(), nextCity.trim());
+    window.history.replaceState(null, "", href);
+  }, []);
+
+  const executeFetch = useCallback(
+    async (nextQuery: string, nextCity: string, nextCoords: Coordinates | null) => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      setIsLoading(true);
+      setFetchError(null);
+
+      try {
+        const params = new URLSearchParams();
+        const trimmedQ = nextQuery.trim();
+        const trimmedCity = nextCity.trim();
+        if (trimmedQ) params.set("q", trimmedQ);
+        if (trimmedCity) params.set("city", trimmedCity);
+        if (nextCoords) {
+          params.set("lat", String(nextCoords.lat));
+          params.set("lng", String(nextCoords.lng));
+        }
+
+        const qs = params.toString();
+        const response = await fetch(qs ? `/api/public/car-washes?${qs}` : "/api/public/car-washes", {
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = (await response.json()) as {
+          carWashes: PublicCarWashSummary[];
+          cities?: PublicCitySummary[];
+        };
+
+        if (controller.signal.aborted) return;
+        setCarWashes(data.carWashes);
+        if (Array.isArray(data.cities)) {
+          setAvailableCities(data.cities);
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setFetchError(directory.fetchError);
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+          setIsLoading(false);
+        }
+      }
+    },
+    [directory.fetchError],
+  );
+
+  const scheduleQueryFetch = useCallback(
+    (nextQuery: string, nextCity: string, nextCoords: Coordinates | null) => {
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
+        syncBrowserUrl(nextQuery, nextCity);
+        void executeFetch(nextQuery, nextCity, nextCoords);
+      }, DEBOUNCE_MS);
+    },
+    [executeFetch, syncBrowserUrl],
+  );
+
+  const handleQueryChange = (value: string) => {
+    setQuery(value);
+    setIsDropdownDismissed(false);
+    setActiveIndex(-1);
+    scheduleQueryFetch(value, city, coords);
+  };
+
+  const handleClearQuery = () => {
+    cancelPendingRequests();
+    setQuery("");
+    setActiveIndex(-1);
+    setIsDropdownDismissed(true);
+    syncBrowserUrl("", city);
+    void executeFetch("", city, coords);
+    searchInputRef.current?.focus();
+  };
+
+  const handleCityChange = (nextCity: string) => {
+    cancelPendingRequests();
+    setCity(nextCity);
+    setIsDropdownDismissed(true);
+    setActiveIndex(-1);
+    syncBrowserUrl(query, nextCity);
+    void executeFetch(query, nextCity, coords);
+  };
+
+  const handleClearAllFilters = () => {
+    cancelPendingRequests();
+    setQuery("");
+    setCity("");
+    setCoords(null);
+    setGeoStatus("idle");
+    setGeoError(null);
+    setActiveIndex(-1);
+    setIsDropdownDismissed(true);
+    syncBrowserUrl("", "");
+    void executeFetch("", "", null);
+  };
+
+  const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    cancelPendingRequests();
+    setIsDropdownDismissed(true);
+    setActiveIndex(-1);
+    syncBrowserUrl(query, city);
+    void executeFetch(query, city, coords);
+  };
+
+  const handleNearMeClick = () => {
+    if (geoStatus === "active") {
+      cancelPendingRequests();
+      setCoords(null);
+      setGeoStatus("idle");
+      setGeoError(null);
+      void executeFetch(query, city, null);
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setGeoError(hero.nearMeErrorUnsupported);
+      return;
+    }
+
+    setGeoStatus("loading");
+    setGeoError(null);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const nextCoords = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+        cancelPendingRequests();
+        setCoords(nextCoords);
+        setGeoStatus("active");
+        setGeoError(null);
+        void executeFetch(query, city, nextCoords);
+      },
+      (error) => {
+        setGeoStatus("idle");
+        setCoords(null);
+        if (error.code === error.PERMISSION_DENIED) {
+          setGeoError(hero.nearMeErrorPermission);
+        } else {
+          setGeoError(hero.nearMeErrorUnavailable);
+        }
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+    );
+  };
+
+  const trimmedQuery = query.trim();
+  const suggestions = trimmedQuery.length >= 2 ? carWashes.slice(0, MAX_SUGGESTIONS) : [];
+  const isDropdownOpen = isInputFocused && !isDropdownDismissed && trimmedQuery.length >= 2;
+
+  const handleSelectSuggestion = (carWash: PublicCarWashSummary) => {
+    cancelPendingRequests();
+    setQuery(carWash.name);
+    setIsDropdownDismissed(true);
+    setActiveIndex(-1);
+    syncBrowserUrl(carWash.name, city);
+    void executeFetch(carWash.name, city, coords);
+  };
+
+  const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!isDropdownOpen) return;
+
+    if (event.key === "ArrowDown") {
+      if (suggestions.length === 0) return;
+      event.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (event.key === "ArrowUp") {
+      if (suggestions.length === 0) return;
+      event.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+    } else if (event.key === "Enter" && activeIndex >= 0 && suggestions[activeIndex]) {
+      event.preventDefault();
+      handleSelectSuggestion(suggestions[activeIndex]);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setIsDropdownDismissed(true);
+      setActiveIndex(-1);
+    }
+  };
+
+  const handleSearchBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (searchContainerRef.current?.contains(event.relatedTarget as Node | null)) {
+      return;
+    }
+    setIsInputFocused(false);
+    setActiveIndex(-1);
+  };
+
+  const normalizedCity = city ? normalizeCityKey(city) : "";
+  const matchedCity = city
+    ? availableCities.find((item) => normalizeCityKey(item.city) === normalizedCity)
+    : undefined;
+  const cityDisplay = matchedCity
+    ? matchedCity.state
+      ? `${matchedCity.city}/${matchedCity.state}`
+      : matchedCity.city
+    : city;
+
+  const hasFilters = Boolean(trimmedQuery || city || coords);
+
+  const heading = coords
+    ? trimmedQuery && cityDisplay
+      ? directory.nearYouFilteredCityTitle(trimmedQuery, cityDisplay)
+      : trimmedQuery
+        ? directory.nearYouFilteredTitle(trimmedQuery)
+        : cityDisplay
+          ? directory.nearYouCityTitle(cityDisplay)
+          : directory.nearYouTitle
+    : trimmedQuery && cityDisplay
+      ? directory.filteredCityTitle(trimmedQuery, cityDisplay)
+      : trimmedQuery
+        ? directory.filteredTitle(trimmedQuery)
+        : cityDisplay
+          ? directory.cityTitle(cityDisplay)
+          : directory.title;
+
+  return (
+    <>
+      <section className="border-b border-line bg-white">
+        <div className="container-site py-10 md:py-14">
+          <div className="max-w-3xl">
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-700">{hero.badge}</p>
+            <h1 className="mt-3 text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-display">
+              {hero.headline}
+            </h1>
+            <p className="mt-4 max-w-2xl text-lg text-muted sm:text-xl">{hero.subheadline}</p>
+
+            <form
+              action="/"
+              method="get"
+              onSubmit={handleFormSubmit}
+              className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-stretch sm:gap-2.5"
+            >
+              {/* Search input + instant suggestions dropdown */}
+              <div
+                ref={searchContainerRef}
+                onBlur={handleSearchBlur}
+                className="relative order-1 w-full sm:order-2 sm:flex-1"
+              >
+                <label htmlFor="directory-search" className="sr-only">
+                  {hero.searchLabel}
+                </label>
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-subtle" />
+                <input
+                  ref={searchInputRef}
+                  id="directory-search"
+                  name="q"
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={isDropdownOpen}
+                  aria-controls={listboxId}
+                  aria-activedescendant={
+                    isDropdownOpen && activeIndex >= 0 && suggestions[activeIndex]
+                      ? `${listboxId}-option-${suggestions[activeIndex].slug}`
+                      : undefined
+                  }
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => handleQueryChange(event.target.value)}
+                  onFocus={() => {
+                    setIsInputFocused(true);
+                    setIsDropdownDismissed(false);
+                  }}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder={hero.searchPlaceholder}
+                  className="h-12 w-full rounded-control border border-line-strong bg-white pl-10 pr-11 text-base text-ink placeholder:text-subtle focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 [&::-webkit-search-cancel-button]:hidden"
+                />
+                {query.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearQuery}
+                    aria-label={hero.clearSearchLabel}
+                    className="absolute right-0.5 top-1/2 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-control text-muted transition hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand-600"
+                  >
+                    <CloseIcon className="size-[18px]" />
+                  </button>
+                )}
+
+                {isDropdownOpen && (
+                  <div
+                    id={listboxId}
+                    role="listbox"
+                    aria-label={hero.suggestions.listboxLabel}
+                    className="absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-card border border-line bg-white shadow-raised"
+                  >
+                    {isLoading ? (
+                      <div className="flex items-center gap-2.5 px-4 py-3.5 text-sm text-muted">
+                        <span
+                          aria-hidden="true"
+                          className="size-4 shrink-0 animate-spin rounded-full border-2 border-brand-200 border-t-brand-700"
+                        />
+                        <span>{hero.suggestions.loading}</span>
+                      </div>
+                    ) : fetchError ? (
+                      <p className="px-4 py-3.5 text-sm font-medium text-danger-700">
+                        {hero.suggestions.error}
+                      </p>
+                    ) : suggestions.length === 0 ? (
+                      <p className="px-4 py-4 text-sm text-muted">
+                        {hero.suggestions.empty(trimmedQuery)}
+                      </p>
+                    ) : (
+                      <>
+                        <div className="divide-y divide-line">
+                          {suggestions.map((item, index) => {
+                            const isSelected = index === activeIndex;
+                            const subtitle = formatCardLocation(item);
+                            return (
+                              <button
+                                key={item.slug}
+                                id={`${listboxId}-option-${item.slug}`}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onMouseEnter={() => setActiveIndex(index)}
+                                onClick={() => handleSelectSuggestion(item)}
+                                className={`block min-h-11 w-full px-4 py-3 text-left transition ${
+                                  isSelected ? "bg-brand-50" : "bg-white hover:bg-brand-50"
+                                }`}
+                              >
+                                <div className="flex items-baseline justify-between gap-3">
+                                  <span
+                                    className={`truncate text-sm font-bold ${
+                                      isSelected ? "text-brand-800" : "text-ink"
+                                    }`}
+                                  >
+                                    {item.name}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 text-xs font-semibold tabular-nums ${
+                                      item.distanceKm != null ? "text-brand-700" : "text-muted"
+                                    }`}
+                                  >
+                                    {item.distanceKm != null
+                                      ? formatDistance(item.distanceKm)
+                                      : directory.fromPrice(formatPrice(item.minPriceCents))}
+                                  </span>
+                                </div>
+                                {subtitle && (
+                                  <p className="mt-0.5 truncate text-sm text-muted">{subtitle}</p>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            setIsDropdownDismissed(true);
+                            setActiveIndex(-1);
+                          }}
+                          className="min-h-11 w-full border-t border-line px-4 py-2.5 text-left text-sm font-semibold text-brand-700 transition hover:bg-brand-50"
+                        >
+                          {hero.suggestions.seeAll(trimmedQuery)}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Support row on mobile: city select + "Perto de mim"; flattened into row on desktop */}
+              <div className="order-2 flex items-stretch gap-2.5 sm:contents">
+                <label htmlFor="directory-city" className="sr-only">
+                  {hero.cityLabel}
+                </label>
+                <select
+                  id="directory-city"
+                  name="city"
+                  value={city}
+                  onChange={(event) => handleCityChange(event.target.value)}
+                  className="h-12 min-h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-white px-3.5 text-base text-ink focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:order-1 sm:w-52 sm:flex-none"
+                >
+                  <option value="">{hero.allCities}</option>
+                  {availableCities.map((item) => (
+                    <option key={`${item.city}-${item.state ?? ""}`} value={item.city}>
+                      {item.state ? `${item.city}/${item.state}` : item.city} ({item.count})
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleNearMeClick}
+                  disabled={geoStatus === "loading"}
+                  aria-busy={geoStatus === "loading" ? "true" : undefined}
+                  aria-pressed={geoStatus === "active" ? "true" : undefined}
+                  aria-label={geoStatus === "active" ? hero.nearMeClearLabel : undefined}
+                  className={`inline-flex h-12 min-h-11 shrink-0 items-center justify-center gap-2 rounded-control border px-3.5 text-base font-semibold transition focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-wait disabled:opacity-80 sm:order-3 sm:px-4 ${
+                    geoStatus === "active"
+                      ? "border-brand-600 bg-brand-50 text-brand-800 hover:bg-brand-100"
+                      : "border-line-strong bg-white text-brand-700 hover:bg-brand-50"
+                  }`}
+                >
+                  {geoStatus === "loading" ? (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="size-4 shrink-0 animate-spin rounded-full border-2 border-brand-200 border-t-brand-700"
+                      />
+                      <span>{hero.nearMeLoading}</span>
+                    </>
+                  ) : geoStatus === "active" ? (
+                    <>
+                      <MapPinIcon className="size-[18px] shrink-0" />
+                      <span>{hero.nearMeActive}</span>
+                      <CloseIcon className="size-4 shrink-0" />
+                    </>
+                  ) : (
+                    <>
+                      <MapPinIcon className="size-[18px] shrink-0" />
+                      <span>{hero.nearMeButton}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                className={`${buttonClass("primary", "lg")} order-3 w-full shrink-0 sm:order-4 sm:w-auto`}
+              >
+                {hero.searchButton}
+              </button>
+            </form>
+
+            {geoError && (
+              <div
+                role="alert"
+                className="mt-3 flex items-start gap-2 rounded-control border border-danger-200 bg-danger-50 px-3.5 py-2.5 text-sm font-medium text-danger-800"
+              >
+                <MapPinIcon className="mt-0.5 size-4 shrink-0 text-danger-700" />
+                <span>{geoError}</span>
+              </div>
+            )}
+
+            {availableCities.length > 0 && (
+              <nav aria-label={hero.cityChipsLabel} className="mt-4 flex flex-wrap gap-2">
+                <Link
+                  href={buildHomeHref(trimmedQuery, "")}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    handleCityChange("");
+                  }}
+                  aria-current={!normalizedCity ? "page" : undefined}
+                  className={`inline-flex min-h-11 items-center rounded-control border px-3.5 py-2 text-sm font-semibold transition ${
+                    !normalizedCity
+                      ? "border-brand-600 bg-brand-50 text-brand-800"
+                      : "border-line-strong bg-white text-ink hover:border-brand-600 hover:bg-brand-50"
+                  }`}
+                >
+                  {hero.allCitiesChip}
+                </Link>
+                {availableCities.map((item) => {
+                  const isActive =
+                    normalizedCity !== "" && normalizeCityKey(item.city) === normalizedCity;
+                  const label = item.state ? `${item.city}/${item.state}` : item.city;
+                  return (
+                    <Link
+                      key={`${item.city}-${item.state ?? ""}`}
+                      href={buildHomeHref(trimmedQuery, item.city)}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        handleCityChange(item.city);
+                      }}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`inline-flex min-h-11 items-center rounded-control border px-3.5 py-2 text-sm font-semibold transition ${
+                        isActive
+                          ? "border-brand-600 bg-brand-50 text-brand-800"
+                          : "border-line-strong bg-white text-ink hover:border-brand-600 hover:bg-brand-50"
+                      }`}
+                    >
+                      {label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
+
+            <p className="mt-4 text-sm text-muted">
+              {hero.partnerPrompt}{" "}
+              <Link
+                href="/para-lava-jatos"
+                className="font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-800"
+              >
+                {hero.partnerLink}
+              </Link>
+            </p>
+
+            <ul className="mt-6 flex flex-col gap-2 text-slate-800 sm:flex-row sm:flex-wrap sm:gap-x-6">
+              {hero.points.map((point) => (
+                <li key={point} className="flex items-center gap-2 font-semibold">
+                  <CheckIcon className="shrink-0 text-brand-700" />
+                  {point}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="directory-heading" className="bg-surface py-section-sm md:py-section">
+        <div className="container-site">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div>
+              <h2
+                id="directory-heading"
+                className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl"
+              >
+                {heading}
+              </h2>
+              <p className="mt-1 flex items-center gap-2 text-sm text-muted" aria-live="polite">
+                <span>{directory.count(carWashes.length)}</span>
+                {isLoading && (
+                  <span className="inline-flex items-center gap-1.5 text-brand-700">
+                    <span
+                      aria-hidden="true"
+                      className="size-3.5 animate-spin rounded-full border-2 border-brand-200 border-t-brand-700"
+                    />
+                    <span>{directory.loading}</span>
+                  </span>
+                )}
+              </p>
+            </div>
+            {hasFilters && (
+              <Link
+                href="/"
+                onClick={(event) => {
+                  event.preventDefault();
+                  handleClearAllFilters();
+                }}
+                className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-800"
+              >
+                {directory.clearFilters}
+              </Link>
+            )}
+          </div>
+
+          {fetchError && (
+            <div
+              role="alert"
+              className="mt-4 rounded-control border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-medium text-danger-800"
+            >
+              {fetchError}
+            </div>
+          )}
+
+          {carWashes.length === 0 ? (
+            <div className="mt-8 rounded-card border border-line bg-white p-8 text-center shadow-card">
+              <h3 className="text-xl font-bold text-ink">{directory.emptyTitle}</h3>
+              <p className="mx-auto mt-2 max-w-lg text-muted">
+                {hasFilters
+                  ? directory.emptySearch(trimmedQuery, cityDisplay)
+                  : directory.emptyDefault}
+              </p>
+              <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+                {hasFilters && (
+                  <Link
+                    href="/"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      handleClearAllFilters();
+                    }}
+                    className={buttonClass("secondary")}
+                  >
+                    {directory.clearFilters}
+                  </Link>
+                )}
+                <Link href="/para-lava-jatos" className={buttonClass("secondary")}>
+                  {directory.emptyPartnerCta}
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {carWashes.map((carWash) => {
+                const locationText = formatCardLocation(carWash);
+                const extraServices = Math.max(0, carWash.serviceCount - carWash.services.length);
+                const fullAddress = hasAddress(carWash) ? formatAddress(carWash) : null;
+
+                return (
+                  <li key={carWash.slug}>
+                    <article className="flex h-full flex-col justify-between rounded-card border border-line bg-white p-5 shadow-card sm:p-6">
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="min-w-0 break-words text-xl font-bold text-ink">
+                            <Link
+                              href={`/l/${carWash.slug}`}
+                              className="underline-offset-4 hover:text-brand-700 hover:underline"
+                            >
+                              {carWash.name}
+                            </Link>
+                          </h3>
+                          <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold tabular-nums text-brand-800">
+                            {directory.fromPrice(formatPrice(carWash.minPriceCents))}
+                          </span>
+                        </div>
+
+                        {(locationText || carWash.distanceKm != null) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            {locationText && <p className="text-sm text-muted">{locationText}</p>}
+                            {carWash.distanceKm != null && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-semibold tabular-nums text-ink">
+                                <MapPinIcon className="size-3 shrink-0 text-brand-700" />
+                                <span>{formatDistance(carWash.distanceKm)}</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {carWash.about && (
+                          <p className="mt-3 line-clamp-2 text-sm text-muted">{carWash.about}</p>
+                        )}
+
+                        <ul className="mt-4 flex flex-wrap gap-1.5">
+                          {carWash.services.map((service) => (
+                            <li
+                              key={service.id}
+                              className="rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink"
+                            >
+                              {service.name} · {formatDuration(service.durationMinutes)}
+                            </li>
+                          ))}
+                          {extraServices > 0 && (
+                            <li className="rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-muted">
+                              {directory.moreServices(extraServices)}
+                            </li>
+                          )}
+                        </ul>
+                      </div>
+
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                        <Link
+                          href={`/l/${carWash.slug}`}
+                          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-brand-700 underline-offset-4 hover:text-brand-800 hover:underline"
+                        >
+                          {directory.bookCta} →
+                        </Link>
+                        {fullAddress && (
+                          <a
+                            href={buildMapUrl(fullAddress)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted underline-offset-4 hover:text-brand-700 hover:underline"
+                          >
+                            <MapPinIcon className="size-[15px] shrink-0" />
+                            <span>{directory.viewOnMap}</span>
+                            <span className="sr-only">{directory.viewOnMapSrOnly}</span>
+                          </a>
+                        )}
+                      </div>
+                    </article>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

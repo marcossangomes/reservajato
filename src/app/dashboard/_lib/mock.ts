@@ -91,6 +91,8 @@ function seedBooking(
     localTime: time, localEndTime: endTime,
     bay: { id: bay, name: bay }, service: { id: service, name: service },
     customer: { name, whatsapp: "11988887777" },
+    cancelledBy: null,
+    pendingExpiresAt: status === "PENDING" ? new Date(Date.now() + 2 * 3600_000).toISOString() : null,
     whatsappOptIn: id !== "b3",
     plate, carModel,
   };

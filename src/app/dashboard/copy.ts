@@ -82,6 +82,8 @@ export const ownerCopy = {
 
   booking: {
     cancelledByCustomer: "Cancelada pelo cliente",
+    expiredBySystem: "Expirada (sem confirmação)",
+    confirmDeadline: (when: string) => `Confirme até ${when}`,
     status: {
       PENDING: "Aguardando",
       CONFIRMED: "Confirmada",

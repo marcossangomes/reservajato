@@ -78,6 +78,8 @@ export interface Booking {
   status: "PENDING" | "CONFIRMED";
   /** Secret token of the private link /reserva/{manageToken}. */
   manageToken?: string;
+  /** Deadline for the owner to confirm a PENDING booking (ISO UTC), or null. */
+  pendingExpiresAt?: string | null;
   startsAt: string;
   endsAt: string;
   localDate: string;

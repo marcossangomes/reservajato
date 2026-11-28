@@ -24,7 +24,9 @@ export interface ManagedBooking {
     state?: string | null;
   };
   /** Who cancelled; null when the booking is not cancelled. */
-  cancelledBy?: "OWNER" | "CUSTOMER" | null;
+  cancelledBy?: "OWNER" | "CUSTOMER" | "SYSTEM" | null;
+  /** Deadline for the owner to confirm a PENDING booking (ISO UTC), or null. */
+  pendingExpiresAt?: string | null;
   /** The customer accepted WhatsApp notices for this booking. */
   whatsappOptIn?: boolean;
   canCancel: boolean;

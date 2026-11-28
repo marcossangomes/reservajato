@@ -22,6 +22,10 @@ export const manageCopy = {
   },
   cancelledByCustomer: "Cancelada pelo cliente",
   cancelledByOwner: "Cancelada pelo lava-jato",
+  expired: "Expirada",
+  expiredHint: "O lava-jato não confirmou a tempo e o horário foi liberado. Você pode fazer uma nova reserva.",
+  newBooking: "Fazer nova reserva",
+  pendingDeadline: (when: string) => `O lava-jato precisa confirmar até ${when}.`,
   rows: {
     service: "Serviço",
     day: "Dia",

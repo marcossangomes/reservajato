@@ -31,6 +31,8 @@ export function mockGetBooking(token: string): ManagedBooking | null {
       state: "SP",
     },
     whatsappOptIn,
+    cancelledBy: cancelled && token === "mock-ok" ? "CUSTOMER" : null,
+    pendingExpiresAt: null,
     canCancel: token === "mock-ok" && !cancelled,
     cancelDeadline: new Date(start.getTime() - 2 * 3600_000).toISOString(),
   };

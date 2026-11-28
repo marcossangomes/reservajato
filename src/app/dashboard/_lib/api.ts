@@ -75,7 +75,9 @@ export interface OwnerBooking {
   service: { id: string; name: string };
   customer: { name: string; whatsapp: string };
   /** Who cancelled, when the booking is CANCELLED. */
-  cancelledBy?: "OWNER" | "CUSTOMER" | null;
+  cancelledBy?: "OWNER" | "CUSTOMER" | "SYSTEM" | null;
+  /** Deadline for the owner to confirm a PENDING booking (ISO UTC), or null. */
+  pendingExpiresAt?: string | null;
   /** The customer accepted WhatsApp notices for this booking. */
   whatsappOptIn?: boolean;
   plate: string | null;

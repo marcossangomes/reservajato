@@ -93,3 +93,12 @@ export function EyeIcon({ className, off = false }: IconProps & { off?: boolean 
     </svg>
   );
 }
+
+export function SearchIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}

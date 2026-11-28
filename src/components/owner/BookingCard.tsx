@@ -1,11 +1,12 @@
 import type { BookingAction, OwnerBooking } from "@/app/dashboard/_lib/api";
 import { ownerCopy } from "@/app/dashboard/copy";
-import { displayPlate, maskWhatsapp } from "@/app/l/[slug]/_lib/format";
+import { displayPlate, formatDateTimeInTimezone, maskWhatsapp } from "@/app/l/[slug]/_lib/format";
 import { WhatsappIcon } from "@/components/ui/icons";
 import { ErrorNotice } from "./FormField";
 
 interface BookingCardProps {
   booking: OwnerBooking;
+  timezone?: string;
   busy: boolean;
   error?: string;
   onAction: (booking: OwnerBooking, action: BookingAction) => void;
@@ -27,7 +28,14 @@ const badgeStyle: Record<OwnerBooking["status"], string> = {
   CANCELLED: "bg-slate-100 text-muted",
 };
 
-export function BookingCard({ booking, busy, error, onAction, hideBay = false }: BookingCardProps) {
+export function BookingCard({
+  booking,
+  timezone = "America/Sao_Paulo",
+  busy,
+  error,
+  onAction,
+  hideBay = false,
+}: BookingCardProps) {
   const cancelled = booking.status === "CANCELLED";
   const canConfirm = booking.status === "PENDING";
   const canReady = booking.status === "CONFIRMED";
@@ -61,8 +69,18 @@ export function BookingCard({ booking, busy, error, onAction, hideBay = false }:
         {vehicle && <p className="text-muted">{vehicle}</p>}
         {!hideBay && <p className="text-muted">{ownerCopy.booking.bay(booking.bay.name)}</p>}
       </div>
+      {booking.status === "PENDING" && booking.pendingExpiresAt && (
+        <p className="mt-1 text-sm font-semibold text-warning-800 tabular-nums">
+          {ownerCopy.booking.confirmDeadline(
+            formatDateTimeInTimezone(booking.pendingExpiresAt, timezone, " "),
+          )}
+        </p>
+      )}
       {cancelled && booking.cancelledBy === "CUSTOMER" && (
         <p className="mt-1 font-semibold text-danger-800">{ownerCopy.booking.cancelledByCustomer}</p>
+      )}
+      {cancelled && booking.cancelledBy === "SYSTEM" && (
+        <p className="mt-1 font-semibold text-muted">{ownerCopy.booking.expiredBySystem}</p>
       )}
 
       <a

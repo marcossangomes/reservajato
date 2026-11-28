@@ -1,4 +1,4 @@
-import { homeCopy } from "@/app/home-copy";
+import { partnerCopy } from "@/app/para-lava-jatos/copy";
 import { LogoMark } from "@/components/brand/Logo";
 
 /**
@@ -6,7 +6,7 @@ import { LogoMark } from "@/components/brand/Logo";
  * Everything is static and hidden from assistive technology.
  */
 export function PhonePreview() {
-  const preview = homeCopy.preview;
+  const preview = partnerCopy.preview;
   return (
     <div
       aria-hidden="true"

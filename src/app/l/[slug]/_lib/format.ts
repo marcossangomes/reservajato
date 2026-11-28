@@ -68,3 +68,21 @@ export function formatShortDate(date: string, weekday: number | undefined): stri
   const prefix = weekday === undefined ? "" : `${copy.day.weekdays[weekday]}, `;
   return `${prefix}${dd}/${mm}`;
 }
+
+/** Formats an ISO UTC timestamp in the given IANA timezone (e.g. "28/11 às 14:00"). */
+export function formatDateTimeInTimezone(
+  iso: string,
+  timezone: string,
+  separator = " às ",
+): string {
+  const parts = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: timezone,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("day")}/${get("month")}${separator}${get("hour")}:${get("minute")}`;
+}

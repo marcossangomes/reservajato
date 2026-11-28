@@ -91,6 +91,7 @@ function BookingList({ bookings, nowLine, timezone, busyId, cardErrors, onAction
           {nowLine !== null && index === lineIndex && marker}
           <BookingCard
             booking={booking}
+            timezone={timezone}
             busy={busyId === booking.id}
             error={cardErrors[booking.id] || undefined}
             onAction={onAction}

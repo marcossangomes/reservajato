@@ -118,6 +118,8 @@ export const copy = {
     titleConfirmed: "Reserva confirmada!",
     titlePending: "Reserva recebida — o lava-jato vai confirmar",
     status: "Aguardando confirmação do lava-jato",
+    confirmDeadline: (when: string) =>
+      `O lava-jato precisa confirmar até ${when}. Se não confirmar a tempo, o horário é liberado.`,
     statusConfirmed: "Tudo certo! Seu horário está garantido.",
     label: "Resumo da reserva",
     address: "Endereço",

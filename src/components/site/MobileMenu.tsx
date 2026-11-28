@@ -7,9 +7,16 @@ import { buttonClass } from "@/components/ui/buttonStyles";
 import { CloseIcon, MenuIcon } from "@/components/ui/icons";
 
 /** Menu of the site header on small screens. */
-export function MobileMenu({ authPage }: { authPage?: "login" | "signup" }) {
+export function MobileMenu({
+  authPage,
+  hasPrimaryCta = false,
+}: {
+  authPage?: "login" | "signup";
+  hasPrimaryCta?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const signupVariant = authPage || hasPrimaryCta ? "secondary" : "primary";
 
   return (
     <div className="md:hidden">
@@ -26,25 +33,32 @@ export function MobileMenu({ authPage }: { authPage?: "login" | "signup" }) {
       {open && (
         <div
           id="mobile-menu"
-          className="absolute inset-x-0 top-full border-b border-line bg-white shadow-lg"
+          className="absolute inset-x-0 top-full border-b border-line bg-white shadow-raised"
         >
           <nav
             aria-label={siteCopy.nav.mainMenu}
             className="container-site flex flex-col gap-1 py-3"
           >
             <Link
+              href="/"
+              onClick={close}
+              className="flex min-h-12 items-center rounded-control px-2 text-lg font-semibold"
+            >
+              {siteCopy.nav.findCarWashes}
+            </Link>
+            <Link
+              href="/para-lava-jatos"
+              onClick={close}
+              className="flex min-h-12 items-center rounded-control px-2 text-lg font-semibold"
+            >
+              {siteCopy.nav.forPartners}
+            </Link>
+            <Link
               href="/#como-funciona"
               onClick={close}
               className="flex min-h-12 items-center rounded-control px-2 text-lg font-semibold"
             >
               {siteCopy.nav.howItWorks}
-            </Link>
-            <Link
-              href="/#perguntas"
-              onClick={close}
-              className="flex min-h-12 items-center rounded-control px-2 text-lg font-semibold"
-            >
-              {siteCopy.nav.faq}
             </Link>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {authPage !== "login" && (
@@ -53,7 +67,7 @@ export function MobileMenu({ authPage }: { authPage?: "login" | "signup" }) {
                 </Link>
               )}
               {authPage !== "signup" && (
-                <Link href="/cadastro" onClick={close} className={buttonClass(authPage ? "secondary" : "primary")}>
+                <Link href="/cadastro" onClick={close} className={buttonClass(signupVariant)}>
                   {siteCopy.nav.signup}
                 </Link>
               )}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ApiError, NetworkError } from "@/app/l/[slug]/_lib/api";
 import { buildMapUrl, buildWhatsappUrl, formatAddress } from "@/app/l/[slug]/_lib/contact";
-import { formatDuration, formatPrice, formatShortDate } from "@/app/l/[slug]/_lib/format";
+import { formatDateTimeInTimezone, formatDuration, formatPrice, formatShortDate } from "@/app/l/[slug]/_lib/format";
 import { buttonClass } from "@/components/ui/buttonStyles";
 import { WhatsappIcon } from "@/components/ui/icons";
 import { cancelManagedBooking, setBookingNotifications, type ManagedBooking, type ManagedStatus } from "./_lib/api";
@@ -15,19 +16,6 @@ const badgeStyle: Record<ManagedStatus, string> = {
   READY: "bg-success-100 text-success-800",
   CANCELLED: "bg-slate-300 text-slate-900",
 };
-
-function formatDeadline(iso: string, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: timezone,
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(iso));
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")} às ${get("hour")}:${get("minute")}`;
-}
 
 export function ManageBooking({ token, initial }: { token: string; initial: ManagedBooking }) {
   const [booking, setBooking] = useState(initial);
@@ -92,15 +80,33 @@ export function ManageBooking({ token, initial }: { token: string; initial: Mana
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-extrabold tracking-tight">{copy.heading}</h1>
           <span className={`whitespace-nowrap rounded-full px-3 py-1 text-sm font-bold ${badgeStyle[booking.status]}`}>
-            {booking.status === "CANCELLED" && booking.cancelledBy === "CUSTOMER"
-              ? copy.cancelledByCustomer
-              : booking.status === "CANCELLED" && booking.cancelledBy === "OWNER"
-                ? copy.cancelledByOwner
-                : copy.status[booking.status]}
+            {booking.status === "CANCELLED" && booking.cancelledBy === "SYSTEM"
+              ? copy.expired
+              : booking.status === "CANCELLED" && booking.cancelledBy === "CUSTOMER"
+                ? copy.cancelledByCustomer
+                : booking.status === "CANCELLED" && booking.cancelledBy === "OWNER"
+                  ? copy.cancelledByOwner
+                  : copy.status[booking.status]}
           </span>
         </div>
         <p className="mt-2 text-slate-800">{copy.hello(booking.customer.name)}</p>
-        <p className="mt-1 font-semibold">{copy.statusHint[booking.status]}</p>
+        <p className="mt-1 font-semibold">
+          {booking.status === "CANCELLED" && booking.cancelledBy === "SYSTEM"
+            ? copy.expiredHint
+            : copy.statusHint[booking.status]}
+        </p>
+        {booking.status === "PENDING" && booking.pendingExpiresAt && (
+          <p className="mt-2 rounded-control bg-warning-50 px-3 py-2 text-sm font-semibold text-warning-800 tabular-nums">
+            {copy.pendingDeadline(formatDateTimeInTimezone(booking.pendingExpiresAt, carWash.timezone))}
+          </p>
+        )}
+        {booking.status === "CANCELLED" && booking.cancelledBy === "SYSTEM" && (
+          <div className="mt-3">
+            <Link href={`/l/${carWash.slug}`} className={buttonClass("primary")}>
+              {copy.newBooking}
+            </Link>
+          </div>
+        )}
 
         {done && (
           <p role="status" className="mt-4 rounded-control bg-success-100 px-3 py-2 font-semibold text-success-800">
@@ -158,7 +164,7 @@ export function ManageBooking({ token, initial }: { token: string; initial: Mana
                 {copy.cancel}
               </button>
               <p className="text-sm text-muted">
-                {copy.cancelDeadline(formatDeadline(booking.cancelDeadline, carWash.timezone))}
+                {copy.cancelDeadline(formatDateTimeInTimezone(booking.cancelDeadline, carWash.timezone))}
               </p>
             </>
           )}

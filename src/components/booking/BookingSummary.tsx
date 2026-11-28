@@ -9,6 +9,7 @@ import {
   formatAddress,
 } from "@/app/l/[slug]/_lib/contact";
 import {
+  formatDateTimeInTimezone,
   formatDuration,
   formatPrice,
   formatShortDate,
@@ -86,13 +87,22 @@ export function BookingSummary({
   return (
     <section aria-label={copy.summary.label}>
       <StepHeading>{confirmed ? copy.summary.titleConfirmed : copy.summary.titlePending}</StepHeading>
-      <p
-        className={`mb-4 rounded-control px-3 py-2 font-semibold ${
+      <div
+        className={`mb-4 rounded-control px-3 py-2 ${
           confirmed ? "bg-success-100 text-success-800" : "bg-warning-100 text-warning-800"
         }`}
       >
-        {confirmed ? copy.summary.statusConfirmed : copy.summary.status}
-      </p>
+        <p className="font-semibold">
+          {confirmed ? copy.summary.statusConfirmed : copy.summary.status}
+        </p>
+        {!confirmed && booking.pendingExpiresAt && (
+          <p className="mt-1 text-sm font-medium tabular-nums">
+            {copy.summary.confirmDeadline(
+              formatDateTimeInTimezone(booking.pendingExpiresAt, carWash.timezone),
+            )}
+          </p>
+        )}
+      </div>
       <dl className="divide-y divide-line rounded-control border border-line-strong">
         {rows.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3 px-4 py-3">

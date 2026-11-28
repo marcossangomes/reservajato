@@ -1,111 +1,128 @@
-/** User-facing texts (pt-BR) of the home page. Only true statements about the product. */
+/** User-facing texts (pt-BR) of the driver-first marketplace home page. */
 export const homeCopy = {
-  hero: {
-    badge: "Para donos de lava-jato",
-    headline: "Seu lava-jato com agenda online, sem complicação",
-    subheadline:
-      "Divulgue um link no WhatsApp e no Instagram. O cliente escolhe serviço, dia e horário pelo celular e você acompanha tudo em uma agenda por box.",
-    primaryCta: "Criar conta grátis",
-    secondaryCta: "Ver como funciona",
-    points: ["Sem instalar nada", "Reserva em menos de 1 minuto", "Nunca dois carros no mesmo box"],
-    previewCaption: "Exemplo ilustrativo da página de reserva",
+  meta: {
+    title: "Reservajato — encontre um lava-jato e reserve seu horário",
+    description:
+      "Busque lava-jatos perto de você, veja horários realmente livres por box e reserve pelo celular sem instalar nada.",
   },
-  preview: {
-    name: "Lava-jato Exemplo",
-    place: "Bairro · Cidade/UF",
-    step: "Passo 2 de 4 · Dia",
-    title: "Escolha o horário",
-    times: ["08:00", "08:40", "09:20", "10:00", "13:00", "13:40"],
-    service: "Lavagem completa",
-    serviceMeta: "1 h 30 min",
-    whatsapp: "Falar no WhatsApp",
+  hero: {
+    badge: "Para quem quer lavar o carro",
+    headline: "Encontre um lava-jato e reserve seu horário online",
+    subheadline:
+      "Compare serviços, veja horários realmente livres por box e agende pelo celular em menos de 1 minuto — sem instalar nada.",
+    searchLabel: "Buscar lava-jato por bairro, nome ou serviço",
+    searchPlaceholder: "Nome do lava-jato, bairro, endereço ou serviço",
+    clearSearchLabel: "Limpar busca",
+    cityLabel: "Filtrar por cidade",
+    allCities: "Todas as cidades",
+    cityChipsLabel: "Cidades disponíveis",
+    allCitiesChip: "Todas",
+    searchButton: "Buscar",
+    nearMeButton: "Perto de mim",
+    nearMeLoading: "Localizando...",
+    nearMeActive: "Perto de você",
+    nearMeClearLabel: "Remover filtro de localização",
+    nearMeErrorPermission: "Localização bloqueada no navegador. Escolha uma cidade ou digite seu bairro.",
+    nearMeErrorUnavailable: "Não foi possível obter sua localização agora. Tente novamente ou filtre por cidade.",
+    nearMeErrorUnsupported: "Seu navegador não suporta localização. Escolha uma cidade ou digite seu bairro.",
+    suggestions: {
+      listboxLabel: "Sugestões de lava-jatos e endereços",
+      loading: "Buscando lava-jatos...",
+      empty: (term: string) => `Nenhum lava-jato encontrado para “${term}”.`,
+      error: "Não foi possível carregar as sugestões. Tente buscar pelo botão.",
+      seeAll: (term: string) => `Ver todos os resultados para “${term}”`,
+    },
+    partnerPrompt: "Tem um lava-jato?",
+    partnerLink: "Cadastre grátis e apareça na plataforma",
+    points: ["Sem instalar nada", "Horários livres de verdade", "Pagamento direto no local"],
+  },
+  directory: {
+    title: "Lava-jatos disponíveis",
+    filteredTitle: (query: string) => `Resultados para “${query}”`,
+    cityTitle: (city: string) => `Lava-jatos em ${city}`,
+    filteredCityTitle: (query: string, city: string) => `Resultados para “${query}” em ${city}`,
+    nearYouTitle: "Lava-jatos perto de você",
+    nearYouFilteredTitle: (query: string) => `Resultados para “${query}” perto de você`,
+    nearYouCityTitle: (city: string) => `Lava-jatos em ${city} perto de você`,
+    nearYouFilteredCityTitle: (query: string, city: string) => `Resultados para “${query}” em ${city} perto de você`,
+    count: (n: number) => (n === 1 ? "1 lava-jato pronto para reservar" : `${n} lava-jatos prontos para reservar`),
+    clearFilters: "Limpar filtros",
+    fromPrice: (price: string) => `A partir de ${price}`,
+    distanceMeters: (meters: number) => `a ${meters} m`,
+    distanceKm: (formattedKm: string) => `a ${formattedKm} km`,
+    moreServices: (n: number) => `+${n}`,
+    bookCta: "Ver horários",
+    viewOnMap: "Ver no mapa",
+    viewOnMapSrOnly: "(abre o Google Maps em nova aba)",
+    fetchError: "Não foi possível atualizar a lista agora. Tente novamente.",
+    emptyTitle: "Nenhum lava-jato encontrado ainda",
+    emptySearch: (query: string, city: string) => {
+      if (query && city) {
+        return `Não encontramos lava-jatos prontos para reservar com “${query}” em ${city}. Tente outro filtro ou limpe a busca.`;
+      }
+      if (city) {
+        return `Não encontramos lava-jatos prontos para reservar em ${city}. Tente outra cidade ou limpe os filtros.`;
+      }
+      return `Não encontramos lava-jatos prontos para reservar com “${query}”. Tente outro bairro, cidade ou serviço.`;
+    },
+    emptyDefault:
+      "Ainda não há lava-jatos publicados nesta lista. Se você tem um lava-jato, cadastre seu negócio grátis.",
+    emptyPartnerCta: "Cadastrar meu lava-jato",
+    loading: "Buscando lava-jatos…",
   },
   how: {
-    title: "Como funciona",
-    subtitle: "Do cadastro à primeira reserva em três passos.",
+    title: "Como funciona para o motorista",
+    subtitle: "Do clique à vaga garantida no box em três passos.",
     steps: [
       {
-        title: "Cadastre seu lava-jato",
-        text: "Crie a conta, cadastre serviços com duração e preço, seus boxes e o horário de funcionamento, com almoço e folgas.",
+        title: "Encontre o lava-jato",
+        text: "Busque por cidade, bairro ou serviço e veja preços, duração e localização antes de sair de casa.",
       },
       {
-        title: "Divulgue seu link",
-        text: "Cada lava-jato ganha uma página própria. Cole o link na bio do Instagram ou mande no WhatsApp.",
+        title: "Escolha dia e horário livres",
+        text: "Só aparecem horários em que há box vago e tempo suficiente para o serviço escolhido antes do almoço ou fechamento.",
       },
       {
-        title: "Receba as reservas",
-        text: "O cliente reserva sozinho. Você vê a agenda do dia por box, confirma, cancela e avisa quando o carro estiver pronto.",
+        title: "Reserve e acompanhe pelo link",
+        text: "Informe nome e WhatsApp (sem precisar criar conta) e receba um link para acompanhar ou cancelar se precisar.",
       },
     ],
   },
-  benefits: {
-    title: "Feito para a rotina do lava-jato",
-    items: [
-      {
-        title: "Sem horário duplicado",
-        text: "O sistema confere o box no banco de dados. Dois carros nunca ficam no mesmo box ao mesmo tempo.",
-      },
-      {
-        title: "Duração certa para cada serviço",
-        text: "Uma lavagem simples ocupa 40 minutos e um polimento, 3 horas. O serviço inteiro precisa caber antes do almoço ou do fechamento.",
-      },
-      {
-        title: "Só horários realmente livres",
-        text: "O cliente nunca vê horário com o lava-jato fechado, no passado, em feriado ou em bloqueio que você criou.",
-      },
-      {
-        title: "Cliente sem instalar nada",
-        text: "A reserva funciona no navegador do celular, a partir do link que você divulga.",
-      },
-      {
-        title: "Agenda do dia por box",
-        text: "Veja quem chega, em qual box, e mude o status com um toque: confirmar, cancelar ou carro pronto.",
-      },
-      {
-        title: "Fale direto no WhatsApp",
-        text: "A página do seu lava-jato mostra o seu WhatsApp e o seu Instagram para o cliente tirar dúvidas.",
-      },
-    ],
+  partners: {
+    eyebrow: "Para donos de lava-jato",
+    title: "Quer receber clientes da plataforma e organizar sua agenda?",
+    text: "Cadastre seus serviços, boxes e horários gratuitamente. Você ganha uma página própria para divulgar no WhatsApp e aparece na busca para motoristas.",
+    cta: "Conhecer para lava-jatos",
   },
   faq: {
     title: "Perguntas frequentes",
     items: [
       {
-        question: "Preciso pagar?",
+        question: "Preciso baixar aplicativo ou criar conta para reservar?",
         answer:
-          "Criar a conta e usar o Reservajato é grátis neste momento. O sistema também não cobra nada do seu cliente: ele paga no local, direto para você.",
+          "Não. Você escolhe o lava-jato, o serviço, o dia e o horário direto no navegador do celular e informa apenas nome e WhatsApp.",
       },
       {
-        question: "O cliente precisa instalar algo?",
+        question: "Como funciona o pagamento?",
         answer:
-          "Não. Ele abre o seu link no navegador do celular, escolhe o serviço, o dia e o horário, e informa nome e WhatsApp. Não precisa de aplicativo nem de cadastro.",
+          "Sem pagamento antecipado pelo site. A reserva garante o seu horário no box e você paga direto no lava-jato.",
       },
       {
-        question: "E se dois clientes tentarem o mesmo horário?",
+        question: "Posso cancelar se surgir um imprevisto?",
         answer:
-          "O sistema nunca deixa dois carros no mesmo box ao mesmo tempo. Quem reservar primeiro fica com o horário. O outro cliente recebe um aviso gentil e vê os horários atualizados para escolher outro.",
+          "Sim. Ao concluir a reserva você recebe o link exclusivo dela para acompanhar o status e cancelar online até 2 horas antes do horário.",
       },
       {
-        question: "O cliente paga pelo site?",
+        question: "Quanto custa para cadastrar meu lava-jato?",
         answer:
-          "Não. Hoje o Reservajato não processa pagamentos. A reserva é só do horário, e o pagamento acontece no lava-jato, como você já faz.",
-      },
-      {
-        question: "Posso ter mais de um box?",
-        answer:
-          "Sim. Você cadastra quantos boxes tiver, e a agenda mostra as reservas de cada um. Se um box estiver ocupado, o horário continua livre enquanto outro box estiver vago.",
-      },
-      {
-        question: "Como fecho em um feriado ou numa folga?",
-        answer:
-          "Em Configurações você cria um bloqueio para o dia inteiro ou para algumas horas. Os horários desse período deixam de aparecer para o cliente.",
+          "O cadastro e o uso da agenda são gratuitos nesta fase. Queremos conectar mais motoristas e lava-jatos; recursos de destaque por anúncio entram de forma transparente.",
       },
     ],
   },
   finalCta: {
-    title: "Pronto para organizar a agenda do seu lava-jato?",
-    text: "Crie sua conta, cadastre seus serviços e comece a divulgar o seu link.",
-    button: "Criar conta grátis",
+    title: "Tem um lava-jato e quer receber mais reservas?",
+    text: "Crie sua conta grátis, configure seus boxes e apareça para motoristas que já estão procurando.",
+    button: "Cadastrar meu lava-jato",
     login: "Já tenho conta",
   },
 } as const;
