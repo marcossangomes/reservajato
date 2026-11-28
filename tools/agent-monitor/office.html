@@ -22,7 +22,33 @@
 
   /* Floor plan: fixed 16:10 stage, everything positioned in % */
   .stage { position:relative; width:100%; aspect-ratio:16/10; border-radius:22px; overflow:hidden; border:2px solid var(--line);
-    background: repeating-linear-gradient(90deg, #13234b 0 38px, #112045 38px 76px); box-shadow: inset 0 0 90px rgba(0,0,0,.5); }
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, transparent 1px 44px),
+      repeating-linear-gradient(90deg, #6b4a2e 0 120px, #6f4d30 120px 240px);
+    box-shadow: inset 0 0 120px rgba(0,0,0,.55); }
+  .stage::after { content:""; position:absolute; inset:0; pointer-events:none; background:var(--tint, transparent); transition:background 2s; z-index:30; }
+  .wall { position:absolute; left:0; right:0; top:0; height:4.5%; background:linear-gradient(#cbd5e1,#94a3b8); border-bottom:3px solid #64748b; z-index:1; }
+  .window { position:absolute; top:.6%; height:3.4%; width:9%; border-radius:4px; border:2px solid #475569; background:var(--sky); overflow:hidden; z-index:2; }
+  .window .astro { position:absolute; right:12%; top:10%; font-size:clamp(8px,1vw,13px); }
+  .corridor { position:absolute; left:3%; right:3%; top:59%; height:7%; background:rgba(255,255,255,.05); border-top:1px dashed rgba(255,255,255,.12); border-bottom:1px dashed rgba(255,255,255,.12); }
+  .rug { position:absolute; border-radius:50%; background:radial-gradient(rgba(124,58,237,.35), rgba(124,58,237,.05)); }
+  .chair { position:absolute; transform:translate(-50%,-50%); width:3.2%; height:4.6%; border-radius:40% 40% 20% 20%; background:#334155; border:2px solid #1e293b; z-index:3; }
+  .board { position:absolute; left:70.5%; top:7%; width:24%; height:12%; background:#f8fafc; border-radius:6px; border:3px solid #94a3b8; display:grid; grid-template-columns:repeat(4,1fr); gap:3px; padding:3px; z-index:3; }
+  .board .col { background:#e2e8f0; border-radius:3px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:clamp(7px,.75vw,10px); color:#334155; font-weight:700; }
+  .board .col b { font-size:clamp(10px,1.2vw,16px); color:#0b1530; }
+  .steam { position:absolute; left:8%; top:73%; width:10px; height:20px; z-index:4; }
+  .steam i { position:absolute; bottom:0; width:4px; height:10px; border-radius:50%; background:rgba(255,255,255,.55); animation:steam 2.2s ease-in-out infinite; }
+  .steam i:nth-child(2) { left:5px; animation-delay:.7s; }
+  @keyframes steam { 0% { transform:translateY(0) scale(.6); opacity:0 } 30% { opacity:.8 } 100% { transform:translateY(-22px) scale(1.4); opacity:0 } }
+  .agent .face { display:inline-block; transition:transform .25s; }
+  .agent.left .face { transform:scaleX(-1); }
+  .agent.sitting .fig .leg { transform:scaleY(.45); }
+  .agent .cloud { position:absolute; left:50%; top:-22px; transform:translateX(-50%); font-size:16px; display:none; animation:bob 2s ease-in-out infinite; }
+  .agent.raining .cloud { display:block; }
+  .agent .cup { position:absolute; right:-6px; top:42%; font-size:12px; display:none; }
+  .agent.coffee .cup { display:block; animation:sip 3s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform:translate(-50%,0) } 50% { transform:translate(-50%,-3px) } }
+  @keyframes sip { 0%,70%,100% { transform:rotate(0) } 80% { transform:rotate(-35deg) translateY(-6px) } }
   .zone { position:absolute; border-radius:16px; border:2px dashed rgba(147,166,207,.25); }
   .zone .label { position:absolute; top:6px; left:10px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
   .z-work { left:3%; top:5%; width:62%; height:56%; background:rgba(26,95,229,.06); }
@@ -38,7 +64,7 @@
   .table { position:absolute; left:82.5%; top:27%; width:16%; height:16%; transform:translate(-50%,-50%); border-radius:50%; background:#4a3a7a; border:2px solid #6b56a8; }
   .whiteboard { position:absolute; left:82.5%; top:10%; width:20%; height:5%; transform:translateX(-50%); background:#e7eefc; border-radius:4px; color:#0b1530; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; }
 
-  .agent { position:absolute; transform:translate(-50%,-60%); transition: left 2.2s ease-in-out, top 2.2s ease-in-out, opacity .6s; z-index:5; text-align:center; width:0; }
+  .agent { position:absolute; transform:translate(-50%,-60%); transition: left var(--dur,1.2s) linear, top var(--dur,1.2s) linear, opacity .6s; z-index:5; text-align:center; width:0; }
   .agent .body { position:relative; display:inline-block; }
   .agent .head { width:clamp(34px,4vw,54px); filter:drop-shadow(0 5px 5px rgba(0,0,0,.45)); }
   .agent .head svg { width:100%; height:auto; display:block; overflow:visible; }
@@ -71,6 +97,10 @@
     opacity:0; transition:opacity .3s, transform .3s; pointer-events:none; z-index:20; }
   .bubble::after { content:""; position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); border:7px solid transparent; border-top-color:#fff; border-bottom:0; }
   .bubble.show { opacity:1; transform:translateX(-50%) scale(1); }
+  .agent.edge-r .bubble { transform:translateX(-94%) scale(1); }
+  .agent.edge-r .bubble::after { left:94%; }
+  .agent.edge-l .bubble { transform:translateX(-12%) scale(1); }
+  .agent.edge-l .bubble::after { left:12%; }
   .bubble b { color:var(--brand); }
 
   .side { display:flex; flex-direction:column; gap:10px; }
@@ -109,14 +139,19 @@
 
 <div class="layout">
   <div class="stage" id="stage">
+    <div class="wall"></div>
+    <div class="window" style="left:8%"><span class="astro" id="astro1"></span></div>
+    <div class="window" style="left:24%"></div><div class="window" style="left:40%"></div><div class="window" style="left:56%"></div>
+    <div class="corridor"></div>
     <div class="zone z-work"><span class="label">área de trabalho</span></div>
     <div class="zone z-meet"><span class="label">sala de reunião</span></div>
     <div class="zone z-copa"><span class="label">copa</span></div>
     <div class="zone z-sofa"><span class="label">lounge · entregou</span></div>
     <div class="zone z-door"><span class="label">recepção · fora</span></div>
-    <div class="whiteboard">#geral · Reservajato</div>
+    <div class="board" id="board"><div class="col">a fazer<b id="b-todo">0</b></div><div class="col">fazendo<b id="b-doing">0</b></div><div class="col">em QA<b id="b-review">0</b></div><div class="col">pronto<b id="b-done">0</b></div></div>
+    <div class="rug" style="left:73%;top:16%;width:20%;height:24%"></div>
     <div class="table"></div>
-    <div class="prop" style="left:8%;top:78%">☕</div>
+    <div class="prop" style="left:8%;top:78%">☕</div><div class="steam"><i></i><i></i></div>
     <div class="prop" style="left:13%;top:90%">🍪</div>
     <div class="prop" style="left:51%;top:86%">🛋️</div>
     <div class="prop" style="left:61%;top:76%">🪴</div>
@@ -207,7 +242,7 @@ TEAM.forEach((m, i) => { const row = i < 5 ? 0 : 1; const col = row ? i - 5 : i;
 const SEAT = (id) => ({ x: DESK[id].x, y: DESK[id].y + 8 });
 const slots = (cx, cy, n, spread) => Array.from({ length: n }, (_, i) => ({ x: cx + ((i % 4) - 1.5) * spread, y: cy + Math.floor(i / 4) * 9 }));
 const COPA = slots(18, 80, 9, 6), SOFA = slots(51, 79, 9, 6), DOOR = slots(83, 70, 9, 5.5);
-const MEET = Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2; return { x: 82.5 + Math.cos(a) * 11, y: 27 + Math.sin(a) * 13 }; });
+const MEET = Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * Math.PI * 2; return { x: 82.5 + Math.cos(a) * 8.5, y: 28 + Math.sin(a) * 11 }; });
 
 function roleOf(agent) {
   if (!agent) return null;
@@ -227,18 +262,20 @@ function memberStats(id, now) {
     : agents.some((a) => a.status === "done") ? "done" : agents.length ? "idle" : "offline";
   const stress = Math.max(0, Math.min(100, Math.round(recentErrors * 14 + unanswered * 12 + burst * 1.5 + (status === "active" ? 8 : 0))));
   const latest = agents.sort((a, b) => b.lastAt - a.lastAt)[0];
-  return { status, stress, doing: latest?.current || (latest?.task ? `tarefa: ${latest.task}` : "") };
+  return { status, stress, recentErrors, doing: latest?.current || (latest?.task ? `tarefa: ${latest.task}` : "") };
 }
 const MOODS = [[85, "🤯"], [65, "😰"], [45, "😬"], [25, "🙂"], [0, "😌"]];
 const LABELS = { active: "trabalhando", waiting: "esperando", done: "entregou", idle: "na copa", offline: "fora", meeting: "em reunião" };
 const stressColor = (v) => v >= 65 ? "var(--bad)" : v >= 40 ? "var(--warn)" : "var(--ok)";
 
 function build() {
-  $("desks").innerHTML = TEAM.map((m) => `<div class="desk" id="desk-${m.id}" style="left:${DESK[m.id].x}%;top:${DESK[m.id].y}%">${m.name}</div>`).join("");
+  $("desks").innerHTML = TEAM.map((m) => `<div class="desk" id="desk-${m.id}" style="left:${DESK[m.id].x}%;top:${DESK[m.id].y}%">${m.name}</div>`
+    + `<div class="chair" style="left:${DESK[m.id].x}%;top:${DESK[m.id].y + 8}%"></div>`).join("")
+    + MEET.map((s) => `<div class="chair" style="left:${s.x}%;top:${s.y + 3}%"></div>`).join("");
   $("agents").innerHTML = TEAM.map((m, i) => `
     <div class="agent offline" id="ag-${m.id}" style="--c:${m.color};left:${DOOR[i].x}%;top:${DOOR[i].y}%">
-      <div class="body"><div class="bubble" id="bb-${m.id}"></div><span class="carry">✉️</span><span class="zzz">z<small>z</small></span>
-        <div class="head">${figure(m.id)}</div><span class="mood" id="md-${m.id}"></span></div>
+      <div class="body"><div class="bubble" id="bb-${m.id}"></div><span class="carry">✉️</span><span class="zzz">z<small>z</small></span><span class="cloud">🌧️</span><span class="cup">☕</span>
+        <div class="head"><span class="face">${figure(m.id)}</span></div><span class="mood" id="md-${m.id}"></span></div>
       <div><span class="name">${m.name}</span></div>
     </div>`).join("");
   $("rows").innerHTML = TEAM.map((m) => `
@@ -250,14 +287,30 @@ function build() {
 const override = {};          // id -> { pos, until, cls } for temporary walks (delivering, meeting)
 const pos = {};               // current target, to detect movement
 
+const CORRIDOR_Y = 62.5;
+const zoneOf = (pt) => (pt.y < 58 && pt.x < 66 ? "work" : pt.y < 48 && pt.x >= 66 ? "meet" : "low");
 function place(id, target, extraCls = []) {
   const el = $(`ag-${id}`);
   const prev = pos[id];
-  const moved = !prev || Math.abs(prev.x - target.x) > 0.5 || Math.abs(prev.y - target.y) > 0.5;
+  for (const c of ["typing", "resting", "offline", "carrying", "coffee", "sitting", "raining"]) el.classList.toggle(c, extraCls.includes(c));
+  el.classList.toggle("edge-r", target.x > 72); el.classList.toggle("edge-l", target.x < 18);
+  if (prev && Math.abs(prev.x - target.x) < 0.5 && Math.abs(prev.y - target.y) < 0.5) return;
   pos[id] = target;
-  el.style.left = `${target.x}%`; el.style.top = `${target.y}%`;
-  if (moved) { el.classList.add("walking"); clearTimeout(el._w); el._w = setTimeout(() => el.classList.remove("walking"), 2300); }
-  for (const c of ["typing", "resting", "offline", "carrying"]) el.classList.toggle(c, extraCls.includes(c));
+  // Walk through the corridor when changing area, so nobody crosses desks.
+  const path = !prev ? [target]
+    : zoneOf(prev) === zoneOf(target) ? [target]
+    : [{ x: prev.x, y: CORRIDOR_Y }, { x: target.x, y: CORRIDOR_Y }, target];
+  clearTimeout(el._w); (el._steps || []).forEach(clearTimeout); el._steps = [];
+  let from = prev || target, t = 0;
+  el.classList.add("walking");
+  for (const step of path) {
+    const dist = Math.hypot(step.x - from.x, step.y - from.y);
+    const dur = Math.max(0.35, dist / 22); // seconds, ~constant speed
+    const goingLeft = step.x < from.x - 0.3;
+    el._steps.push(setTimeout(() => { el.style.setProperty("--dur", `${dur}s`); el.classList.toggle("left", goingLeft); el.style.left = `${step.x}%`; el.style.top = `${step.y}%`; }, t * 1000));
+    t += dur; from = step;
+  }
+  el._w = setTimeout(() => el.classList.remove("walking"), t * 1000 + 50);
 }
 
 function meetingGroup(now) {
@@ -275,11 +328,12 @@ function render() {
     if (s.status === "active") active++;
     const ov = override[m.id] && override[m.id].until > now ? override[m.id] : null;
     let label = s.status;
-    if (ov) place(m.id, ov.pos, ov.cls);
-    else if (meeting.includes(m.id)) { place(m.id, MEET[mi++ % MEET.length], []); label = "meeting"; }
-    else if (s.status === "active" || s.status === "waiting") place(m.id, SEAT(m.id), s.status === "active" ? ["typing"] : []);
-    else if (s.status === "done") place(m.id, SOFA[si++ % SOFA.length], ["resting"]);
-    else if (s.status === "idle") place(m.id, COPA[ci++ % COPA.length], []);
+    const rain = s.recentErrors > 0 && s.status !== "offline" ? ["raining"] : [];
+    if (ov) place(m.id, ov.pos, [...ov.cls, ...rain]);
+    else if (meeting.includes(m.id)) { place(m.id, MEET[mi++ % MEET.length], ["sitting", ...rain]); label = "meeting"; }
+    else if (s.status === "active" || s.status === "waiting") place(m.id, SEAT(m.id), s.status === "active" ? ["typing", "sitting", ...rain] : ["sitting", ...rain]);
+    else if (s.status === "done") place(m.id, SOFA[si++ % SOFA.length], ["resting", ...rain]);
+    else if (s.status === "idle") place(m.id, COPA[ci++ % COPA.length], ["coffee", ...rain]);
     else place(m.id, DOOR[di++ % DOOR.length], ["offline"]);
     $(`desk-${m.id}`).classList.toggle("busy", s.status === "active");
     $(`md-${m.id}`).textContent = s.status === "offline" ? "" : s.status === "done" && s.stress < 25 ? "😎" : MOODS.find(([t]) => s.stress >= t)[1];
@@ -301,7 +355,7 @@ function say(msg) {
   // Walk to the first mentioned teammate with an envelope, then come back (render() resumes the normal spot).
   const to = (msg.mentions || []).find((m) => IDS.includes(m) && m !== msg.from);
   if (to && pos[to]) {
-    override[msg.from] = { pos: { x: pos[to].x + 4, y: pos[to].y + 2 }, until: Date.now() + 4500, cls: ["carrying"] };
+    override[msg.from] = { pos: { x: Math.min(92, Math.max(6, pos[to].x + (pos[to].x > 80 ? -5 : 4))), y: pos[to].y + 2 }, until: Date.now() + 4500, cls: ["carrying"] };
     render();
   }
 }
@@ -341,7 +395,25 @@ async function autopilot(toggle) {
 }
 $("autopilot").addEventListener("click", () => autopilot(true));
 
-build(); connect(); autopilot(false);
+function sky() {
+  const h = new Date().getHours();
+  const [g, tint, astro] = h >= 6 && h < 17 ? ["linear-gradient(#7dd3fc,#e0f2fe)", "transparent", "☀️"]
+    : h >= 17 && h < 19 ? ["linear-gradient(#fb923c,#fde68a)", "rgba(251,146,60,.08)", "🌇"]
+    : ["linear-gradient(#0f172a,#1e3a8a)", "rgba(15,23,42,.28)", "🌙"];
+  document.querySelectorAll(".window").forEach((w) => w.style.setProperty("--sky", g));
+  $("stage").style.setProperty("--tint", tint);
+  $("astro1").textContent = astro;
+}
+async function board() {
+  try {
+    const tasks = await (await fetch("/tasks")).json();
+    const c = { todo: 0, doing: 0, review: 0, done: 0 };
+    for (const t of tasks) if (c[t.state] !== undefined) c[t.state]++;
+    for (const k of Object.keys(c)) $(`b-${k}`).textContent = c[k];
+  } catch {}
+}
+build(); connect(); autopilot(false); sky(); board();
+setInterval(sky, 60000); setInterval(board, 8000);
 setInterval(render, 2000); setInterval(() => autopilot(false), 5000);
 </script>
 </body>
