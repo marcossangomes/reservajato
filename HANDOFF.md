@@ -12,10 +12,12 @@ Reservajato (antes "Lavajato.app"): **plataforma de dois lados** que conecta mot
 ## Entregas recentes nesta sessão (já commitadas na `main`, após `98f8ba3`)
 - **Agente `seo` (Sofia):** `.claude/agents/seo.md`, `CLAUDE.md`, `guard.py`, `sensors.py`, `chat.mjs`, `autopilot.mjs` e monitor (`http://localhost:4545`).
 - **US15 (Marketplace `/` + `/para-lava-jatos`):** home focada no motorista, `/para-lava-jatos` para donos, `GET /api/public/car-washes`.
-- **US16 (Expiração de `PENDING` — substituiu D2):** `pendingExpiresAt`, `CancelledBy.SYSTEM`, `NotificationKind.BOOKING_EXPIRED` (template `lavajato_reserva_expirada` — adicionar no setup da Meta!), expiração preguiçosa e no cron `/api/internal/maintenance`.
-- **US17 (Busca dinâmica + distância gratuita):** `CarWash.latitude`/`longitude`, seed de dev com 8 lava-jatos (`prisma/seed.mjs`), geocodificação best-effort via Nominatim, `distanceKm` (Haversine), dropdown instantâneo (sem flicker no debounce), `"Buscar em todas as cidades"`, botão `"Perto de mim"` (`Permissions-Policy: geolocation=(self)` em `next.config.ts`) e link `"Ver no mapa"`.
+- **US16 (Expiração de `PENDING` — substituiu D2):** `pendingExpiresAt`, `CancelledBy.SYSTEM`, `NotificationKind.BOOKING_EXPIRED` (template `lavajato_reserva_expirada` em `templates.ts` — alinhar nome `reservajato_reserva_expirada` e cadastrar na Meta se for ativar), expiração preguiçosa e no cron `/api/internal/maintenance`.
+- **US17 (Busca dinâmica + distância gratuita):** `CarWash.latitude`/`longitude`, seed de dev com 8 lava-jatos (`prisma/seed.mjs`), geocodificação best-effort via Nominatim, `distanceKm` (Haversine) com raio de 30 km e fallback dos 5 mais próximos (`nearMe.fallback` em `b392986`/`ffa40fc`), ordenação por distância em toda busca quando a localização é conhecida, dropdown instantâneo, `"Buscar em todas as cidades"`, botão `"Perto de mim"` (`Permissions-Policy: geolocation=(self)`) e link `"Ver no mapa"`.
 - **SEO P0/P1:** `SITE_URL` + `metadataBase`, `src/app/robots.ts`, `src/app/sitemap.ts` (`listIndexableCarWashSlugs()`), `canonical`, `noindex` em `/entrar`, `/cadastro`, `/dashboard` e `/?q=`, e JSON-LD (`WebSite`, `FAQPage`, `AutoWash`).
-- **Monitor (`/sala`, `/fluxo`):** `tools/agent-monitor/server.mjs` agora lê tanto `~/.claude/projects/` quanto `~/.gemini/antigravity/brain/`.
+- **WhatsApp Meta (`b249692` + `docs/whatsapp-setup.md`):** Graph API padrão `v25.0` (`WHATSAPP_GRAPH_VERSION`), portfólio/app **Reservajato**, número de teste `+1 555-155-8925` (`1474784449051519`), sistema `reservajato-api` com token na Vercel, 5 templates `reservajato_*` criados aguardando aprovação; `WHATSAPP_PROVIDER` segue `log` na Vercel.
+- **Monitor (`/sala`, `/fluxo`):** `tools/agent-monitor/server.mjs` lê `~/.claude/projects/` e `~/.gemini/antigravity/brain/`; `/sala` ganhou escritório em pixel art com avatares andando em 4 direções (`7a759f6`).
+- **Design (pendente de priorização):** `docs/design/competitive-review.md` com análise de concorrentes e Top 5 melhorias propostas.
 
 ## Onde está no ar
 - Produção: https://www.reservajato.com.br (apex `reservajato.com.br` redireciona 307 para o www) e
