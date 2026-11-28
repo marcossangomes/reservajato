@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { cacheLife, cacheTag } from "next/cache";
+import { connection } from "next/server";
 import { BookingFlow } from "@/components/booking/BookingFlow";
 import { CarWashUnavailable } from "@/components/booking/CarWashUnavailable";
 import { LoadError } from "@/components/booking/LoadError";
@@ -78,6 +79,8 @@ function PageSkeleton() {
 }
 
 async function CarWashContent({ slug }: { slug: string }) {
+  // Everything below depends on "now" (open today, free days): render per request, not at prerender.
+  await connection();
   let data: CarWashData | null;
   try {
     data = await loadCarWash(slug);
