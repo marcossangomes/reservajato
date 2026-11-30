@@ -6,6 +6,7 @@
 // Usage: node tools/agent-monitor/server.mjs   then open http://localhost:4545
 
 import http from "node:http";
+import crypto from "node:crypto";
 import net from "node:net";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +17,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..");
 const PORT = Number(process.env.MONITOR_PORT || 4545);
-const HOST = "127.0.0.1";
+const HOST = process.env.MONITOR_HOST || "0.0.0.0";
 const PROJECTS_DIR = path.join(
   os.homedir(),
   ".claude",
@@ -50,6 +51,15 @@ const chatState = { offset: 0, partial: "" };
 const clip = (text, max) => {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+// Like clip, but keeps line breaks (tool output) and caps the number of lines.
+const clipBlock = (text, max, maxLines = 25) => {
+  let lines = String(text ?? "").replace(/\r/g, "").trim().split("\n");
+  const extra = lines.length > maxLines ? lines.length - maxLines : 0;
+  lines = lines.slice(0, maxLines);
+  let out = lines.join("\n");
+  if (out.length > max) out = `${out.slice(0, max - 1)}…`;
+  return extra ? `${out}\n… (+${extra} linhas)` : out;
 };
 
 const displayPath = (filePath) => {
@@ -161,6 +171,20 @@ function cleanArgs(raw = {}) {
 
 const agyRoles = new Map();
 
+function inferRoleFromText(text) {
+  if (!text) return null;
+  const s = String(text);
+  const m1 = /agente\s+`?(produto|design|backend|frontend|qa|seguranca|devops|seo)`?/i.exec(s);
+  if (m1) return m1[1].toLowerCase();
+  const m2 = /\(`(produto|design|backend|frontend|qa|seguranca|devops|seo)`\)/i.exec(s);
+  if (m2) return m2[1].toLowerCase();
+  const m3 = /chat\s+--\s+post\s+(produto|design|backend|frontend|qa|seguranca|devops|seo)\b/i.exec(s);
+  if (m3) return m3[1].toLowerCase();
+  const m4 = /\.claude\/agents\/(produto|design|backend|frontend|qa|seguranca|devops|seo)\.md/i.exec(s);
+  if (m4) return m4[1].toLowerCase();
+  return null;
+}
+
 function ingestRecord(agent, record) {
   const at = record.timestamp ? Date.parse(record.timestamp)
     : record.created_at ? Date.parse(record.created_at) : Date.now();
@@ -169,6 +193,16 @@ function ingestRecord(agent, record) {
     touchAgent(agent, at);
     agent.inTurn = true;
     agent._runningBgTask = false;
+    if (typeof record.content === "string") {
+      if (/sender=[a-f0-9-]{36}/i.test(record.content) && !/sender=[a-f0-9-]{36}\/task-/i.test(record.content)) {
+        agent.kind = "subagent";
+      }
+      const role = inferRoleFromText(record.content);
+      if (role && (agent.name === "lider" || agent.name === "subagente")) {
+        agent.kind = "subagent";
+        agent.name = role;
+      }
+    }
     if (!agent.current || agent.current === "escreveu uma resposta") {
       agent.current = "analisando instrução…";
     }
@@ -187,12 +221,28 @@ function ingestRecord(agent, record) {
         agent.toolCount += 1;
         agent.current = `${description.verb} ${description.target}`.trim();
         agent.lastKind = "tool";
+        if (agent.name === "lider" && agent.kind === "subagent") {
+          const inferred = inferRoleFromText(input.CommandLine || input.Path || "");
+          if (inferred) agent.name = inferred;
+        }
         if (["write_file", "edit_file"].includes(call.name) && isRepoPath(input.Path)) {
           agent.filesTouched.add(displayPath(input.Path));
         }
         if (call.name === "invoke_subagent" && input.TypeName) {
           agent._pendingSubagents = agent._pendingSubagents || [];
-          agent._pendingSubagents.push({ name: input.TypeName, task: input.Role || "" });
+          agent._pendingSubagents.push({ name: String(input.TypeName).toLowerCase(), task: input.Role || "" });
+        }
+        if (call.name === "send_message" && input.Recipient) {
+          const convId = String(input.Recipient).trim();
+          const role = inferRoleFromText(input.Message);
+          if (role) {
+            agyRoles.set(convId, { name: role, task: agyRoles.get(convId)?.task || "" });
+            const sub = agents.get(`agy:${convId}`);
+            if (sub) {
+              sub.kind = "subagent";
+              sub.name = role;
+            }
+          }
         }
         const toolLabel = call.name === "edit_file" ? "Edit" : call.name === "write_file" ? "Write" : call.name;
         pushEvent(agent, at, { kind: "tool", tool: toolLabel, ...description, status: "ok" });
@@ -280,6 +330,7 @@ function ingestRecord(agent, record) {
         agent.errors += 1;
       } else {
         event.status = "ok";
+        if (text.trim()) event.output = clipBlock(text, 1200);
       }
       event.doneAt = at;
       broadcast({ type: "event-update", event });
@@ -576,7 +627,25 @@ function pollChat() {
   }
 }
 
+// Optional password (HTTP Basic, any user name) for when the monitor is exposed outside this machine.
+const MONITOR_PASSWORD = process.env.MONITOR_PASSWORD || "";
+const MONITOR_USER = process.env.MONITOR_USER || "";
+const sameText = (x, y) => { const a = Buffer.from(x), b = Buffer.from(y); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+function authorized(req) {
+  if (!MONITOR_PASSWORD) return true;
+  const header = req.headers.authorization || "";
+  if (!header.startsWith("Basic ")) return false;
+  const [user, ...rest] = Buffer.from(header.slice(6), "base64").toString("utf8").split(":");
+  const userOk = MONITOR_USER ? sameText(user, MONITOR_USER) : true;
+  return sameText(rest.join(":"), MONITOR_PASSWORD) && userOk;
+}
+
 const server = http.createServer((req, res) => {
+  if (!authorized(req)) {
+    res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Monitor Reservajato", charset="UTF-8"', "content-type": "text/plain; charset=utf-8" });
+    res.end("Senha necessária.");
+    return;
+  }
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (url.pathname === "/") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -593,7 +662,8 @@ const server = http.createServer((req, res) => {
       // Not created yet: autopilot is off.
     }
     if (req.method === "POST") {
-      if (req.headers.origin && req.headers.origin !== `http://localhost:${PORT}` && req.headers.origin !== `http://127.0.0.1:${PORT}`) {
+      const originHost = req.headers.origin ? (() => { try { return new URL(req.headers.origin).host; } catch { return ""; } })() : "";
+      if (originHost && originHost !== req.headers.host) {
         res.writeHead(403).end("forbidden");
         return;
       }
@@ -608,6 +678,11 @@ const server = http.createServer((req, res) => {
     const used = (state.launches || []).filter((l) => Date.now() - Date.parse(l.at) < 3_600_000).length;
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ enabled: Boolean(state.enabled && !expired), agentsPerHour: state.agentsPerHour, used, until: state.until }));
+    return;
+  }
+  if (url.pathname === "/log") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    fs.createReadStream(path.join(HERE, "log.html")).pipe(res);
     return;
   }
   if (url.pathname === "/fluxo") {
@@ -659,6 +734,7 @@ const server = http.createServer((req, res) => {
           modifiedFiles: gitFiles.length,
           tasks: counts,
           recentErrors,
+          agents: serializeAgents(),
         }),
       );
     });
@@ -681,9 +757,10 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === "/events") {
     res.writeHead(200, {
-      "content-type": "text/event-stream",
-      "cache-control": "no-cache",
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
       connection: "keep-alive",
+      "x-accel-buffering": "no",
     });
     clients.add(res);
     const snapshot = {
@@ -719,6 +796,14 @@ for (const file of discoverTranscripts()) tailFile(file);
 pollGit();
 pollChat();
 server.listen(PORT, HOST, () => {
-  console.log(`Agent monitor: http://localhost:${PORT}`);
+  console.log(`Agent monitor: http://localhost:${PORT}/sala`);
+  const nets = os.networkInterfaces();
+  for (const list of Object.values(nets)) {
+    for (const netInfo of list || []) {
+      if (netInfo.family === "IPv4" && !netInfo.internal) {
+        console.log(`LAN access:    http://${netInfo.address}:${PORT}/sala`);
+      }
+    }
+  }
   console.log(`Watching transcripts in ${PROJECTS_DIR}`);
 });

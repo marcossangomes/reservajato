@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log ao vivo</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #21262d; --text: #c9d1d9; --dim: #7d8590;
+    --ok: #3fb950; --err: #f85149; --warn: #d29922; --accent: #2bc4c4;
+    --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; }
+  header nav { display: flex; gap: 12px; margin-left: auto; }
+  header nav a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--dim); margin-right: 6px; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .dot.off { background: var(--err); }
+  #conn { color: var(--dim); font-size: 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .chip { border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .chip.on { border-color: var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 18%, transparent); }
+  .chip .live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 5px var(--ok); }
+  .sep { width: 1px; height: 20px; background: var(--line); }
+  input[type=search] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 13px; min-width: 180px; flex: 1; max-width: 320px; }
+  label.tog { font-size: 12px; color: var(--dim); display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  #log { flex: 1; overflow: auto; font: 12.5px/1.5 var(--mono); padding: 6px 0 40px; }
+  .row { display: grid; grid-template-columns: 70px 110px 18px 1fr; gap: 8px; padding: 2px 16px; border-left: 3px solid transparent; }
+  .row:hover { background: #ffffff08; }
+  .row.new { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: #2bc4c422; } to { background: transparent; } }
+  .t { color: var(--dim); }
+  .who { color: var(--c); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ic { text-align: center; }
+  .body { min-width: 0; word-break: break-word; }
+  .verb { color: var(--dim); }
+  .target { color: var(--text); }
+  .note { color: var(--dim); font-style: italic; }
+  .status { margin-left: 6px; font-size: 11px; }
+  .status.pending { color: var(--warn); }
+  .status.ok { color: var(--ok); }
+  .status.error, .status.denied { color: var(--err); }
+  .row.text .body { color: #e6edf3; white-space: pre-wrap; font-family: system-ui, sans-serif; font-size: 13.5px; }
+  .row.chat { border-left-color: var(--accent); background: #2bc4c40c; }
+  .row.chat .body { font-family: system-ui, sans-serif; font-size: 13.5px; }
+  .row.err { border-left-color: var(--err); }
+  .mention { color: var(--accent); font-weight: 600; }
+  details.out { margin-top: 2px; }
+  details.out summary { color: var(--dim); cursor: pointer; font-size: 11px; list-style: none; }
+  details.out summary::before { content: "▸ "; }
+  details.out[open] summary::before { content: "▾ "; }
+  details.out pre { margin: 3px 0 4px; padding: 6px 8px; background: #010409; border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; word-break: break-word; color: #a5b3c2; max-height: 340px; overflow: auto; }
+  .detail { color: var(--err); white-space: pre-wrap; }
+  .empty { color: var(--dim); padding: 24px 16px; font-family: system-ui, sans-serif; }
+  #jump { position: fixed; right: 20px; bottom: 18px; background: var(--accent); color: #041414; border: 0; border-radius: 999px; padding: 7px 14px; font-weight: 700; cursor: pointer; display: none; box-shadow: 0 4px 14px #0008; }
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 52px 1fr; }
+    .row .ic { display: none; }
+    .row .body { grid-column: 1 / -1; padding-left: 4px; }
+    header nav { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>📜 Log ao vivo</h1>
+  <span><span class="dot" id="dot"></span><span id="conn">conectando…</span></span>
+  <nav><a href="/sala">🏢 sala</a><a href="/fluxo">🔗 fluxo</a><a href="/">monitor</a></nav>
+</header>
+<div class="bar" id="agents"></div>
+<div class="bar">
+  <button class="chip on" data-kind="tool">⚙️ ações</button>
+  <button class="chip on" data-kind="text">💬 falas</button>
+  <button class="chip on" data-kind="chat"># geral</button>
+  <button class="chip" data-kind="errors">❌ só erros</button>
+  <span class="sep"></span>
+  <label class="tog"><input type="checkbox" id="openOut"> abrir saídas</label>
+  <input type="search" id="q" placeholder="filtrar (ex.: prisma, US18, erro)…">
+</div>
+<div id="log"><div class="empty">Esperando atividade…</div></div>
+<button id="jump">↓ novas linhas</button>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour12: false });
+const ICON = { Read: "📖", Write: "📝", Edit: "✏️", MultiEdit: "✏️", Bash: "▶", Grep: "🔎", Glob: "🔎", WebSearch: "🌐", WebFetch: "🌐", Agent: "🤖", Task: "🤖", SendMessage: "✉️", SubagentHandback: "📦", TodoWrite: "☑️" };
+const PALETTE = ["#58a6ff", "#f778ba", "#3fb950", "#d29922", "#a371f7", "#ff7b72", "#79c0ff", "#56d4dd", "#e3b341", "#7ee787"];
+const ROLE_COLOR = { lider: "#2bc4c4", produto: "#a371f7", design: "#f778ba", backend: "#58a6ff", frontend: "#3fb950", qa: "#e3b341", seguranca: "#ff7b72", devops: "#79c0ff", seo: "#7ee787" };
+
+const state = { events: [], byId: new Map(), chat: [], agents: new Map(), hidden: new Set(), kinds: new Set(["tool", "text", "chat"]), onlyErrors: false, q: "", follow: true, unseen: 0 };
+
+function roleKey(name) {
+  const n = String(name || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (n.includes("lider")) return "lider";
+  return Object.keys(ROLE_COLOR).find((k) => n.includes(k)) || null;
+}
+function colorFor(key, name) {
+  const role = roleKey(name || key);
+  if (role) return ROLE_COLOR[role];
+  let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+function agentName(key) { return state.agents.get(key)?.name || key.replace(/^(sub|main|agy):/, "").slice(0, 8); }
+
+function visible(item) {
+  if (item.kind === "chat") {
+    if (!state.kinds.has("chat") || state.onlyErrors) return false;
+    return !state.q || `${item.from} ${item.text}`.toLowerCase().includes(state.q);
+  }
+  if (state.hidden.has(item.agent)) return false;
+  if (state.onlyErrors) { if (!["error", "denied"].includes(item.status)) return false; }
+  else if (!state.kinds.has(item.kind)) return false;
+  if (!state.q) return true;
+  return [agentName(item.agent), item.tool, item.verb, item.target, item.note, item.text, item.output, item.detail].join(" ").toLowerCase().includes(state.q);
+}
+
+function rowHtml(item, isNew) {
+  if (item.kind === "chat") {
+    const text = esc(item.text).replace(/@([a-zà-ú]+)/gi, '<span class="mention">@$1</span>');
+    return `<div class="row chat ${isNew ? "new" : ""}" style="--c:${colorFor(item.from, item.from)}"><span class="t">${time(item.at)}</span><span class="who">#${esc(item.from)}</span><span class="ic">💬</span><div class="body">${text}</div></div>`;
+  }
+  const c = colorFor(item.agent, agentName(item.agent));
+  const head = `<span class="t">${time(item.at)}</span><span class="who" title="${esc(item.agent)}">${esc(agentName(item.agent))}</span>`;
+  if (item.kind === "text") {
+    return `<div class="row text ${isNew ? "new" : ""}" data-id="${item.id}" style="--c:${c}">${head}<span class="ic">💭</span><div class="body">${esc(item.text)}</div></div>`;
+  }
+  const st = item.status || "pending";
+  const stLabel = { pending: "⏳ rodando", ok: "✓", error: "✗ erro", denied: "⛔ negado" }[st] || st;
+  const dur = item.doneAt && item.at ? ` ${((item.doneAt - item.at) / 1000).toFixed(1)}s` : "";
+  const out = item.output ? `<details class="out" ${$("openOut").checked ? "open" : ""}><summary>saída</summary><pre>${esc(item.output)}</pre></details>` : "";
+  const detail = item.detail ? `<div class="detail">${esc(item.detail)}</div>` : "";
+  return `<div class="row tool ${["error", "denied"].includes(st) ? "err" : ""} ${isNew ? "new" : ""}" data-id="${item.id}" style="--c:${c}">${head}<span class="ic">${ICON[item.tool] || "•"}</span>
+    <div class="body"><span class="verb">${esc(item.verb || item.tool)}</span> <span class="target">${esc(item.target)}</span>${item.note ? ` <span class="note">— ${esc(item.note)}</span>` : ""}<span class="status ${st}">${stLabel}${dur}</span>${detail}${out}</div></div>`;
+}
+
+function merged() {
+  const chat = state.chat.map((m, i) => ({ kind: "chat", at: Date.parse(m.at), from: m.from, text: m.text, key: `c${i}` }));
+  return [...state.events, ...chat].sort((a, b) => a.at - b.at);
+}
+
+function render() {
+  const rows = merged().filter(visible);
+  $("log").innerHTML = rows.length ? rows.map((r) => rowHtml(r, false)).join("") : '<div class="empty">Nada para mostrar com esses filtros.</div>';
+  state.unseen = 0; updateJump();
+  if (state.follow) scrollBottom();
+}
+
+function append(item) {
+  if (!visible(item)) return;
+  const log = $("log");
+  log.querySelector(".empty")?.remove();
+  log.insertAdjacentHTML("beforeend", rowHtml(item, true));
+  if (log.children.length > 2500) log.firstElementChild.remove();
+  if (state.follow) scrollBottom(); else { state.unseen++; updateJump(); }
+}
+
+function update(ev) {
+  const prev = state.byId.get(ev.id);
+  if (prev) Object.assign(prev, ev); else { state.events.push(ev); state.byId.set(ev.id, ev); }
+  const node = document.querySelector(`.row[data-id="${ev.id}"]`);
+  if (!node) return;
+  const wasOpen = node.querySelector("details.out")?.open;
+  node.outerHTML = rowHtml(prev || ev, false);
+  if (wasOpen) document.querySelector(`.row[data-id="${ev.id}"] details.out`)?.setAttribute("open", "");
+  if (state.follow) scrollBottom();
+}
+
+function scrollBottom() { const l = $("log"); l.scrollTop = l.scrollHeight; }
+function updateJump() { const b = $("jump"); b.style.display = state.follow ? "none" : "block"; b.textContent = state.unseen ? `↓ ${state.unseen} novas linhas` : "↓ ir para o fim"; }
+
+function renderAgents() {
+  const list = [...state.agents.values()].sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
+  $("agents").innerHTML = '<span class="verb" style="font-size:12px">agentes:</span>' + list.map((a) =>
+    `<button class="chip ${state.hidden.has(a.key) ? "" : "on"}" data-agent="${esc(a.key)}" style="--c:${colorFor(a.key, a.name)}" title="${esc(a.task || a.current || "")}">${a.status === "active" ? '<span class="live"></span>' : ""}${esc(a.name || a.key)}${a.errors ? ` <span style="color:var(--err)">✗${a.errors}</span>` : ""}</button>`
+  ).join("") + (list.length ? '<button class="chip" data-agent="*">todos</button>' : "");
+}
+
+$("agents").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-agent]"); if (!chip) return;
+  const key = chip.dataset.agent;
+  if (key === "*") state.hidden.clear();
+  else if (e.altKey || e.metaKey) { state.hidden = new Set([...state.agents.keys()].filter((k) => k !== key)); }
+  else state.hidden.has(key) ? state.hidden.delete(key) : state.hidden.add(key);
+  renderAgents(); render();
+});
+document.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {
+  const k = b.dataset.kind;
+  if (k === "errors") { state.onlyErrors = !state.onlyErrors; b.classList.toggle("on", state.onlyErrors); }
+  else { state.kinds.has(k) ? state.kinds.delete(k) : state.kinds.add(k); b.classList.toggle("on", state.kinds.has(k)); }
+  render();
+}));
+let qTimer; $("q").addEventListener("input", (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = e.target.value.trim().toLowerCase(); render(); }, 150); });
+$("openOut").addEventListener("change", () => document.querySelectorAll("details.out").forEach((d) => (d.open = $("openOut").checked)));
+$("log").addEventListener("scroll", () => {
+  const l = $("log"); const atBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+  if (atBottom !== state.follow) { state.follow = atBottom; if (atBottom) state.unseen = 0; updateJump(); }
+});
+$("jump").onclick = () => { state.follow = true; state.unseen = 0; scrollBottom(); updateJump(); };
+
+function setAgents(list) {
+  const before = state.agents.size;
+  state.agents = new Map(list.map((a) => [a.key, a]));
+  renderAgents();
+  if (state.agents.size !== before) render();
+}
+
+function connect() {
+  const source = new EventSource("/events");
+  source.onopen = () => { $("dot").className = "dot on"; $("conn").textContent = "ao vivo"; };
+  source.onerror = () => { $("dot").className = "dot off"; $("conn").textContent = "reconectando…"; };
+  source.onmessage = (msg) => {
+    const data = JSON.parse(msg.data);
+    if (data.type === "snapshot") {
+      state.events = data.events; state.byId = new Map(data.events.map((e) => [e.id, e]));
+      state.chat = data.chat || [];
+      state.agents = new Map(data.agents.map((a) => [a.key, a]));
+      renderAgents(); render();
+    } else if (data.type === "agents") setAgents(data.agents);
+    else if (data.type === "event") { state.events.push(data.event); state.byId.set(data.event.id, data.event); append(data.event); }
+    else if (data.type === "event-update") update(data.event);
+    else if (data.type === "chat") { state.chat.push(data.message); append({ kind: "chat", at: Date.parse(data.message.at), from: data.message.from, text: data.message.text }); }
+  };
+}
+connect();
+</script>
+</body>
+</html>

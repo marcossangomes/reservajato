@@ -61,11 +61,12 @@
 <body>
 <header>
   <h1>🏢 Escritório do time</h1>
-  <a href="/sala/vetor">versão vetorial</a><a href="/sala/cards">cards</a><a href="/fluxo">🔗 fluxo</a><a href="/">monitor</a>
+  <a href="/sala/vetor">versão vetorial</a><a href="/sala/cards">cards</a><a href="/fluxo">🔗 fluxo</a><a href="/log">📜 log</a><a href="/">monitor</a>
   <div class="stats">
     <span class="pill">trabalhando <b id="s-active">0</b></span>
     <span class="pill">msgs #geral <b id="s-msgs">0</b></span>
     <span class="pill" id="s-conn">conectando…</span>
+    <button class="pill" id="replay" type="button" title="Simula/reproduz uma rodada de execução para ver os avatares e o quadro em ação">▶️ simular execução</button>
     <button class="pill" id="autopilot" type="button">🤖 piloto: …</button>
   </div>
 </header>
@@ -306,17 +307,28 @@ function memberStats(id, now) {
   const lastPost = Math.max(0, ...state.chat.filter((m) => m.from === id).map((m) => Date.parse(m.at)));
   const unanswered = state.chat.filter((m) => m.from !== id && Date.parse(m.at) > lastPost && (m.mentions || []).includes(id) && now - Date.parse(m.at) < 3600000).length;
   const doingTask = (state.tasks || []).find((t) => t.state === "doing" && String(t.owner || "").toLowerCase() === id);
-  const inToolTurn = agents.some((a) => a.lastKind === "tool" && now - (a.lastAt || 0) < 180000);
-  const status = (agents.some((a) => a.status === "active") || inToolTurn || Boolean(doingTask)) ? "active"
-    : agents.some((a) => a.status === "waiting") ? "waiting"
+  const reviewTask = (state.tasks || []).find((t) => t.state === "review" && String(t.owner || "").toLowerCase() === id);
+  const simDoing = typeof simOverrides !== "undefined" ? simOverrides[id] : null;
+  const inToolTurn = agents.some((a) => a.lastKind === "tool" && now - (a.lastAt || 0) < 30000);
+  const status = (simDoing || agents.some((a) => a.status === "active") || inToolTurn || Boolean(doingTask)) ? "active"
+    : (agents.some((a) => a.status === "waiting") || Boolean(reviewTask)) ? "waiting"
     : agents.some((a) => a.status === "done") ? "done"
     : agents.length ? "idle" : "offline";
   const stress = Math.max(0, Math.min(100, Math.round(recentErrors * 14 + unanswered * 12 + burst * 1.5 + (status === "active" ? 8 : 0))));
   const latest = agents.sort((a, b) => b.lastAt - a.lastAt)[0];
-  const rawCurrent = latest?.current && latest.current !== "escreveu uma resposta" ? latest.current : "";
-  const taskLabel = doingTask ? `#${doingTask.id} ${doingTask.title}` : (latest?.activeTask || latest?.task || "");
-  const doing = rawCurrent || (taskLabel ? `tarefa: ${taskLabel}` : "");
-  return { status, stress, recentErrors, doing, activeTask: taskLabel };
+  const rawCurrent = simDoing || (latest?.current && latest.current !== "escreveu uma resposta" ? latest.current : "");
+  let doing = "";
+  if (status === "active") {
+    doing = rawCurrent || (doingTask ? `#${doingTask.id} ${doingTask.title}` : "executando ação…");
+  } else if (status === "waiting") {
+    doing = reviewTask ? `em QA: #${reviewTask.id} ${reviewTask.title}` : (rawCurrent || "aguardando revisão");
+  } else if (status === "done") {
+    const lastDone = [...(state.tasks || [])].reverse().find((t) => t.state === "done" && String(t.owner || "").toLowerCase() === id);
+    doing = lastDone ? `concluiu #${lastDone.id}` : "sem tarefa ativa";
+  } else if (status === "idle") {
+    doing = "disponível";
+  }
+  return { status, stress, recentErrors, doing, hasBoardDoing: Boolean(doingTask), hasBoardReview: Boolean(reviewTask) };
 }
 const ROLE_FN = {
   lider: "🧭 coordenando", produto: "📋 especificando", design: "🎨 desenhando UI",
@@ -353,11 +365,26 @@ function idle(id, status, now, taken) {
   const goal = options.length ? options[Math.floor(Math.random() * options.length)] : list[0];
   return (wander[id] = { goal, cls: pool[1], status, at: now + 7000 + Math.random() * 8000 });
 }
+const QA_ROLES = new Set(["qa", "seguranca", "seo"]);
 const liveFn = {};
+function updateBoardNumbers(extraDoing, extraReview) {
+  const c = { todo: 0, doing: 0, review: 0, done: 0 };
+  for (const t of state.tasks || []) if (c[t.state] !== undefined) c[t.state]++;
+  boardCounts = [c.todo, c.doing + extraDoing, c.review + extraReview, c.done];
+  boardCounts.forEach((v, i) => { const el = $(`bn-${i}`); if (el) el.textContent = v; });
+}
 function decide() {
-  const now = Date.now(); const meeting = meetingGroup(now); const taken = new Set(); let active = 0;
+  const now = Date.now(); const meeting = meetingGroup(now); const taken = new Set();
+  let active = 0, extraDoing = 0, extraReview = 0;
   for (const m of TEAM) {
-    const s = memberStats(m.id, now); const isAct = s.status === "active"; if (isAct) active++;
+    const s = memberStats(m.id, now); const isAct = s.status === "active";
+    if (isAct) {
+      active++;
+      if (!s.hasBoardDoing) {
+        if (QA_ROLES.has(m.id)) extraReview++;
+        else extraDoing++;
+      }
+    }
     const rain = s.recentErrors > 0 && s.status !== "offline" ? ["raining"] : [];
     let label = s.status; const ov = override[m.id];
     if (ov && (!ov.arrivedAt || now - ov.arrivedAt < 1800)) setGoal(m.id, ov.goal, ["carrying", ...rain]);
@@ -378,6 +405,7 @@ function decide() {
     $(`dg-${m.id}`).textContent = s.doing ? `${fn.icon} ${s.doing}` : fn.short;
     const bar = $(`sb-${m.id}`); bar.style.width = `${Math.max(3, s.stress)}%`; bar.style.background = isAct ? "var(--ok)" : stressColor(s.stress);
   }
+  updateBoardNumbers(extraDoing, extraReview);
   $("s-active").textContent = active; $("s-msgs").textContent = state.chat.length;
 }
 
@@ -480,10 +508,6 @@ async function board() {
   try {
     const tasks = await (await fetch("/tasks")).json();
     state.tasks = Array.isArray(tasks) ? tasks : [];
-    const c = { todo: 0, doing: 0, review: 0, done: 0 };
-    for (const t of state.tasks) if (c[t.state] !== undefined) c[t.state]++;
-    boardCounts = [c.todo, c.doing, c.review, c.done];
-    boardCounts.forEach((v, i) => ($(`bn-${i}`).textContent = v));
     decide();
   } catch {}
 }
@@ -492,6 +516,10 @@ async function checkHealth() {
     const res = await fetch("/health");
     if (res.ok) {
       const h = await res.json();
+      if (Array.isArray(h.agents)) {
+        state.agents = new Map(h.agents.map((a) => [a.key, a]));
+        decide();
+      }
       $("health").innerHTML = `
         <div class="health-item"><span>App Next.js (:3000)</span><b style="color:${h.appUp ? "#4ade80" : "#ef4444"}">${h.appUp ? "🟢 online" : "🔴 offline"}</b></div>
         <div class="health-item"><span>Banco Postgres (:5432)</span><b style="color:${h.dbUp ? "#4ade80" : "#ef4444"}">${h.dbUp ? "🟢 conectado" : "🔴 offline"}</b></div>
@@ -513,6 +541,35 @@ async function checkHealth() {
     <div class="health-item"><span>Erros (últimos 10 min)</span><b style="color:${recentErrors === 0 ? "#4ade80" : "#f59e0b"}">${recentErrors === 0 ? "🟢 0 erros" : `⚠️ ${recentErrors}`}</b></div>
     <div class="health-item"><span>Arquivos em edição</span><b>${(state.files || []).length} arquivos</b></div>`;
 }
+let simTimer = null;
+const SIM_STEPS = [
+  { active: { lider: "🧭 coordenando entrega #25", produto: "📋 validando critérios US17" }, from: "lider", to: "backend", text: "@backend @frontend iniciando rodada de validação e refatoração DRY." },
+  { active: { backend: "✏️ editando src/server/notifications/provider.ts", design: "🎨 revisando OperationWalkthrough.tsx" }, from: "backend", to: "frontend", text: "@frontend normalizeSearchText pronto em src/lib/text.ts e modo gratuito 24h ativo." },
+  { active: { frontend: "✏️ editando src/components/site/OperationWalkthrough.tsx", seo: "🔎 auditando sitemap.ts e canonical" }, from: "frontend", to: "qa", text: "@qa @design /como-funciona e layout mobile 360px prontos para revisão!" },
+  { active: { qa: "🧪 rodando npm test (343/343) e npm run e2e (42/42)", seguranca: "🛡️ auditando OWASP Rodada 9" }, from: "qa", to: "lider", text: "@lider 343/343 Vitest e 42/42 Playwright E2E aprovados com 0 skips!" },
+];
+let simOverrides = {};
+function toggleSim() {
+  const btn = $("replay");
+  if (simTimer) {
+    clearInterval(simTimer); simTimer = null; simOverrides = {};
+    btn.className = "pill"; btn.textContent = "▶️ simular execução";
+    decide(); return;
+  }
+  let idx = 0;
+  const runStep = () => {
+    const st = SIM_STEPS[idx % SIM_STEPS.length];
+    simOverrides = st.active;
+    say({ from: st.from, text: st.text, mentions: [st.to], at: new Date().toISOString() });
+    decide();
+    idx++;
+    if (idx > SIM_STEPS.length) { toggleSim(); }
+  };
+  btn.className = "pill on"; btn.textContent = "⏹️ parar simulação";
+  runStep();
+  simTimer = setInterval(runStep, 5500);
+}
+$("replay").addEventListener("click", toggleSim);
 $("autopilot").addEventListener("click", () => autopilot(true));
 build(); connect(); autopilot(false); board(); checkHealth(); decide();
 setInterval(decide, 1000); setInterval(board, 8000); setInterval(checkHealth, 6000); setInterval(() => autopilot(false), 5000);
