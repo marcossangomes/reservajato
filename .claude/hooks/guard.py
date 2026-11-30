@@ -25,7 +25,7 @@ OWNERS = {
     "frontend": {"allow": ["src/app/", "src/components/", "public/"], "deny": ["src/app/api/", "public/brand/"]},
     "qa": {"allow": ["tests/", "e2e/", "playwright.config.ts"], "deny": []},
     "seguranca": {"allow": ["docs/security/"], "deny": []},
-    "devops": {"allow": [".github/", "vercel.json", "docs/ops/"], "deny": []},
+    "devops": {"allow": [".github/", "vercel.json", "docs/ops/", "README.md"], "deny": []},
     "seo": {"allow": ["docs/seo/"], "deny": []},
 }
 

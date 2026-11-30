@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Booking, CarWash } from "@/app/l/[slug]/_lib/api";
+import type { ActiveCarWash, Booking } from "@/app/l/[slug]/_lib/api";
 import { buildCalendarFile } from "@/app/l/[slug]/_lib/calendar";
 import {
   buildMapUrl,
@@ -21,7 +21,7 @@ import { StepHeading } from "./StepHeading";
 
 interface BookingSummaryProps {
   booking: Booking;
-  carWash: CarWash;
+  carWash: ActiveCarWash;
   customerName: string;
   /** Weekday (0 = Sunday) of the booked day, taken from the days list. */
   weekday?: number;

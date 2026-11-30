@@ -10,6 +10,9 @@ import { isBookingLinkLive } from "@/server/public/booking";
  */
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+/** Same ceiling as the claim schema; the import generates slugs of up to 60 characters. */
+const MAX_SLUG_LENGTH = 80;
+
 function notFound(request: NextRequest) {
   return NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 });
 }
@@ -19,7 +22,7 @@ export async function proxy(request: NextRequest) {
   if (!value) return NextResponse.next();
   try {
     if (section === "l") {
-      if (!SLUG_PATTERN.test(value) || value.length > 40) return notFound(request);
+      if (!SLUG_PATTERN.test(value) || value.length > MAX_SLUG_LENGTH) return notFound(request);
       const found = await db.carWash.findUnique({ where: { slug: value }, select: { id: true } });
       return found ? NextResponse.next() : notFound(request);
     }

@@ -10,6 +10,12 @@ import { CheckIcon, CloseIcon, MapPinIcon, SearchIcon } from "@/components/ui/ic
 import { normalizeSearchText } from "@/lib/text";
 import type { PublicCarWashSummary, PublicCitySummary } from "@/server/public/carWash";
 
+/** UNCLAIMED listings come without services or price (US18). */
+function isUnclaimedItem(item: object): boolean {
+  const status = (item as { status?: string }).status;
+  return status === "UNCLAIMED" || status === "CLAIM_PENDING";
+}
+
 interface CarWashDirectorySearchProps {
   initialCarWashes: PublicCarWashSummary[];
   cities: PublicCitySummary[];
@@ -526,7 +532,9 @@ export function CarWashDirectorySearch({
                                   >
                                     {item.distanceKm != null
                                       ? formatDistance(item.distanceKm)
-                                      : directory.fromPrice(formatPrice(item.minPriceCents))}
+                                      : isUnclaimedItem(item) || item.minPriceCents == null
+                                        ? directory.unclaimedBadge
+                                        : directory.fromPrice(formatPrice(item.minPriceCents))}
                                   </span>
                                 </div>
                                 {subtitle && (
@@ -755,9 +763,15 @@ export function CarWashDirectorySearch({
                               {carWash.name}
                             </Link>
                           </h3>
-                          <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold tabular-nums text-brand-800">
-                            {directory.fromPrice(formatPrice(carWash.minPriceCents))}
-                          </span>
+                          {isUnclaimedItem(carWash) || carWash.minPriceCents == null ? (
+                            <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800">
+                              {directory.unclaimedBadge}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold tabular-nums text-brand-800">
+                              {directory.fromPrice(formatPrice(carWash.minPriceCents))}
+                            </span>
+                          )}
                         </div>
 
                         {(locationText || carWash.distanceKm != null) && (
@@ -798,7 +812,7 @@ export function CarWashDirectorySearch({
                           href={`/l/${carWash.slug}`}
                           className={`${buttonClass("secondary", "lg")} min-h-12 w-full sm:w-auto`}
                         >
-                          {directory.bookCta}
+                          {isUnclaimedItem(carWash) ? directory.unclaimedCta : directory.bookCta}
                         </Link>
                         {fullAddress && (
                           <a

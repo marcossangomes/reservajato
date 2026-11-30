@@ -54,6 +54,8 @@ export const homeCopy = {
     distanceKm: (formattedKm: string) => `a ${formattedKm} km`,
     moreServices: (n: number) => `+${n}`,
     bookCta: "Ver horários livres",
+    unclaimedBadge: "Ainda sem reserva online",
+    unclaimedCta: "Ver perfil",
     viewOnMap: "Ver no mapa",
     viewOnMapSrOnly: "(abre o Google Maps em nova aba)",
     fetchError: "Não foi possível atualizar a lista agora. Tente novamente.",

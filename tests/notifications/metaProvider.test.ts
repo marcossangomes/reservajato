@@ -1,6 +1,10 @@
 import type { NotificationKind } from "@prisma/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { metaProvider, NotificationSendError } from "@/server/notifications/provider";
+import {
+  metaProvider,
+  normalizeBrazilWhatsAppRecipient,
+  NotificationSendError,
+} from "@/server/notifications/provider";
 import { formatNotificationText, TEMPLATE_NAMES } from "@/server/notifications/templates";
 
 const sampleVariables = {
@@ -145,5 +149,33 @@ describe("metaProvider message modes", () => {
       }),
     ).rejects.toThrow(NotificationSendError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("defaults to 'auto' mode when WHATSAPP_MESSAGE_MODE is unset", async () => {
+    delete process.env.WHATSAPP_MESSAGE_MODE;
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ messages: [{ id: "wamid.default-auto" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await metaProvider.send({
+      kind: "BOOKING_RECEIVED",
+      to: "5511999990000",
+      variables: sampleVariables,
+    });
+
+    expect(result).toEqual({ providerMessageId: "wamid.default-auto" });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const payload = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(payload.type).toBe("text");
+  });
+
+  it("normalizes Brazilian mobile numbers missing the 9th digit", () => {
+    expect(normalizeBrazilWhatsAppRecipient("553188382525")).toBe("5531988382525");
+    expect(normalizeBrazilWhatsAppRecipient("5531988382525")).toBe("5531988382525");
   });
 });

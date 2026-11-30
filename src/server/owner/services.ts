@@ -1,3 +1,4 @@
+import { refreshCarWashSearch } from "@/server/public/carWashSearch";
 import { z } from "zod";
 import { db } from "@/server/db";
 import { ApiError, parse } from "@/server/http";
@@ -49,6 +50,7 @@ export async function listServices({ carWash }: OwnerSession) {
 export async function createService({ carWash }: OwnerSession, rawBody: unknown) {
   const data = parse(createSchema, rawBody);
   const service = await db.service.create({ data: { ...data, carWashId: carWash.id } });
+  await refreshCarWashSearch(carWash.id);
   return { service: serialize(service) };
 }
 
@@ -56,6 +58,7 @@ export async function updateService({ carWash }: OwnerSession, id: string, rawBo
   const data = parse(patchSchema, rawBody);
   const result = await db.service.updateMany({ where: { id, carWashId: carWash.id }, data });
   if (result.count === 0) throw new ApiError(404, "NOT_FOUND", "Serviço não encontrado.");
+  await refreshCarWashSearch(carWash.id);
   const service = await db.service.findUniqueOrThrow({ where: { id } });
   return { service: serialize(service) };
 }

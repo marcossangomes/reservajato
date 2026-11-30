@@ -14,6 +14,8 @@ export const ownerCopy = {
   auth: {
     signupTitle: "Criar conta",
     signupSubmit: "Criar minha conta",
+    claimSignupTitle: "Crie sua conta para ativar o perfil",
+    claimSignupSubmit: "Ativar meu perfil",
     loginTitle: "Entrar",
     loginSubmit: "Entrar",
     loginError: "E-mail ou senha incorretos",

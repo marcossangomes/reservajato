@@ -136,22 +136,31 @@ Convenções:
 
 ### Público (cliente, sem login)
 
-`GET /api/public/car-washes?q=&city=&lat=&lng=`
-→ `200 { carWashes: [{ slug, name, addressLine, neighborhood, city, state, about, distanceKm, minPriceCents, serviceCount, services: [{ id, name, durationMinutes, priceCents }] }], cities: [{ city, state, count }], nearMe: { radiusKm, fallback } | null }`
-Lista até 24 lava-jatos prontos para receber reservas (`acceptingBookings: true`: ao menos 1 `Service` ativo, 1 `Bay` ativo e 1 `BusinessHours`). `q` (opcional, máx. 80 chars) filtra por nome, `addressLine` (rua/endereço), cidade, bairro, UF ou nome de serviço ativo sem diferenciar acentos/maiúsculas e aceitando múltiplas palavras. `city` (opcional, máx. 80 chars) filtra por cidade exata (sem diferenciar acentos/maiúsculas). `lat` (`[-90, 90]`) e `lng` (`[-180, 180]`) são opcionais e devem ser enviados juntos: se apenas um for informado ou algum estiver fora do intervalo / não numérico, retorna `400 VALIDATION_ERROR` (parâmetros vazios são ignorados). Quando `lat`/`lng` válidos são informados, `distanceKm` traz a distância em km via Haversine arredondada para 1 casa decimal (`null` se o lava-jato não tiver coordenadas) e a lista é ordenada do menor `distanceKm` para o maior. Com `lat`/`lng` **e** `q` ou `city`, voltam todos os resultados ordenados por distância (como uma busca no mapa). **"Perto de mim" puro (sem `q` nem `city`) tem raio de 30 km** (`NEAR_ME_RADIUS_KM`): só voltam lava-jatos com coordenadas a até 30 km; se nenhum estiver no raio, voltam os 5 mais próximos (`NEAR_ME_FALLBACK_COUNT`) e `nearMe.fallback` é `true` (a tela avisa "estes são os mais próximos"). Lava-jatos sem coordenadas não aparecem na busca por localização. Sem `lat`/`lng`, `distanceKm` é `null` e `nearMe` é `null`. `cities` traz a lista ordenada de cidades com lava-jatos ativos (`{ city, state, count }`).
+`GET /api/public/car-washes?q=&city=&lat=&lng=&limit=&offset=`
+→ `200 { nextOffset: number | null, carWashes: [{ slug, name, addressLine, neighborhood, city, state, about, distanceKm, minPriceCents, serviceCount, services: [{ id, name, durationMinutes, priceCents }] }], cities: [{ city, state, count }], nearMe: { radiusKm, fallback } | null }`
+Lista lava-jatos prontos para receber reservas (`acceptingBookings: true`: ao menos 1 `Service` ativo, 1 `Bay` ativo e 1 `BusinessHours`). `q` (opcional, máx. 80 chars) filtra por nome, `addressLine` (rua/endereço), cidade, bairro, UF ou nome de serviço ativo sem diferenciar acentos/maiúsculas e aceitando múltiplas palavras. `city` (opcional, máx. 80 chars) filtra por cidade exata (sem diferenciar acentos/maiúsculas). `lat` (`[-90, 90]`) e `lng` (`[-180, 180]`) são opcionais e devem ser enviados juntos: se apenas um for informado ou algum estiver fora do intervalo / não numérico, retorna `400 VALIDATION_ERROR` (parâmetros vazios são ignorados). Quando `lat`/`lng` válidos são informados, `distanceKm` traz a distância em km via Haversine arredondada para 1 casa decimal (`null` se o lava-jato não tiver coordenadas) e a lista é ordenada do menor `distanceKm` para o maior. Com `lat`/`lng` **e** `q` ou `city`, voltam todos os resultados ordenados por distância (como uma busca no mapa). **"Perto de mim" puro (sem `q` nem `city`) tem raio de 30 km** (`NEAR_ME_RADIUS_KM`): só voltam lava-jatos com coordenadas a até 30 km; se nenhum estiver no raio, voltam os 5 mais próximos (`NEAR_ME_FALLBACK_COUNT`) e `nearMe.fallback` é `true` (a tela avisa "estes são os mais próximos"). Lava-jatos sem coordenadas não aparecem na busca por localização. Sem `lat`/`lng`, `distanceKm` é `null` e `nearMe` é `null`. `cities` traz a lista ordenada de cidades com lava-jatos ativos (`{ city, state, count }`).
+**Paginação (campos novos, opcionais):** `limit` (inteiro 1–48, padrão 24) e `offset` (inteiro 0–100000, padrão 0); valor inválido → `400 VALIDATION_ERROR`. A resposta traz `nextOffset`: o `offset` da próxima página, ou `null` quando não há mais resultados (o "perto de mim" em fallback sempre devolve `null`). Quem não usa `limit`/`offset` continua recebendo a primeira página de 24, como antes.
+**Busca no Postgres:** cada palavra de `q` casa por trecho (sem acento/maiúsculas) em nome, endereço, bairro, cidade, UF ou serviço ativo. Quando poucos resultados (menos de uma página) casam por trecho, a busca passa a tolerar erros de digitação (similaridade por trigramas, ex.: `lavajto` encontra "Lava-Jato"; só palavras com 4+ letras). Sem coordenadas, a ordem é relevância (nome > serviço > endereço/bairro) e depois nome; com coordenadas, sempre por distância.
+**Status (US18):** aparecem `ACTIVE` (só com `acceptingBookings`) e `UNCLAIMED` (importados da Receita, só consulta), sempre nessa ordem: todo `ACTIVE` vem antes de qualquer `UNCLAIMED`, mesmo com distância/relevância pior. Cada item ganha `status: "ACTIVE" | "UNCLAIMED"`. Itens `UNCLAIMED` vêm com `minPriceCents: null`, `serviceCount: 0`, `services: []` (`minPriceCents` agora é `number | null`) e `about` sempre `null` no resultado público. `CLAIM_PENDING` não é usado hoje (o perfil só muda de estado na ativação concluída); `REMOVED` nunca aparece. `cities` também conta `UNCLAIMED`. Reserva, `days`, `slots` e sitemap continuam só `ACTIVE` (demais: `404`). Limite de 120 requisições/min por IP (`429`); `cities` cacheado por 60 s. Nota de infra: o índice GiST `car_wash_earth_idx` (earthdistance) existe só na migration; mantenha-o em `migrate dev`.
 
 `GET /api/public/car-washes/{slug}`
-→ `200 { carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state, instagram, about, autoConfirmBookings, whatsappNotificationsEnabled, acceptingBookings }, businessHours: [{ weekday, opensAt, closesAt, breakStart, breakEnd }], services: [{ id, name, durationMinutes, priceCents }] }`
+→ `200 { carWash: { slug, name, status: "ACTIVE", ownerWhatsapp, timezone, addressLine, neighborhood, city, state, instagram, about, autoConfirmBookings, whatsappNotificationsEnabled, acceptingBookings }, businessHours: [{ weekday, opensAt, closesAt, breakStart, breakEnd }], services: [{ id, name, durationMinutes, priceCents }] }` (perfil `ACTIVE`).
 `addressLine`, `neighborhood`, `city`, `state`, `instagram` (handle sem `@`, minúsculas) e `about` são `string | null`.
 `businessHours` ordenado por `weekday`; dia ausente = fechado; mesmo formato do `GET /api/owner/business-hours`.
-→ `404 NOT_FOUND`. `acceptingBookings` é `false` se faltar `Service` ativo, `Bay` ativo ou `BusinessHours` (US01.6).
-Antecedência mínima fixa de 60 min (`MIN_LEAD_MINUTES`): `slots` e `days` não consideram horário que começa antes de
-`agora + 60 min` (hoje vira `full` se não sobrar nada) e o `POST` nesses horários devolve `422 SLOT_UNAVAILABLE`.
-`autoConfirmBookings`: se `true`, a reserva pública já nasce `CONFIRMED`; se `false`, `PENDING` (a pendente segura o horário).
-Com `acceptingBookings: false`: `days` devolve todos `closed`, `slots` devolve `[]` e `POST bookings` → `422 SLOT_UNAVAILABLE`.
+`acceptingBookings` é `false` se faltar `Service` ativo, `Bay` ativo ou `BusinessHours` (US01.6): é o caso de um perfil recém-ativado, que cai no "ainda não recebe reservas".
+**Perfil `UNCLAIMED` (e `CLAIM_PENDING`, tratado igual):** `200 { carWash: { slug, name, addressLine, neighborhood, city, state, status: "UNCLAIMED", acceptingBookings: false, ownerWhatsapp: null, instagram: null, about: null, interestCount }, businessHours: [], services: [] }`. Sem `timezone`, `autoConfirmBookings` e `whatsappNotificationsEnabled`. Nenhum contato oficial (telefone/e-mail da Receita) é exposto em endpoint algum. `REMOVED` ou slug inexistente: `404 NOT_FOUND`.
 
-Não há endpoint público de leitura de reserva no MVP (recarregar a tela de confirmação perde o
-resumo; o cliente recebe o link do WhatsApp do dono). Fica no backlog.
+`POST /api/public/car-washes/{slug}/interest` (sem corpo) → `204`. Só para `UNCLAIMED` (outros: `404`). Incrementa `interestCount` no máximo 1 vez por IP/perfil/24 h; repetições também respondem `204` sem contar (a tela mostra o agradecimento igual).
+
+`POST /api/public/claims` `{ slug, cnpj }` (cnpj com ou sem máscara) → `201 { claimId, channel: "PHONE" | "EMAIL", maskedDestination }`. Inicia a ativação: confere o CNPJ com o do perfil e envia um código de 6 dígitos (vale 15 min) ao contato OFICIAL da Receita (telefone se houver, senão e-mail; nunca um contato informado pelo usuário). `maskedDestination`: `(31) 9****-**25` ou `j***@dominio.com`. O perfil continua `UNCLAIMED` durante o pedido.
+Erros: `400 VALIDATION_ERROR` (`fields.cnpj`/`fields.slug`); `409 CNPJ_MISMATCH` (resposta única para CNPJ errado, slug inexistente, `REMOVED` ou `ACTIVE`: nunca confirma o par slug/CNPJ; não existe mais `404` nesta rota); `409 CLAIM_IN_PROGRESS` (já há código ativo: não expirou, não foi verificado e tem tentativas sobrando); `422 NO_OFFICIAL_CONTACT` (só quando slug e CNPJ conferem; a tela mostra "Fale com o suporte"); `429 TOO_MANY_ATTEMPTS` (máx. 3 envios por dia por perfil; limite por IP, e por CNPJ só quando slug e CNPJ conferem; a mensagem termina com "Fale com o suporte."); `502 SEND_FAILED` (o envio falhou; o código é invalidado e pode pedir de novo).
+Envio: `src/server/verification/sender.ts`, `VERIFICATION_PROVIDER=log` (padrão: só registra "code sent to ***25", nunca o código) ou `whatsapp` (reusa o provider Meta); e-mail é stub.
+Aviso "não foi você?" (com suporte@reservajato.com.br para contestar): enviado ao contato oficial (best effort, falha não quebra o fluxo) quando o código é digitado errado, quando o código da ativação é confirmado e quando a remoção é concluída. IPv6 conta pelo prefixo /64 em todos os limites por IP.
+
+`POST /api/public/claims/{claimId}/verify` `{ code }` → `200 { claimToken }` (token aleatório, uso único, vale 1 h; só o hash fica no banco) para pedido `CLAIM`; `204` para pedido de remoção (perfil vira `REMOVED`).
+Erros: `400 VALIDATION_ERROR` (código não tem 6 dígitos); `400 INVALID_CODE` (conta uma tentativa; a 3ª errada devolve `410 CLAIM_EXPIRED`); `410 CLAIM_EXPIRED` (código vencido, já usado ou tentativas esgotadas: peça outro); `404 NOT_FOUND` (claimId inexistente); `429`.
+
+`POST /api/public/car-washes/{slug}/removal-request` `{ cnpj }` → mesmo fluxo e mesmos erros do `POST /api/public/claims` (`201 { claimId, channel, maskedDestination }`), com `kind = REMOVAL`; o `verify` correspondente responde `204` e o perfil vira `REMOVED` (404 e fora da busca; a reimportação nunca o traz de volta).
 
 `GET /api/public/car-washes/{slug}/days?serviceId={id}`
 → `200 { days: [{ date: "2026-12-07", weekday: 1, status: "available" | "closed" | "full" }] }`
@@ -209,6 +218,7 @@ Telefone guardado só com dígitos; enviado como E.164 (`+55` + dígitos). Purga
 ### Dono (login com cookie de sessão `httpOnly`)
 
 `POST /api/auth/signup` `{ carWashName, slug, email, password, ownerWhatsapp }` → `201 { owner, carWash }` + cookie
+`POST /api/auth/signup` `{ claimToken, email, password, ownerWhatsapp }` (ativação de perfil importado): em vez de criar, vincula o `CarWash` existente ao novo dono; `carWashName` e `slug`, se enviados, são ignorados (valem os do perfil). O perfil passa a `ACTIVE` na hora, mas só aparece como reservável quando tiver `Service` ativo + `Bay` ativo + `BusinessHours` (até lá `acceptingBookings: false` e fora da vitrine reservável). Token usado uma vez: inválido/expirado/reusado → `400 INVALID_CLAIM_TOKEN` (comece a ativação de novo); `409 EMAIL_TAKEN` como no signup normal.
 `POST /api/auth/login` `{ email, password }` → `200 { owner, carWash }` + cookie; erro `401` "E-mail ou senha incorretos";
 `429 TOO_MANY_ATTEMPTS` quando bloqueado (ver limites acima). `signup` também pode devolver `429`.
 `POST /api/auth/logout` → `204`. `GET /api/auth/me` → `200 { owner, carWash }` ou `401`.
@@ -286,7 +296,7 @@ Autenticação: `fields` do signup: `carWashName`, `slug`, `email`, `password`, 
 
 Páginas renderizadas no servidor NÃO chamam a própria API por HTTP. Elas importam as funções de
 `src/server/` (somente leitura para o frontend):
-- `listPublicCarWashes({ query?, city?, lat?, lng? })` e `listPublicCities()` (`src/server/public/carWash.ts`) → mesma lista de lava-jatos e cidades do `GET /api/public/car-washes`.
+- `listPublicCarWashes({ query?, city?, lat?, lng?, limit?, offset? })` (só a lista), `listPublicCarWashesPage(...)` (`{ carWashes, nextOffset }`) e `listPublicCities()` (`src/server/public/carWash.ts`) → mesma lista de lava-jatos e cidades do `GET /api/public/car-washes`.
 - `getPublicCarWash(slug)` → mesmo corpo do `GET /api/public/car-washes/{slug}` ou `null`.
 - `getCurrentOwner()` → `{ owner, carWash }` ou `null`, lendo o cookie via `cookies()` de `next/headers`.
 - `getPublicBooking(token)` (`src/server/public/booking.ts`) → mesmo corpo do `GET /api/public/bookings/{token}` ou `null`
@@ -308,7 +318,8 @@ Hospedagem decidida: Vercel + PostgreSQL gerenciado. Variáveis de ambiente (Pro
 | `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` | não | na Vercel deixe vazias (usa `x-vercel-forwarded-for`); defina só se houver outro proxy na frente |
 
 | `WHATSAPP_PROVIDER` | não | `log` (padrão: só registra no log, nada é enviado) ou `meta` |
-| `WHATSAPP_MESSAGE_MODE` | não | `template` (padrão), `text` (texto livre gratuito na janela de 24h) ou `auto` (tenta `text` e faz fallback para `template` em erro Meta `131047`) |
+| `WHATSAPP_MESSAGE_MODE` | não | `auto` (padrão: tenta `text` gratuito na janela de 24h e faz fallback para `template` em erro Meta `131047`), `template` ou `text` |
+| `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | webhook Meta | `WHATSAPP_VERIFY_TOKEN` habilita o desafio `GET /api/webhooks/whatsapp`; `WHATSAPP_APP_SECRET` valida `x-hub-signature-256` no `POST` |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG` | com `meta` | credenciais da WhatsApp Cloud API; idioma padrão `pt_BR` |
 | `APP_BASE_URL` | sim, para os links | URL pública (ex.: `https://reservajato.com.br`); monta o link `/reserva/{token}` nas mensagens |
 
@@ -320,3 +331,8 @@ a cada 10 min com `Authorization: Bearer <CRON_SECRET>` (ver `docs/whatsapp-setu
 
 Cron: `vercel.json` na raiz chama `GET /api/internal/maintenance` todo dia às 06:00 UTC (purga LGPD, sessões e limites
 vencidos). Migrações: rodar `npx prisma migrate deploy` no build ou no pipeline (não `migrate dev`).
+
+### Webhook WhatsApp (Meta)
+
+- `GET /api/webhooks/whatsapp`: verificação da Meta (`hub.mode=subscribe`, `hub.verify_token`, `hub.challenge`). Retorna `404` se `WHATSAPP_VERIFY_TOKEN` não estiver definido, `200` com o `hub.challenge` em `text/plain` se válido, ou `403`.
+- `POST /api/webhooks/whatsapp`: recebe mensagens da Meta (`entry[].changes[].value.messages[]`). Exige `WHATSAPP_APP_SECRET` (`404` se ausente), limita o corpo a 256 KB (`413` se exceder) e sempre valida `x-hub-signature-256` (HMAC-SHA256, `401` se inválido). Busca a reserva mais recente não anonimizada pelo telefone local (10/11 dígitos, com e sem 9º dígito). Comandos de parada (`parar`, `sair`, `cancelar avisos`, `stop`) desligam `whatsappOptIn` e cancelam avisos pendentes; demais mensagens (ex.: `"Oi"`, `"Status"`) reativam `whatsappOptIn` (se o lava-jato tiver avisos ligados) e respondem na hora com o status atual via texto livre gratuito na janela de 24h (`200 { received: true, handled }`).

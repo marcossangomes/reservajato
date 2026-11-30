@@ -46,6 +46,8 @@ const TABLES_CHILDREN_FIRST = [
   "service",
   "bay",
   "owner",
+  // car_wash_claim references car_wash (ON DELETE CASCADE), deleted first anyway (US18).
+  "car_wash_claim",
   "car_wash",
   // Standalone tables (no foreign keys): rate-limit counters and the generated HMAC key.
   "rate_limit_hit",

@@ -5,6 +5,11 @@ endpoint público de leitura da reserva, 404 real para slug inexistente (US09), 
 automática opcional (US10), avisos por WhatsApp (US14), busca pública de lava-jatos na `/` e
 página B2B `/para-lava-jatos` (US15), expiração automática de `PENDING` (US16).
 
+Em andamento: **diretório nacional / marketplace** (perfis não reivindicados e ativação pelo dono), história US18. Pendências dessa frente:
+- **Canal real de envio do código** (WhatsApp aprovado pela Meta e serviço de e-mail); hoje em modo log. Pré-requisito de produção.
+- **Geocodificação em massa** dos endereços importados (limites do Nominatim; exige fila e respeito à política de uso).
+- **Revisão manual com upload de documentos** para donos sem contato oficial ou com contato desatualizado (hoje: só e-mail ao suporte).
+
 1. **Anúncios e destaques patrocinados (monetização inicial)**: espaços de anúncio / destaque de lava-jatos na busca (`/`) com transparência ("Patrocinado"), sem distorcer a disponibilidade real.
 2. **Área do motorista (`/minhas-reservas`) com histórico e carros salvos**: login leve por WhatsApp/código para ver reservas futuras/passadas e remarcar em 1 clique.
 3. **Avaliações pós-atendimento (`READY`)**: notas e comentários reais apenas de quem concluiu a lavagem, para aumentar a confiança na busca.

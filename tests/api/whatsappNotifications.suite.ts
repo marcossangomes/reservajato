@@ -7,12 +7,17 @@
  *
  * Loaded by tests/api/integration.test.ts. A skipped run is NOT an approval.
  */
+import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationKind } from "@prisma/client";
 import { GET as dispatchRoute, POST as dispatchPostRoute } from "@/app/api/internal/notifications/dispatch/route";
 import { GET as getPublicBookingRoute } from "@/app/api/public/bookings/[token]/route";
 import { POST as cancelPublicBookingRoute } from "@/app/api/public/bookings/[token]/cancel/route";
 import { PUT as putNotificationsRoute } from "@/app/api/public/bookings/[token]/notifications/route";
+import {
+  GET as whatsappWebhookGetRoute,
+  POST as whatsappWebhookPostRoute,
+} from "@/app/api/webhooks/whatsapp/route";
 import { manageTokenFor } from "@/server/booking/manageToken";
 import { purgeExpiredData } from "@/server/maintenance/purge";
 import { createP8CarWash, insertBooking, type P8CarWash } from "./helpers/p8CarWash";
@@ -518,16 +523,57 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       await dispatchOk();
 
       expect(calls).toHaveLength(1);
-      const payload = JSON.parse(calls[0].body) as {
+      const textPayload = JSON.parse(calls[0].body) as {
         to: string;
+        type: string;
+        text: { preview_url: boolean; body: string };
+      };
+      expect(textPayload.type).toBe("text");
+      expect(textPayload.to).toBe(`55${MARIA.whatsapp}`);
+      expect(textPayload.text.preview_url).toBe(false);
+      expect(textPayload.text.body).toContain(`Car wash ${p8.slug}`);
+      expect(textPayload.text.body).toContain(`https://reservajato.test/reserva/${token}`);
+      expect(textPayload.text.body).toContain("09/12 às 09:00");
+      expect(textPayload.text.body).not.toContain(TEST_PLATE);
+      expect(textPayload.text.body).not.toContain(MARIA.whatsapp);
+
+      // In default "auto" mode, Meta 400 (131047) falls back to template with the same safe variables.
+      const fallbackCalls: { url: string; body: string }[] = [];
+      let attempt = 0;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          fallbackCalls.push({ url: String(url), body: String(init?.body ?? "") });
+          attempt += 1;
+          if (attempt === 1) {
+            return new Response(
+              JSON.stringify({ error: { code: 131047, message: "Re-engagement message" } }),
+              { status: 400 },
+            );
+          }
+          return new Response(JSON.stringify({ messages: [{ id: "wamid.fallback" }] }), {
+            status: 200,
+          });
+        }),
+      );
+      const second = await book("10:00", true);
+      await dispatchOk();
+
+      expect(fallbackCalls).toHaveLength(2);
+      const firstPayload = JSON.parse(fallbackCalls[0].body) as { type: string };
+      const templatePayload = JSON.parse(fallbackCalls[1].body) as {
+        to: string;
+        type: string;
         template: { name: string; components: { parameters: { text: string }[] }[] };
       };
-      const texts = payload.template.components.flatMap((component) => component.parameters.map((p) => p.text));
-      expect(payload.template.name).toBe("reservajato_reserva_recebida");
-      expect(payload.to).toBe(`55${MARIA.whatsapp}`);
+      expect(firstPayload.type).toBe("text");
+      expect(templatePayload.type).toBe("template");
+      expect(templatePayload.template.name).toBe("reservajato_reserva_recebida");
+      expect(templatePayload.to).toBe(`55${MARIA.whatsapp}`);
+      const texts = templatePayload.template.components.flatMap((c) => c.parameters.map((p) => p.text));
       expect(texts).toContain(`Car wash ${p8.slug}`);
-      expect(texts).toContain(`https://reservajato.test/reserva/${token}`);
-      expect(texts).toContain("09/12 às 09:00");
+      expect(texts).toContain(`https://reservajato.test/reserva/${second.token}`);
+      expect(texts).toContain("09/12 às 10:00");
       expect(texts.join(" ")).not.toContain(TEST_PLATE);
       expect(texts.join(" ")).not.toContain(MARIA.whatsapp);
     });
@@ -608,6 +654,149 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       await db.booking.update({ where: { id: booking.id }, data: { anonymizedAt: new Date() } });
       const response = await setOptIn(await manageTokenFor(booking.id), { whatsappOptIn: true });
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe("WhatsApp webhook (GET/POST /api/webhooks/whatsapp)", () => {
+    const WEBHOOK_APP_SECRET = "test-whatsapp-app-secret";
+
+    function webhookBody(from: string, text: string) {
+      return JSON.stringify({
+        entry: [
+          {
+            changes: [
+              {
+                value: {
+                  messages: [{ from, text: { body: text } }],
+                },
+              },
+            ],
+          },
+        ],
+      });
+    }
+
+    function postSignedWebhook(rawBody: string, secret = WEBHOOK_APP_SECRET) {
+      const sig = `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`;
+      return whatsappWebhookPostRoute(
+        new Request("http://localhost/api/webhooks/whatsapp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-hub-signature-256": sig,
+          },
+          body: rawBody,
+        }),
+      );
+    }
+
+    it("GET verifies hub.verify_token (200 with challenge) and rejects invalid token (403)", async () => {
+      vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "my-verify-token");
+
+      const valid = await whatsappWebhookGetRoute(
+        new Request(
+          "http://localhost/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=my-verify-token&hub.challenge=123456",
+        ),
+      );
+      expect(valid.status).toBe(200);
+      expect(await valid.text()).toBe("123456");
+
+      const invalid = await whatsappWebhookGetRoute(
+        new Request(
+          "http://localhost/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=123456",
+        ),
+      );
+      expect(invalid.status).toBe(403);
+    });
+
+    it("POST matches customer missing the 9th digit, enables whatsappOptIn, and replies with status and /reserva link", async () => {
+      vi.stubEnv("APP_BASE_URL", "https://reservajato.test");
+      vi.stubEnv("WHATSAPP_APP_SECRET", WEBHOOK_APP_SECRET);
+      const calls = mockMetaFetch(200);
+
+      const response = await postBooking(
+        p8.slug,
+        bookingBody(p8.simpleWashId, at(WEDNESDAY_DEC_9, "09:00"), {
+          customer: { name: "Lucas Silva", whatsapp: "31988382525" },
+          whatsappOptIn: false,
+        }),
+      );
+      expect(response.status).toBe(201);
+      const { id, manageToken } = response.body.booking!;
+
+      const webhookResponse = await postSignedWebhook(
+        webhookBody("553188382525", "Oi, quero acompanhar minha reserva"),
+      );
+      expect(webhookResponse.status).toBe(200);
+      expect(await webhookResponse.json()).toEqual({ received: true, handled: 1 });
+
+      const updated = await db.booking.findUniqueOrThrow({ where: { id } });
+      expect(updated.whatsappOptIn).toBe(true);
+      expect(updated.whatsappOptInAt).not.toBeNull();
+
+      expect(calls).toHaveLength(1);
+      const reply = JSON.parse(calls[0].body) as {
+        to: string;
+        type: string;
+        text: { body: string };
+      };
+      expect(reply.type).toBe("text");
+      expect(reply.to).toBe("5531988382525");
+      expect(reply.text.body).toContain(`https://reservajato.test/reserva/${manageToken}`);
+      expect(reply.text.body).toContain(`Car wash ${p8.slug}`);
+    });
+
+    it("POST with 'PARAR' disables whatsappOptIn, skips pending notices, and sends opt-out confirmation", async () => {
+      vi.stubEnv("WHATSAPP_APP_SECRET", WEBHOOK_APP_SECRET);
+      const calls = mockMetaFetch(200);
+
+      const { id } = await book("09:00", true);
+      expect(await kindsWithStatus(id)).toEqual({ BOOKING_RECEIVED: "PENDING" });
+
+      const webhookResponse = await postSignedWebhook(webhookBody(`55${MARIA.whatsapp}`, "PARAR"));
+      expect(webhookResponse.status).toBe(200);
+      expect(await webhookResponse.json()).toEqual({ received: true, handled: 1 });
+
+      const updated = await db.booking.findUniqueOrThrow({ where: { id } });
+      expect(updated.whatsappOptIn).toBe(false);
+      expect(updated.whatsappOptOutAt).not.toBeNull();
+      expect(await kindsWithStatus(id)).toEqual({ BOOKING_RECEIVED: "SKIPPED" });
+
+      expect(calls).toHaveLength(1);
+      const reply = JSON.parse(calls[0].body) as { type: string; text: { body: string } };
+      expect(reply.type).toBe("text");
+      expect(reply.text.body).toContain("Avisos por WhatsApp desligados");
+    });
+
+    it("POST rejects invalid x-hub-signature-256 with 401 when WHATSAPP_APP_SECRET is set", async () => {
+      const secret = "test-whatsapp-app-secret";
+      vi.stubEnv("WHATSAPP_APP_SECRET", secret);
+      const rawBody = webhookBody("553188382525", "Oi");
+
+      const invalid = await whatsappWebhookPostRoute(
+        new Request("http://localhost/api/webhooks/whatsapp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-hub-signature-256": "sha256=deadbeef",
+          },
+          body: rawBody,
+        }),
+      );
+      expect(invalid.status).toBe(401);
+
+      const validSig = `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`;
+      const valid = await whatsappWebhookPostRoute(
+        new Request("http://localhost/api/webhooks/whatsapp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-hub-signature-256": validSig,
+          },
+          body: rawBody,
+        }),
+      );
+      expect(valid.status).toBe(200);
     });
   });
 });

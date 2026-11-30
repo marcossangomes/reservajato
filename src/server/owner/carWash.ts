@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { parse } from "@/server/http";
 import { phoneSchema } from "@/server/auth/service";
 import type { OwnerSession } from "@/server/auth/session";
+import { refreshCarWashSearch } from "@/server/public/carWashSearch";
 import { geocodeBrazilianAddress } from "@/server/public/geocode";
 
 const BRAZILIAN_STATES = [
@@ -151,5 +152,6 @@ export async function updateOwnerCarWash({ carWash }: OwnerSession, rawBody: unk
       }),
     },
   });
+  await refreshCarWashSearch(updated.id);
   return { carWash: serializeOwnerCarWash(updated) };
 }

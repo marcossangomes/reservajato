@@ -62,6 +62,8 @@ export interface SignupInput {
   email: string;
   password: string;
   ownerWhatsapp: string;
+  /** Proof of a verified claim: links the signup to an existing UNCLAIMED car wash. */
+  claimToken?: string;
 }
 
 export interface OwnerBooking {

@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { ApiError, parse } from "@/server/http";
 import { clearHits, consumeHit, consumeHits, hashKey, refundHits } from "@/server/rateLimit";
 import { logSecurity } from "@/server/securityLog";
+import { consumeClaimToken } from "@/server/claims/service";
 import { hashPassword, needsRehash, verifyPassword } from "./password";
 import { createSession, type OwnerSession } from "./session";
 
@@ -39,6 +40,10 @@ const signupSchema = z.object({
   ownerWhatsapp: phoneSchema("Informe o WhatsApp com DDD (10 ou 11 dígitos)."),
 });
 
+const claimSignupSchema = signupSchema
+  .pick({ email: true, password: true, ownerWhatsapp: true })
+  .extend({ claimToken: z.string({ error: "Verificação inválida." }).min(16, "Verificação inválida.").max(200, "Verificação inválida.") });
+
 const loginSchema = z.object({
   email: z.string({ error: "Informe o e-mail." }).trim().toLowerCase().min(1, "Informe o e-mail."),
   password: z
@@ -64,7 +69,14 @@ export async function signup(
   rawBody: unknown,
   ipKey: string,
 ): Promise<{ session: OwnerSession; cookie: string }> {
-  const input = parse(signupSchema, rawBody);
+  const claimToken =
+    rawBody && typeof rawBody === "object" && "claimToken" in rawBody && rawBody.claimToken != null
+      ? (rawBody as { claimToken: unknown }).claimToken
+      : undefined;
+  // With a claimToken, carWashName and slug (if sent) are ignored: the existing profile keeps its own.
+  const input = claimToken !== undefined ? null : parse(signupSchema, rawBody);
+  const claimInput = claimToken !== undefined ? parse(claimSignupSchema, rawBody) : null;
+  const email = (input ?? claimInput!).email;
   // Charged before the work: accounts per hour, and failed attempts (taken e-mail/slug) per hour.
   const [accountHit, takenHit] = await consumeHits([
     { bucket: `signup:ip:${ipKey}`, limit: SIGNUP_MAX_PER_IP, windowMs: SIGNUP_WINDOW_MS },
@@ -72,20 +84,34 @@ export async function signup(
   ]);
   let wasTaken = false;
   try {
-    if (RESERVED_SLUGS.has(input.slug)) {
+    if (input && RESERVED_SLUGS.has(input.slug)) {
       wasTaken = true;
       throw slugTaken();
     }
-    const passwordHash = await hashPassword(input.password);
-    const carWash = await db.carWash.create({
-      data: {
-        slug: input.slug,
-        name: input.carWashName,
-        ownerWhatsapp: input.ownerWhatsapp,
-        owner: { create: { email: input.email, passwordHash } },
-      },
-      include: { owner: true },
-    });
+    const passwordHash = await hashPassword((input ?? claimInput!).password);
+    const carWash = input
+      ? await db.carWash.create({
+          data: {
+            slug: input.slug,
+            name: input.carWashName,
+            ownerWhatsapp: input.ownerWhatsapp,
+            owner: { create: { email: input.email, passwordHash } },
+          },
+          include: { owner: true },
+        })
+      : await db.$transaction(async (tx) => {
+          // Links the imported profile to the new owner; the token is consumed exactly once.
+          const claimed = await consumeClaimToken(tx, claimInput!.claimToken);
+          return tx.carWash.update({
+            where: { id: claimed.id },
+            data: {
+              status: "ACTIVE", // listed as bookable only once `bookable` is true (service + bay + hours)
+              ownerWhatsapp: claimInput!.ownerWhatsapp,
+              owner: { create: { email, passwordHash } },
+            },
+            include: { owner: true },
+          });
+        });
     const owner = carWash.owner!;
     const cookie = await createSession(owner.id);
     await refundHits([takenHit]); // success: only the account counter stays charged

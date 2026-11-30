@@ -22,6 +22,7 @@ import "./owner.suite";
 import "./ownerSettings.suite";
 import "./security.suite";
 import "./whatsappNotifications.suite";
+import "./unclaimedProfiles.suite";
 
 if (!isTestDatabaseConfigured()) {
   console.warn(

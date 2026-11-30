@@ -49,12 +49,12 @@ enum NotificationStatus {
 }
 
 model CarWash {
-  id                           String   @id @default(cuid())
-  slug                         String   @unique
+  id                           String        @id @default(cuid())
+  slug                         String        @unique
   name                         String
-  timezone                     String   @default("America/Sao_Paulo")
-  ownerWhatsapp                String   @map("owner_whatsapp")
-  addressLine                  String?  @map("address_line")
+  timezone                     String        @default("America/Sao_Paulo")
+  ownerWhatsapp                String        @map("owner_whatsapp")
+  addressLine                  String?       @map("address_line")
   neighborhood                 String?
   city                         String?
   state                        String? // two-letter UF, uppercase
@@ -62,10 +62,33 @@ model CarWash {
   longitude                    Float?
   instagram                    String? // handle without "@", lowercase
   about                        String?
-  autoConfirmBookings          Boolean  @default(false) @map("auto_confirm_bookings")
-  whatsappNotificationsEnabled Boolean  @default(true) @map("whatsapp_notifications_enabled")
-  createdAt                    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt                    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  autoConfirmBookings          Boolean       @default(false) @map("auto_confirm_bookings")
+  whatsappNotificationsEnabled Boolean       @default(true) @map("whatsapp_notifications_enabled")
+  createdAt                    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  status                       CarWashStatus @default(ACTIVE)
+  /// Accent-free lowercase text for directory search; maintained by DB triggers (see directory_search migration).
+  searchText                   String        @default("") @map("search_text")
+  /// Accent-free lowercase name and active service names, used to rank directory results.
+  nameKey                      String        @default("") @map("name_key")
+  serviceKey                   String        @default("") @map("service_key")
+  /// Denormalized "has an active service, an active bay and business hours"; maintained by DB triggers.
+  bookable                     Boolean       @default(false)
+  /// Normalized city used for exact city filtering and city aggregation.
+  cityKey                      String?       @map("city_key")
+  /// Origin of imported records (e.g. "receita"); null for car washes created by owners.
+  source                       String?
+  sourceId                     String?       @map("source_id")
+  importedAt                   DateTime?     @map("imported_at") @db.Timestamptz(3)
+  /// PRIVATE contact data from the official registry; never exposed by any endpoint.
+  officialPhone                String?       @map("official_phone")
+  officialEmail                String?       @map("official_email")
+  /// 14-digit CNPJ (equals source_id when source = "receita").
+  cnpj                         String?
+  /// Number of "I want to book here" clicks on an unclaimed profile.
+  interestCount                Int           @default(0) @map("interest_count")
+  /// Set when the monthly import no longer finds this CNPJ as active (manual review for non-UNCLAIMED).
+  sourceInactiveAt             DateTime?     @map("source_inactive_at") @db.Timestamptz(3)
 
   owner         Owner?
   services      Service[]
@@ -74,7 +97,15 @@ model CarWash {
   timeOffs      TimeOff[]
   customers     Customer[]
   bookings      Booking[]
+  claims        CarWashClaim[]
 
+  // NOTE: the earthdistance GiST index car_wash_earth_idx (ll_to_earth(latitude, longitude), partial) cannot be
+  // expressed in Prisma; it lives only in the directory_search migration. Keep it when running `migrate dev`.
+  @@unique([source, sourceId])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "car_wash_search_text_trgm_idx")
+  @@index([status, cityKey])
+  @@index([status, nameKey, id])
+  @@index([cnpj])
   @@map("car_wash")
 }
 
@@ -258,4 +289,53 @@ model Notification {
   @@unique([bookingId, kind])
   @@index([status, sendAfter])
   @@map("notification")
+}
+
+enum CarWashStatus {
+  ACTIVE
+  UNCLAIMED
+  CLAIM_PENDING
+  REMOVED
+
+  @@map("car_wash_status")
+}
+
+
+enum ClaimKind {
+  CLAIM
+  REMOVAL
+
+  @@map("claim_kind")
+}
+
+enum ClaimChannel {
+  PHONE
+  EMAIL
+
+  @@map("claim_channel")
+}
+
+/// Ownership claim or removal request of an imported car wash, verified by a code sent to the OFFICIAL contact.
+model CarWashClaim {
+  id             String       @id @default(cuid())
+  carWashId      String       @map("car_wash_id")
+  kind           ClaimKind
+  cnpj           String
+  channel        ClaimChannel
+  /// HMAC-SHA-256 (hex, keyed with the app secret) of the 6-digit code; the code itself is never stored.
+  codeHash       String       @map("code_hash")
+  attempts       Int          @default(0)
+  sendsToday     Int          @default(1) @map("sends_today")
+  expiresAt      DateTime     @map("expires_at") @db.Timestamptz(3)
+  verifiedAt     DateTime?    @map("verified_at") @db.Timestamptz(3)
+  /// HMAC-SHA-256 (hex, keyed with the app secret) of the one-time claim token returned after a verified CLAIM.
+  claimTokenHash String?      @unique @map("claim_token_hash")
+  consumedAt     DateTime?    @map("consumed_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  ipHash         String?      @map("ip_hash")
+
+  carWash CarWash @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+
+  @@index([carWashId, createdAt])
+  @@map("car_wash_claim")
 }

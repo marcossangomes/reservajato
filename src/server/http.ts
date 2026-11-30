@@ -18,7 +18,14 @@ export type ErrorCode =
   | "TOO_MANY_ACTIVE_BOOKINGS"
   | "INVALID_PASSWORD"
   | "FORBIDDEN_ORIGIN"
-  | "PAYLOAD_TOO_LARGE";
+  | "PAYLOAD_TOO_LARGE"
+  | "CNPJ_MISMATCH"
+  | "CLAIM_IN_PROGRESS"
+  | "NO_OFFICIAL_CONTACT"
+  | "INVALID_CODE"
+  | "CLAIM_EXPIRED"
+  | "INVALID_CLAIM_TOKEN"
+  | "SEND_FAILED";
 
 /** Error carrying an HTTP status and a user-facing (Portuguese) message. */
 export class ApiError extends Error {

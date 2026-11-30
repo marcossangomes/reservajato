@@ -12,16 +12,14 @@ export interface PublicBusinessHours {
   breakEnd?: string | null;
 }
 
-export interface CarWash {
+export type CarWashStatus = "ACTIVE" | "UNCLAIMED" | "CLAIM_PENDING";
+
+/** Fields shared by every car wash variant. */
+interface CarWashBase {
   slug: string;
   name: string;
-  ownerWhatsapp: string;
-  timezone: string;
-  acceptingBookings: boolean;
-  /** When true, new bookings arrive already CONFIRMED. Treated as false when missing. */
-  autoConfirmBookings?: boolean;
-  /** When false the car wash sends no WhatsApp notices; the opt-in is hidden. Shown when missing. */
-  whatsappNotificationsEnabled?: boolean;
+  /** Null while the car wash has no owner. */
+  ownerWhatsapp: string | null;
   // Optional profile fields: a car wash without them simply hides the section.
   addressLine?: string | null;
   neighborhood?: string | null;
@@ -33,6 +31,29 @@ export interface CarWash {
   businessHours?: PublicBusinessHours[];
 }
 
+/** Bookable car wash (full profile). */
+export interface ActiveCarWash extends CarWashBase {
+  /** Missing (treated as ACTIVE) on old responses. */
+  status?: "ACTIVE";
+  interestCount?: number;
+  timezone: string;
+  acceptingBookings: boolean;
+  /** When true, new bookings arrive already CONFIRMED. Treated as false when missing. */
+  autoConfirmBookings?: boolean;
+  /** When false the car wash sends no WhatsApp notices; the opt-in is hidden. Shown when missing. */
+  whatsappNotificationsEnabled?: boolean;
+}
+
+/** Consultation-only listing: no timezone, no booking settings, never bookable. */
+export interface UnclaimedCarWash extends CarWashBase {
+  status: "UNCLAIMED" | "CLAIM_PENDING";
+  acceptingBookings: false;
+  /** How many customers tapped "I want to book here". */
+  interestCount?: number;
+}
+
+export type CarWash = ActiveCarWash | UnclaimedCarWash;
+
 export interface Service {
   id: string;
   name: string;
@@ -40,11 +61,26 @@ export interface Service {
   priceCents: number;
 }
 
-export interface CarWashData {
-  carWash: CarWash;
+interface CarWashDataBase {
   services: Service[];
   /** Opening hours as the backend sends them (next to `carWash`). */
   businessHours?: PublicBusinessHours[];
+}
+
+export interface ActiveCarWashData extends CarWashDataBase {
+  carWash: ActiveCarWash;
+}
+
+export interface UnclaimedCarWashData extends CarWashDataBase {
+  carWash: UnclaimedCarWash;
+}
+
+/** Discriminated by `carWash.status` (a missing status means ACTIVE). */
+export type CarWashData = ActiveCarWashData | UnclaimedCarWashData;
+
+/** Narrowing helper: true for bookable car washes. */
+export function isActiveCarWashData(data: CarWashData): data is ActiveCarWashData {
+  return data.carWash.status === undefined || data.carWash.status === "ACTIVE";
 }
 
 export type DayStatus = "available" | "closed" | "full";

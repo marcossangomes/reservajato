@@ -9,7 +9,8 @@
 
 import { createHmac } from "node:crypto";
 
-export const E2E_PORT = 3100;
+/** 3100 by default; E2E_PORT overrides it when 3100 is taken (never 3000, the user's app). */
+export const E2E_PORT = Number(process.env.E2E_PORT) > 0 && Number(process.env.E2E_PORT) !== 3000 ? Number(process.env.E2E_PORT) : 3100;
 export const E2E_BASE_URL = `http://localhost:${E2E_PORT}`;
 /** Build output folder of the E2E server (NEXT_DIST_DIR); never the default .next. */
 export const E2E_DIST_DIR = ".next-qa";

@@ -1,9 +1,10 @@
+import { Prisma } from "@prisma/client";
 import { normalizeSearchText } from "@/lib/text";
 import { ApiError } from "@/server/http";
 import { db } from "@/server/db";
 
 export async function findCarWashBySlug(slug: string) {
-  const carWash = await db.carWash.findUnique({ where: { slug } });
+  const carWash = await db.carWash.findFirst({ where: { slug, status: "ACTIVE" } });
   if (!carWash) throw new ApiError(404, "NOT_FOUND", "Lava-jato não encontrado.");
   return carWash;
 }
@@ -23,7 +24,10 @@ export interface PublicCarWashSummary {
   state: string | null;
   about: string | null;
   distanceKm: number | null;
-  minPriceCents: number;
+  /** `ACTIVE` car washes accept bookings; `UNCLAIMED` ones are consultation-only listings. */
+  status: "ACTIVE" | "UNCLAIMED";
+  /** Null for `UNCLAIMED` listings (no services/prices). */
+  minPriceCents: number | null;
   serviceCount: number;
   services: {
     id: string;
@@ -44,11 +48,32 @@ export interface ListPublicCarWashesOptions {
   city?: string | null;
   lat?: number | null;
   lng?: number | null;
+  /** Page size; default 24, max 48. */
+  limit?: number | null;
+  /** Number of results to skip (offset pagination). */
+  offset?: number | null;
 }
 
-const MAX_DIRECTORY_RESULTS = 24;
+export interface PublicCarWashPage {
+  carWashes: PublicCarWashSummary[];
+  /** Offset of the next page, or null when there are no more results. */
+  nextOffset: number | null;
+}
+
+export const DEFAULT_DIRECTORY_PAGE_SIZE = 24;
+export const MAX_DIRECTORY_PAGE_SIZE = 48;
 const MAX_SEARCH_LENGTH = 80;
+const MAX_SEARCH_TOKENS = 6;
+const MAX_OFFSET = 100_000;
 const EARTH_RADIUS_KM = 6371;
+/** word_similarity threshold that tolerates typos ("lavajto" matches "lava-jato"). */
+const TYPO_SIMILARITY_THRESHOLD = 0.4;
+/** Tokens shorter than this only match by substring (trigrams are too noisy). */
+/** Max rows ranked in typo-tolerant mode. */
+const FUZZY_CANDIDATE_CAP = 500;
+const MIN_FUZZY_TOKEN_LENGTH = 4;
+/** Statuses listed in the directory: ACTIVE (only when bookable) and UNCLAIMED (consultation-only, after ACTIVE). */
+const DIRECTORY_STATUSES = ["ACTIVE", "UNCLAIMED"] as const;
 
 function isValidCoordinates(lat: number | null | undefined, lng: number | null | undefined): boolean {
   return (
@@ -73,14 +98,22 @@ export function isNearMeFallback(carWashes: { distanceKm: number | null }[]): bo
   return carWashes.length > 0 && carWashes.every((item) => item.distanceKm !== null && item.distanceKm > NEAR_ME_RADIUS_KM);
 }
 
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+/** Escapes LIKE wildcards so user input is matched literally. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+interface DirectoryRow {
+  id: string;
+  slug: string;
+  name: string;
+  address_line: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  state: string | null;
+  about: string | null;
+  status: "ACTIVE" | "UNCLAIMED";
+  distance_km: number | null;
 }
 
 const acceptingBookingsWhere = {
@@ -90,147 +123,241 @@ const acceptingBookingsWhere = {
 };
 
 /**
- * Lists car washes ready to accept bookings (`acceptingBookings: true`), optionally filtered by
- * multi-word accent-insensitive query (name, addressLine, city, neighborhood, state or active service name)
- * and/or exact city (case/accent-insensitive). When valid `lat`/`lng` are provided, computes
- * `distanceKm` via Haversine and sorts closest first (entries without coordinates go last).
+ * Directory visibility: bookable ACTIVE profiles (`car_wash.bookable`, kept by DB triggers: active service +
+ * active bay + business hours), plus every UNCLAIMED profile.
+ */
+const directoryVisibleSql = Prisma.sql`(cw.status IN (${Prisma.join(DIRECTORY_STATUSES.map((status) => Prisma.sql`${status}::"car_wash_status"`))}) AND ((cw.status = 'ACTIVE'::"car_wash_status" AND cw.bookable) OR cw.status = 'UNCLAIMED'::"car_wash_status"))`;
+
+/**
+ * Lists car washes ready to accept bookings, searched in Postgres (trigram index on `search_text`).
+ * Each query word matches by substring or, for typos, by trigram word similarity. With valid
+ * `lat`/`lng` it orders by distance (Haversine, `distanceKm`); otherwise by name > service > address
+ * relevance. Paginated with `limit`/`offset`; `nextOffset` is null on the last page.
  */
 export async function listPublicCarWashes(
   options?: string | ListPublicCarWashesOptions | null,
 ): Promise<PublicCarWashSummary[]> {
-  const rawQuery = typeof options === "string" ? options : options?.query;
-  const rawCity = typeof options === "string" ? undefined : options?.city;
-  const rawLat = typeof options === "string" ? undefined : options?.lat;
-  const rawLng = typeof options === "string" ? undefined : options?.lng;
-  const hasUserCoords = isValidCoordinates(rawLat, rawLng);
-  const query = rawQuery?.trim().slice(0, MAX_SEARCH_LENGTH) ?? "";
-  const cityFilter = rawCity?.trim().slice(0, MAX_SEARCH_LENGTH) ?? "";
-  const normalizedCity = cityFilter ? normalizeSearchText(cityFilter) : "";
-  const queryTokens = query ? normalizeSearchText(query).split(/\s+/).filter(Boolean) : [];
+  return (await listPublicCarWashesPage(options)).carWashes;
+}
 
-  const rows = await db.carWash.findMany({
-    where: acceptingBookingsWhere,
-    select: {
-      slug: true,
-      name: true,
-      addressLine: true,
-      neighborhood: true,
-      city: true,
-      state: true,
-      latitude: true,
-      longitude: true,
-      about: true,
-      services: {
-        where: { active: true },
-        orderBy: [{ priceCents: "asc" }, { createdAt: "asc" }],
-        select: { id: true, name: true, durationMinutes: true, priceCents: true },
-      },
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-  });
+export async function listPublicCarWashesPage(
+  options?: string | ListPublicCarWashesOptions | null,
+): Promise<PublicCarWashPage> {
+  const opts: ListPublicCarWashesOptions = typeof options === "string" ? { query: options } : (options ?? {});
+  const hasUserCoords = isValidCoordinates(opts.lat, opts.lng);
+  const lat = hasUserCoords ? (opts.lat as number) : null;
+  const lng = hasUserCoords ? (opts.lng as number) : null;
+  const query = opts.query?.trim().slice(0, MAX_SEARCH_LENGTH) ?? "";
+  const cityKey = opts.city?.trim() ? normalizeSearchText(opts.city.trim().slice(0, MAX_SEARCH_LENGTH)) : "";
+  const tokens = query
+    ? normalizeSearchText(query).split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_TOKENS)
+    : [];
+  const limit = Math.min(
+    MAX_DIRECTORY_PAGE_SIZE,
+    Math.max(1, Math.floor(Number.isFinite(opts.limit) ? (opts.limit as number) : DEFAULT_DIRECTORY_PAGE_SIZE)),
+  );
+  const offset = Math.min(MAX_OFFSET, Math.max(0, Math.floor(Number.isFinite(opts.offset) ? (opts.offset as number) : 0)));
 
-  const filtered = rows
-    .filter((row) => {
-      if (row.services.length === 0) return false;
-      if (normalizedCity) {
-        if (!row.city || normalizeSearchText(row.city) !== normalizedCity) return false;
-      }
-      if (queryTokens.length > 0) {
-        const haystack = normalizeSearchText(
-          [row.name, row.addressLine, row.city, row.neighborhood, row.state, ...row.services.map((s) => s.name)]
-            .filter(Boolean)
-            .join(" "),
-        );
-        if (!queryTokens.every((token) => haystack.includes(token))) return false;
-      }
-      return true;
-    })
-    .map((row) => {
-      const rawDistanceKm =
-        hasUserCoords && row.latitude !== null && row.longitude !== null
-          ? haversineKm(rawLat as number, rawLng as number, row.latitude, row.longitude)
-          : null;
-      return {
-        row,
-        rawDistanceKm,
-      };
+  const baseWhere: Prisma.Sql[] = [directoryVisibleSql];
+  if (cityKey) baseWhere.push(Prisma.sql`cw.city_key = ${cityKey}`);
+  /** Token filters: substring only (fast, uses the trigram index) or substring OR typo-tolerant similarity. */
+  const tokenFilters = (fuzzy: boolean): Prisma.Sql[] =>
+    tokens.map((token) => {
+      const like = `%${escapeLike(token)}%`;
+      return fuzzy && token.length >= MIN_FUZZY_TOKEN_LENGTH
+        ? Prisma.sql`${token} <% cw.search_text`
+        : Prisma.sql`cw.search_text LIKE ${like}`;
     });
+  const hasFuzzyTokens = tokens.some((token) => token.length >= MIN_FUZZY_TOKEN_LENGTH);
 
-  let selected = filtered;
-  if (hasUserCoords) {
-    filtered.sort((a, b) => {
-      if (a.rawDistanceKm === null && b.rawDistanceKm === null) return 0;
-      if (a.rawDistanceKm === null) return 1;
-      if (b.rawDistanceKm === null) return -1;
-      return a.rawDistanceKm - b.rawDistanceKm;
-    });
-    // A search (query or city) with location works like a map search: every match, closest first.
-    // A pure "near me" (no query, no city) only shows car washes within the radius; when none is
-    // that close, it falls back to the closest few (see isNearMeFallback).
-    if (queryTokens.length === 0 && !normalizedCity) {
-      const located = filtered.filter((item) => item.rawDistanceKm !== null);
-      const nearby = located.filter((item) => (item.rawDistanceKm as number) <= NEAR_ME_RADIUS_KM);
-      selected = nearby.length > 0 ? nearby : located.slice(0, NEAR_ME_FALLBACK_COUNT);
+  const distanceSql = hasUserCoords
+    ? Prisma.sql`CASE WHEN cw.latitude IS NULL OR cw.longitude IS NULL THEN NULL ELSE
+        2 * ${EARTH_RADIUS_KM}::float8 * asin(least(1, sqrt(
+          power(sin(radians(cw.latitude - ${lat}::float8) / 2), 2) +
+          cos(radians(${lat}::float8)) * cos(radians(cw.latitude)) * power(sin(radians(cw.longitude - ${lng}::float8) / 2), 2)
+        ))) END`
+    : Prisma.sql`NULL::float8`;
+
+  const relevanceSql = (fuzzy: boolean) =>
+    tokens.length > 0
+      ? Prisma.join(
+          tokens.map((token) => {
+            const like = `%${escapeLike(token)}%`;
+            return Prisma.sql`(CASE WHEN cw.name_key LIKE ${like} THEN 4 ELSE 0 END
+              + CASE WHEN cw.service_key LIKE ${like} THEN 2 ELSE 0 END
+              + CASE WHEN cw.search_text LIKE ${like} THEN 1 ELSE 0 END
+              ${fuzzy && token.length >= MIN_FUZZY_TOKEN_LENGTH ? Prisma.sql`+ word_similarity(${token}, cw.name_key)` : Prisma.empty})`;
+          }),
+          " + ",
+        )
+      : Prisma.sql`0`;
+
+  const pureNearMe = hasUserCoords && tokens.length === 0 && !cityKey;
+  const runPage = async (
+    extraWhere: Prisma.Sql[],
+    rowLimit: number,
+    rowOffset: number,
+    nearestFirst: boolean,
+    fuzzy = false,
+  ) => {
+    const candidateWhere = Prisma.join([...baseWhere, ...tokenFilters(fuzzy)], " AND ");
+    // Fuzzy mode ranks a bounded candidate set (trigram index scan stops early) instead of every similar row.
+    const fromSql = fuzzy
+      ? Prisma.sql`(SELECT * FROM "car_wash" cw WHERE ${candidateWhere} LIMIT ${FUZZY_CANDIDATE_CAP}::int) cw`
+      : Prisma.sql`"car_wash" cw`;
+    const whereSql = fuzzy
+      ? Prisma.join([Prisma.sql`TRUE`, ...extraWhere], " AND ")
+      : Prisma.join([candidateWhere, ...extraWhere], " AND ");
+    // ACTIVE profiles always come before UNCLAIMED ones, whatever the distance or relevance.
+    const orderSql = nearestFirst
+      ? Prisma.sql`ORDER BY (cw.status <> 'ACTIVE'::"car_wash_status"), ll_to_earth(cw.latitude, cw.longitude) <-> ll_to_earth(${lat}::float8, ${lng}::float8), cw.name_key, cw.id`
+      : hasUserCoords
+        ? Prisma.sql`ORDER BY (cw.status <> 'ACTIVE'::"car_wash_status"), distance_km ASC NULLS LAST, cw.name_key, cw.id`
+        : Prisma.sql`ORDER BY (cw.status <> 'ACTIVE'::"car_wash_status"), relevance DESC, cw.name_key, cw.id`;
+    const [, rows] = await db.$transaction([
+      db.$executeRaw`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(TYPO_SIMILARITY_THRESHOLD)}, true)`,
+      db.$queryRaw<DirectoryRow[]>(Prisma.sql`
+        SELECT cw.id, cw.slug, cw.name, cw.address_line, cw.neighborhood, cw.city, cw.state, cw.about, cw.status::text AS status,
+               ${distanceSql} AS distance_km, (${relevanceSql(fuzzy)})::float8 AS relevance
+        FROM ${fromSql}
+        WHERE ${whereSql}
+        ${orderSql}
+        LIMIT ${rowLimit}::int OFFSET ${rowOffset}::int`),
+    ]);
+    return rows;
+  };
+
+  let rows: DirectoryRow[];
+  let hasMore = false;
+  if (pureNearMe) {
+    // Pure "near me": only inside the radius; when nothing is that close, the closest few (offset 0 only).
+    const withCoords = Prisma.sql`cw.latitude IS NOT NULL AND cw.longitude IS NOT NULL`;
+    // Bounding box (index-friendly, slightly generous) + exact Haversine check below.
+    const box = Prisma.sql`earth_box(ll_to_earth(${lat}::float8, ${lng}::float8), ${NEAR_ME_RADIUS_KM * 1100}::float8) @> ll_to_earth(cw.latitude, cw.longitude)`;
+    const fetched = await runPage([withCoords, box], limit + 1, offset, false);
+    const inRadius = fetched.filter((row) => row.distance_km !== null && row.distance_km <= NEAR_ME_RADIUS_KM);
+    if (inRadius.length === 0 && offset === 0) {
+      rows = await runPage([withCoords], NEAR_ME_FALLBACK_COUNT, 0, true);
+    } else {
+      rows = inRadius;
+      hasMore = rows.length > limit;
     }
+  } else {
+    // Typo tolerance is the expensive path, so it only kicks in when exact substring matching finds
+    // fewer than one page of results (typically a misspelled query).
+    let fuzzy = false;
+    if (hasFuzzyTokens) {
+      const probe = await db.$queryRaw<{ one: number }[]>(Prisma.sql`
+        SELECT 1 AS one FROM "car_wash" cw
+        WHERE ${Prisma.join([...baseWhere, ...tokenFilters(false)], " AND ")}
+        LIMIT ${limit}::int`);
+      fuzzy = probe.length < limit;
+    }
+    rows = await runPage([], limit + 1, offset, false, fuzzy);
+    hasMore = rows.length > limit;
+  }
+  const pageRows = rows.slice(0, limit);
+
+  const services = pageRows.some((row) => row.status === "ACTIVE")
+    ? await db.service.findMany({
+        where: { carWashId: { in: pageRows.filter((row) => row.status === "ACTIVE").map((row) => row.id) }, active: true },
+        orderBy: [{ priceCents: "asc" }, { createdAt: "asc" }],
+        select: { id: true, carWashId: true, name: true, durationMinutes: true, priceCents: true },
+      })
+    : [];
+  const servicesByCarWash = new Map<string, typeof services>();
+  for (const service of services) {
+    const list = servicesByCarWash.get(service.carWashId);
+    if (list) list.push(service);
+    else servicesByCarWash.set(service.carWashId, [service]);
   }
 
-  return selected.slice(0, MAX_DIRECTORY_RESULTS).map(({ row, rawDistanceKm }) => ({
-    slug: row.slug,
-    name: row.name,
-    addressLine: row.addressLine,
-    neighborhood: row.neighborhood,
-    city: row.city,
-    state: row.state,
-    about: row.about,
-    distanceKm: rawDistanceKm !== null ? Math.round(rawDistanceKm * 10) / 10 : null,
-    minPriceCents: row.services[0].priceCents,
-    serviceCount: row.services.length,
-    services: row.services.slice(0, 3),
-  }));
+  const carWashes = pageRows.map((row): PublicCarWashSummary => {
+    const list = servicesByCarWash.get(row.id) ?? [];
+    return {
+      slug: row.slug,
+      name: row.name,
+      addressLine: row.address_line,
+      neighborhood: row.neighborhood,
+      city: row.city,
+      state: row.state,
+      about: row.about,
+      distanceKm: row.distance_km !== null ? Math.round(row.distance_km * 10) / 10 : null,
+      status: row.status,
+      minPriceCents: row.status === "UNCLAIMED" ? null : (list[0]?.priceCents ?? 0),
+      serviceCount: row.status === "UNCLAIMED" ? 0 : list.length,
+      services: (row.status === "UNCLAIMED" ? [] : list).slice(0, 3).map(({ id, name, durationMinutes, priceCents }) => ({ id, name, durationMinutes, priceCents })),
+    };
+  });
+  return { carWashes, nextOffset: hasMore ? offset + limit : null };
 }
 
 /** Lists distinct cities of car washes accepting bookings, sorted by count descending then name. */
+let citiesCache: { at: number; value: PublicCitySummary[] } | null = null;
+const CITIES_CACHE_MS = 60_000;
+
 export async function listPublicCities(): Promise<PublicCitySummary[]> {
-  const rows = await db.carWash.findMany({
-    where: {
-      ...acceptingBookingsWhere,
-      city: { not: null },
-    },
-    select: { city: true, state: true },
-  });
+  if (process.env.NODE_ENV === "test") return queryPublicCities();
+  if (citiesCache && Date.now() - citiesCache.at < CITIES_CACHE_MS) return citiesCache.value;
+  const value = await queryPublicCities();
+  citiesCache = { at: Date.now(), value };
+  return value;
+}
 
-  const grouped = new Map<string, PublicCitySummary>();
-  for (const row of rows) {
-    const city = row.city?.trim();
-    if (!city) continue;
-    const state = row.state?.trim().toUpperCase() || null;
-    const key = `${normalizeSearchText(city)}|${state ?? ""}`;
-    const existing = grouped.get(key);
-    if (existing) {
-      existing.count += 1;
-    } else {
-      grouped.set(key, { city, state, count: 1 });
-    }
-  }
+/** Test helper: drops the short-lived cities memo. */
+export function clearPublicCitiesCache(): void {
+  citiesCache = null;
+}
 
-  return Array.from(grouped.values()).sort(
-    (a, b) => b.count - a.count || a.city.localeCompare(b.city, "pt-BR"),
-  );
+async function queryPublicCities(): Promise<PublicCitySummary[]> {
+  const rows = await db.$queryRaw<{ city: string; state: string | null; count: bigint }[]>(Prisma.sql`
+    SELECT min(cw.city) AS city, nullif(upper(btrim(cw.state)), '') AS state, count(*) AS count
+    FROM "car_wash" cw
+    WHERE ${directoryVisibleSql}
+      AND cw.city_key IS NOT NULL
+    GROUP BY cw.city_key, nullif(upper(btrim(cw.state)), '')
+    ORDER BY count(*) DESC, min(cw.city) ASC`);
+  return rows
+    .map((row) => ({ city: row.city.trim(), state: row.state, count: Number(row.count) }))
+    .sort((a, b) => b.count - a.count || a.city.localeCompare(b.city, "pt-BR"));
 }
 
 /** Lists slugs and `updatedAt` of car washes ready to accept bookings, for sitemap generation. */
 export async function listIndexableCarWashSlugs(): Promise<{ slug: string; updatedAt: Date }[]> {
   return db.carWash.findMany({
-    where: acceptingBookingsWhere,
+    where: { ...acceptingBookingsWhere, status: "ACTIVE" },
     select: { slug: true, updatedAt: true },
     orderBy: { createdAt: "asc" },
   });
 }
 
-/** Public car wash payload (same body as the public GET), or null when the slug does not exist. */
+/** Public car wash payload (same body as the public GET), or null when the slug does not exist or was removed. */
 export async function getPublicCarWash(slug: string) {
-  const carWash = await db.carWash.findUnique({ where: { slug } });
+  const carWash = await db.carWash.findFirst({
+    where: { slug, status: { in: ["ACTIVE", "UNCLAIMED", "CLAIM_PENDING"] } },
+  });
   if (!carWash) return null;
+  if (carWash.status !== "ACTIVE") {
+    // Consultation-only profile: no contact data, schedule or services; never bookable.
+    return {
+      carWash: {
+        slug: carWash.slug,
+        name: carWash.name,
+        addressLine: carWash.addressLine,
+        neighborhood: carWash.neighborhood,
+        city: carWash.city,
+        state: carWash.state,
+        status: "UNCLAIMED" as const,
+        acceptingBookings: false as const,
+        ownerWhatsapp: null,
+        instagram: null,
+        about: null,
+        interestCount: carWash.interestCount,
+      },
+      businessHours: [] as PublicBusinessHours[],
+      services: [] as PublicService[],
+    };
+  }
   const [services, bayCount, hours] = await Promise.all([
     db.service.findMany({
       where: { carWashId: carWash.id, active: true },
@@ -243,7 +370,8 @@ export async function getPublicCarWash(slug: string) {
     carWash: {
       slug: carWash.slug,
       name: carWash.name,
-      ownerWhatsapp: carWash.ownerWhatsapp,
+      status: "ACTIVE" as const,
+      ownerWhatsapp: carWash.ownerWhatsapp as string | null,
       timezone: carWash.timezone,
       addressLine: carWash.addressLine,
       neighborhood: carWash.neighborhood,
@@ -255,18 +383,33 @@ export async function getPublicCarWash(slug: string) {
       whatsappNotificationsEnabled: carWash.whatsappNotificationsEnabled,
       acceptingBookings: services.length > 0 && bayCount > 0 && hours.length > 0,
     },
-    businessHours: hours.map((h) => ({
+    businessHours: hours.map((h): PublicBusinessHours => ({
       weekday: h.weekday,
       opensAt: h.opensAt,
       closesAt: h.closesAt,
       breakStart: h.breakStart,
       breakEnd: h.breakEnd,
     })),
-    services: services.map((s) => ({
+    services: services.map((s): PublicService => ({
       id: s.id,
       name: s.name,
       durationMinutes: s.durationMinutes,
       priceCents: s.priceCents,
     })),
   };
+}
+
+interface PublicBusinessHours {
+  weekday: number;
+  opensAt: string;
+  closesAt: string;
+  breakStart: string | null;
+  breakEnd: string | null;
+}
+
+interface PublicService {
+  id: string;
+  name: string;
+  durationMinutes: number;
+  priceCents: number;
 }

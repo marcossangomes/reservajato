@@ -176,7 +176,7 @@ export function CarWashInfo({
     <div className="flex flex-col gap-5">
       {carWash.about && <AboutSection about={carWash.about} />}
       {showServices && services.length > 0 && <ServicesSection services={services} />}
-      {hours.length > 0 && <HoursSection hours={hours} timezone={carWash.timezone} />}
+      {hours.length > 0 && <HoursSection hours={hours} timezone={"timezone" in carWash ? carWash.timezone : "America/Sao_Paulo"} />}
       {address && <AddressSection address={address} />}
       <ContactSection carWash={carWash} />
     </div>

@@ -14,6 +14,30 @@ import { logSecurity } from "@/server/securityLog";
  * - Else `x-real-ip`, else "unknown".
  */
 export function getClientIp(request: Request): string {
+  return normalizeIp(readClientIp(request));
+}
+
+/**
+ * Collapses IPv6 to its /64 prefix (one subscriber gets a whole /64, so rotating addresses inside it
+ * must not dodge rate limits). IPv4 and IPv4-mapped IPv6 stay as the plain IPv4 address.
+ */
+export function normalizeIp(raw: string): string {
+  const ip = raw.trim().split("%")[0].replace(/^\[|\]$/g, "");
+  if (!ip.includes(":")) return ip;
+  const mapped = /^(?:0{0,4}:){2,5}ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [head, tail, ...extra] = ip.split("::");
+  if (extra.length > 0 || ip.includes(":::")) return ip;
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail ? tail.split(":") : [];
+  const missing = 8 - headGroups.length - tailGroups.length;
+  if (tail === undefined ? headGroups.length !== 8 : missing < 1) return ip;
+  const groups = [...headGroups, ...Array(tail === undefined ? 0 : missing).fill("0"), ...tailGroups];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return ip;
+  return `${groups.slice(0, 4).map((g) => g.toLowerCase().padStart(4, "0")).join(":")}::/64`;
+}
+
+function readClientIp(request: Request): string {
   const custom = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
   if (custom) {
     const value = request.headers.get(custom)?.split(",")[0]?.trim();

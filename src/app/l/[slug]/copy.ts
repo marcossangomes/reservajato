@@ -15,6 +15,21 @@ export const copy = {
   genericError: "Algo deu errado. Tente de novo.",
   notAccepting: "Este lava-jato ainda não está recebendo reservas",
   notAcceptingHint: "Volte em breve ou fale agora com o lava-jato pelo WhatsApp.",
+  unclaimed: {
+    badge: "Este lava-jato ainda não aceita reservas online",
+    wantToBook: "Quero reservar aqui",
+    interestSent: "Avisaremos o lava-jato que você quer reservar",
+    interestError: "Não foi possível enviar agora. Tente de novo.",
+    ownerTitle: "É o dono? Ative grátis este perfil",
+    ownerText: "Receba reservas pelo celular, sem pagar nada para começar.",
+    ownerCta: "Ativar meu perfil",
+    remove: "Remover meu negócio",
+    viewMap: "Ver no mapa",
+    interestCount: (count: number) =>
+      count === 1 ? "1 pessoa quis reservar aqui" : `${count} pessoas quiseram reservar aqui`,
+    description: (name: string, place: string | null) =>
+      `${name}${place ? `, em ${place}` : ""}. Este lava-jato ainda não aceita reservas online.`,
+  },
   notFoundTitle: "Lava-jato não encontrado",
   notFoundText: "Confira se o link está certo e tente de novo.",
   notFoundHome: "Ir para o início",

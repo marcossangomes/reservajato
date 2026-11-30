@@ -8,7 +8,7 @@ import {
   getDays,
   getSlots,
   type Booking,
-  type CarWashData,
+  type ActiveCarWashData,
   type Day,
   type Service,
   type Slot,
@@ -43,7 +43,7 @@ const EMPTY_FORM: CustomerFormValues = {
 
 interface BookingFlowProps {
   slug: string;
-  data: CarWashData;
+  data: ActiveCarWashData;
 }
 
 export function BookingFlow({ slug, data }: BookingFlowProps) {

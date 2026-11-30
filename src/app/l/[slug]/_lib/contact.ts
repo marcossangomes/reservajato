@@ -4,8 +4,8 @@ import { copy } from "../copy";
 type AddressParts = Pick<CarWash, "addressLine" | "neighborhood" | "city" | "state">;
 
 /** wa.me link; API phones are digits with area code, no country code. */
-export function buildWhatsappUrl(ownerWhatsapp: string, text?: string): string {
-  const base = `https://wa.me/55${ownerWhatsapp}`;
+export function buildWhatsappUrl(ownerWhatsapp: string | null, text?: string): string {
+  const base = `https://wa.me/55${ownerWhatsapp ?? ""}`;
   return text ? `${base}?text=${encodeURIComponent(text)}` : base;
 }
 

@@ -1,7 +1,8 @@
 /**
  * In-memory fake of the public API, ONLY for development without the backend.
  * Enabled with NEXT_PUBLIC_USE_MOCK_API=1 (off by default).
- * Slugs: "joao" (works), "pausado" (not accepting bookings), anything else = 404.
+ * Slugs: "joao" (works), "pausado" (not accepting bookings), "abandonado" (UNCLAIMED),
+ * "pendente" (CLAIM_PENDING), anything else = 404.
  * The first booking for 10:00 answers 409 SLOT_TAKEN to exercise that flow.
  */
 import {
@@ -27,6 +28,24 @@ function pad(n: number) {
 
 export async function mockGetCarWash(slug: string): Promise<CarWashData | null> {
   await delay(200);
+  if (slug === "abandonado" || slug === "pendente") {
+    return {
+      carWash: {
+        slug,
+        name: slug === "abandonado" ? "Lava-jato Abandonado" : "Lava-jato Pendente",
+        status: slug === "abandonado" ? "UNCLAIMED" : "CLAIM_PENDING",
+        interestCount: 3,
+        ownerWhatsapp: null,
+        acceptingBookings: false,
+        addressLine: "Av. Brasil, 500",
+        neighborhood: "Centro",
+        city: "Belo Horizonte",
+        state: "MG",
+      },
+      services: [],
+      businessHours: [],
+    };
+  }
   if (slug !== "joao" && slug !== "pausado") return null;
   return {
     carWash: {

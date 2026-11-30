@@ -38,7 +38,7 @@ export function CarWashHeader({
 }) {
   const location = formatLocation(carWash);
   const hours = businessHours ?? carWash.businessHours ?? [];
-  const status = hours.length > 0 ? getOpenStatus(hours, carWash.timezone) : null;
+  const status = hours.length > 0 ? getOpenStatus(hours, "timezone" in carWash ? carWash.timezone : "America/Sao_Paulo") : null;
   return (
     <header className="border-b border-line bg-white">
       <div className="container-site flex items-center gap-3 py-4 sm:gap-4 sm:py-5">

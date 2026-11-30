@@ -1,8 +1,10 @@
+import { clientKey, consumeHit } from "@/server/rateLimit";
 import { ApiError, handle, json } from "@/server/http";
 import {
+  MAX_DIRECTORY_PAGE_SIZE,
   NEAR_ME_RADIUS_KM,
   isNearMeFallback,
-  listPublicCarWashes,
+  listPublicCarWashesPage,
   listPublicCities,
 } from "@/server/public/carWash";
 
@@ -13,8 +15,22 @@ function parseCoordinate(raw: string | null, min: number, max: number): number |
   return parsed;
 }
 
+const MAX_OFFSET = 100_000;
+
+function parsePageInt(raw: string | null, field: string, min: number, max: number): number | null {
+  if (raw === null || raw.trim() === "") return null;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Paginação inválida.", {
+      [field]: `Deve ser um inteiro entre ${min} e ${max}.`,
+    });
+  }
+  return parsed;
+}
+
 export async function GET(request: Request) {
   return handle(request, async () => {
+    await consumeHit(`directory:ip:${await clientKey(request)}`, 120, 60_000);
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("q");
     const city = searchParams.get("city");
@@ -38,12 +54,15 @@ export async function GET(request: Request) {
       throw new ApiError(400, "VALIDATION_ERROR", "Coordenadas inválidas.", fields);
     }
 
-    const [carWashes, cities] = await Promise.all([
-      listPublicCarWashes({ query, city, lat, lng }),
+    const limit = parsePageInt(searchParams.get("limit"), "limit", 1, MAX_DIRECTORY_PAGE_SIZE);
+    const offset = parsePageInt(searchParams.get("offset"), "offset", 0, MAX_OFFSET);
+
+    const [{ carWashes, nextOffset }, cities] = await Promise.all([
+      listPublicCarWashesPage({ query, city, lat, lng, limit, offset }),
       listPublicCities(),
     ]);
     const pureNearMe = lat !== null && !query?.trim() && !city?.trim();
     const nearMe = pureNearMe ? { radiusKm: NEAR_ME_RADIUS_KM, fallback: isNearMeFallback(carWashes) } : null;
-    return json({ carWashes, cities, nearMe });
+    return json({ carWashes, cities, nearMe, nextOffset });
   });
 }

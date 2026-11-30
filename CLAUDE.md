@@ -46,7 +46,7 @@ Cada agente só edita a própria pasta. Precisa mudar a de outro? Peça a ele.
 | frontend  | `src/app/` (exceto `api/`), `src/components/`, `public/` (exceto `public/brand/`) |
 | qa        | `tests/`, `e2e/`, `playwright.config.ts`                        |
 | seguranca | `docs/security/` (só relatórios; quem corrige é o dono da pasta)  |
-| devops    | `.github/`, `vercel.json`, `docs/ops/`                          |
+| devops    | `.github/`, `vercel.json`, `docs/ops/`, `README.md`             |
 | seo       | `docs/seo/` (só especificações; quem implementa é o dono da pasta) |
 | ninguém   | `tools/` (ferramentas locais do líder: monitor e chat dos agentes) |
 

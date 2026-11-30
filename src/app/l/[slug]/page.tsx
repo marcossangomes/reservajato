@@ -10,10 +10,11 @@ import { Spinner } from "@/components/booking/Spinner";
 import { CarWashHeader } from "@/components/carwash/CarWashHeader";
 import { CarWashInfo } from "@/components/carwash/InfoSections";
 import { MobileBookingBar } from "@/components/carwash/MobileBookingBar";
+import { UnclaimedProfile } from "@/components/carwash/UnclaimedProfile";
 import { PublicFooter } from "@/components/carwash/PublicFooter";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SITE_NAME, SITE_URL } from "@/app/site";
-import type { CarWashData } from "./_lib/api";
+import { isActiveCarWashData, type CarWash, type CarWashData } from "./_lib/api";
 import { buildCarWashWhatsappUrl, buildInstagramUrl, formatLocation } from "./_lib/contact";
 import { loadCarWash } from "./_lib/server";
 import { copy } from "./copy";
@@ -36,7 +37,13 @@ async function getCarWashProfile(slug: string) {
   return {
     name: carWash.name,
     place: formatLocation(carWash),
+    unclaimed: isUnclaimed(carWash.status),
   };
+}
+
+/** Car washes without an owner get a different page and stay out of search engines. */
+function isUnclaimed(status: CarWash["status"]): boolean {
+  return status === "UNCLAIMED" || status === "CLAIM_PENDING";
 }
 
 // One placeholder param so the route is prerendered; real slugs are rendered on first request.
@@ -50,9 +57,18 @@ export async function generateMetadata({
   const { slug } = await params;
   const profile = await getCarWashProfile(slug);
   if (!profile) notFound();
+  const url = `/l/${slug}`;
+  if (profile.unclaimed) {
+    const description = copy.unclaimed.description(profile.name, profile.place);
+    return {
+      title: profile.name,
+      description,
+      alternates: { canonical: url },
+      robots: { index: false, follow: false },
+    };
+  }
   const title = copy.title(profile.name);
   const description = copy.description(profile.name, profile.place);
-  const url = `/l/${slug}`;
   return {
     title,
     description,
@@ -118,7 +134,7 @@ function buildAutoWashJsonLd(data: CarWashData): Record<string, unknown> {
     name: carWash.name,
     url: `${SITE_URL}/l/${carWash.slug}`,
     description: carWash.about || copy.description(carWash.name, formatLocation(carWash)),
-    telephone: `+55${carWash.ownerWhatsapp}`,
+    ...(carWash.ownerWhatsapp ? { telephone: `+55${carWash.ownerWhatsapp}` } : {}),
     ...(carWash.instagram ? { sameAs: [buildInstagramUrl(carWash.instagram)] } : {}),
     ...(carWash.city && carWash.state
       ? {
@@ -176,6 +192,14 @@ async function CarWashContent({ slug }: { slug: string }) {
   if (!data) notFound();
 
   const { carWash } = data;
+  if (isUnclaimed(carWash.status)) {
+    return (
+      <>
+        <UnclaimedProfile carWash={carWash} />
+        <PublicFooter />
+      </>
+    );
+  }
   return (
     <>
       <JsonLd data={buildAutoWashJsonLd(data)} />
@@ -186,7 +210,7 @@ async function CarWashContent({ slug }: { slug: string }) {
           aria-label={copy.bookingCard.title}
           className="min-w-0 rounded-card border border-line bg-white p-5 shadow-raised scroll-mt-4 lg:sticky lg:top-24 lg:order-2 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
         >
-          {carWash.acceptingBookings ? (
+          {carWash.acceptingBookings && isActiveCarWashData(data) ? (
             <BookingFlow slug={slug} data={data} />
           ) : (
             <CarWashUnavailable whatsappUrl={buildCarWashWhatsappUrl(carWash)} />

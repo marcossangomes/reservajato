@@ -13,11 +13,16 @@ import { ErrorNotice, FormField, PrimaryButton, inputClass } from "./FormField";
 type Field = "carWashName" | "slug" | "email" | "password" | "ownerWhatsapp";
 type Errors = Partial<Record<Field, string>>;
 
-export function SignupForm() {
+interface SignupFormProps {
+  /** Set when the owner is activating an existing profile (US18). */
+  claim?: { claimToken: string; carWashName: string; slug: string };
+}
+
+export function SignupForm({ claim }: SignupFormProps = {}) {
   const router = useRouter();
   const [values, setValues] = useState({
-    carWashName: "",
-    slug: "",
+    carWashName: claim?.carWashName ?? "",
+    slug: claim?.slug ?? "",
     email: "",
     password: "",
     ownerWhatsapp: "",
@@ -61,6 +66,7 @@ export function SignupForm() {
         email: values.email.trim(),
         password: values.password,
         ownerWhatsapp: digitsOnly(values.ownerWhatsapp),
+        ...(claim ? { claimToken: claim.claimToken } : {}),
       });
       router.replace("/dashboard");
     } catch (err) {
@@ -88,7 +94,9 @@ export function SignupForm() {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">{ownerCopy.auth.signupTitle}</h1>
+      <h1 className="text-2xl font-bold">
+        {claim ? ownerCopy.auth.claimSignupTitle : ownerCopy.auth.signupTitle}
+      </h1>
       {formError && <ErrorNotice>{formError}</ErrorNotice>}
 
       <FormField id="signup-carWashName" label={ownerCopy.auth.carWashName} error={errors.carWashName}>
@@ -97,13 +105,15 @@ export function SignupForm() {
           type="text"
           autoComplete="organization"
           value={values.carWashName}
+          readOnly={!!claim}
           onChange={(e) => update("carWashName", e.target.value)}
           aria-invalid={!!errors.carWashName}
           aria-describedby={describe("carWashName")}
-          className={inputClass(!!errors.carWashName)}
+          className={`${inputClass(!!errors.carWashName)} ${claim ? "bg-slate-100" : ""}`}
         />
       </FormField>
 
+      {!claim && (
       <FormField
         id="signup-slug"
         label={ownerCopy.auth.slug}
@@ -126,6 +136,7 @@ export function SignupForm() {
           {ownerCopy.auth.slugPreview(values.slug)}
         </p>
       </FormField>
+      )}
 
       <FormField id="signup-email" label={ownerCopy.auth.email} error={errors.email}>
         <input
@@ -172,11 +183,11 @@ export function SignupForm() {
       </FormField>
 
       <PrimaryButton type="submit" disabled={submitting}>
-        {submitting ? ownerCopy.loading : ownerCopy.auth.signupSubmit}
+        {submitting ? ownerCopy.loading : claim ? ownerCopy.auth.claimSignupSubmit : ownerCopy.auth.signupSubmit}
       </PrimaryButton>
-      <Link href="/entrar" className="flex min-h-11 items-center justify-center font-semibold text-brand-800 underline">
+      {!claim && <Link href="/entrar" className="flex min-h-11 items-center justify-center font-semibold text-brand-800 underline">
         {ownerCopy.auth.haveAccount}
-      </Link>
+      </Link>}
     </form>
   );
 }

@@ -28,8 +28,8 @@ rodapé ou botões). Variáveis, sempre nesta ordem:
 |---|---|
 | `reservajato_reserva_recebida` | Olá, {{1}}! Recebemos seu pedido de reserva no {{2}} para {{3}}. Assim que o lava-jato confirmar, avisamos por aqui. Acompanhe, altere ou cancele em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 | `reservajato_reserva_confirmada` | Olá, {{1}}! Sua reserva no {{2}} está confirmada para {{3}}. Detalhes e cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
-| `reservajato_reserva_cancelada` | Olá, {{1}}. Infelizmente o {{2}} precisou cancelar sua reserva de {{3}}. Veja os detalhes em: {{4}} Se quiser, faça uma nova reserva pelo mesmo link do lava-jato. |
-| `reservajato_reserva_expirada` | Olá, {{1}}. Sua reserva no {{2}} para {{3}} expirou porque não foi confirmada a tempo. Veja os detalhes ou faça um novo agendamento em: {{4}} |
+| `reservajato_aviso_cancelamento` | Olá, {{1}}. Informamos que o {{2}} cancelou a sua reserva de {{3}}. Consulte os detalhes do cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
+| `reservajato_reserva_expirada` | Olá, {{1}}. Sua solicitação de reserva no {{2}} para {{3}} expirou por falta de confirmação dentro do prazo. Consulte o status em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 | `reservajato_carro_pronto` | Olá, {{1}}! Seu carro está pronto no {{2}} (reserva de {{3}}). Pode vir buscar. Detalhes em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 | `reservajato_lembrete` | Olá, {{1}}! Lembrete: sua reserva no {{2}} é hoje, {{3}}, daqui a cerca de 1 hora. Detalhes ou cancelamento em: {{4}} Para parar de receber avisos, desative no mesmo link. |
 
@@ -41,7 +41,9 @@ estão em `src/server/notifications/templates.ts`.
 | Variável | Valor |
 |---|---|
 | `WHATSAPP_PROVIDER` | `meta`. Só mude depois que os templates forem aprovados. |
-| `WHATSAPP_MESSAGE_MODE` | `template` (padrão), `text` (texto livre gratuito na janela de 24h) ou `auto` (tenta `text` e cai para `template` se a Meta retornar código `131047`). |
+| `WHATSAPP_MESSAGE_MODE` | `auto` (padrão: tenta `text` livre gratuito na janela de 24h e cai para `template` se a Meta retornar código `131047`), `template` ou `text`. |
+| `WHATSAPP_VERIFY_TOKEN` | segredo de verificação do webhook (`GET /api/webhooks/whatsapp`) configurado no painel da Meta. |
+| `WHATSAPP_APP_SECRET` | App Secret do app Meta; quando definido, valida `x-hub-signature-256` no `POST /api/webhooks/whatsapp`. |
 | `WHATSAPP_ACCESS_TOKEN` | o token permanente do passo 1.4 |
 | `WHATSAPP_PHONE_NUMBER_ID` | o ID do passo 1.3 |
 | `WHATSAPP_TEMPLATE_LANG` | `pt_BR` |
@@ -70,7 +72,7 @@ esse custo, o Reservajato ou o lava-jato (pergunta aberta na US14).
 - Usuário do sistema `reservajato-api` com acesso total à conta de mensagens. O token permanente está só na
   Vercel (`WHATSAPP_ACCESS_TOKEN`, Secret). Atenção: o acesso ao número exige atribuir o usuário do sistema à
   **conta de mensagens** (Contas do WhatsApp → Atribuir pessoas), não só ao app.
-- Os 5 templates `reservajato_*` foram criados via API (categoria Utility, pt_BR) e aguardam aprovação.
+- Os 6 templates `reservajato_*` foram criados via API (categoria Utility, pt_BR) e aguardam aprovação.
 - Vercel: `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG=pt_BR` cadastrados; `WHATSAPP_PROVIDER` segue `log`
   até: (1) templates aprovados e (2) celular cadastrado como destinatário de teste. Versão da Graph API:
   `WHATSAPP_GRAPH_VERSION` (padrão `v25.0`).

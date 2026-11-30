@@ -44,7 +44,9 @@
     ".next-backend/types/**/*.ts",
     ".next-backend/dev/types/**/*.ts",
     ".next-qa/types/**/*.ts",
-    ".next-qa/dev/types/**/*.ts"
+    ".next-qa/dev/types/**/*.ts",
+    ".next-lider/types/**/*.ts",
+    ".next-lider/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

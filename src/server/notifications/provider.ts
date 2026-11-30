@@ -43,8 +43,13 @@ type MessageMode = "template" | "text" | "auto";
 
 function getMessageMode(): MessageMode {
   const raw = process.env.WHATSAPP_MESSAGE_MODE?.trim().toLowerCase();
-  if (raw === "text" || raw === "auto") return raw;
-  return "template";
+  if (raw === "template" || raw === "text") return raw;
+  return "auto";
+}
+
+/** Normalizes Brazilian mobile numbers missing the 9th digit from WhatsApp webhooks. */
+export function normalizeBrazilWhatsAppRecipient(to: string): string {
+  return to.replace(/\D/g, "").replace(/^(55\d{2})([6-9]\d{7})$/, "$19$2");
 }
 
 class MetaHttpError extends NotificationSendError {
@@ -150,6 +155,23 @@ export const metaProvider: WhatsAppProvider = {
     }
   },
 };
+
+export async function sendWhatsAppText(to: string, body: string): Promise<SendResult> {
+  if (process.env.WHATSAPP_PROVIDER !== "meta") {
+    console.info(`[notifications] log provider: kind=WEBHOOK_REPLY to=***${to.slice(-4)}`);
+    return { providerMessageId: `log-${randomUUID()}` };
+  }
+  const token = process.env.WHATSAPP_ACCESS_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!token || !phoneNumberId) throw new NotificationSendError("meta provider not configured");
+
+  return sendMetaPayload(token, phoneNumberId, {
+    messaging_product: "whatsapp",
+    to: normalizeBrazilWhatsAppRecipient(to),
+    type: "text",
+    text: { preview_url: false, body },
+  });
+}
 
 export function getProvider(): WhatsAppProvider {
   return process.env.WHATSAPP_PROVIDER === "meta" ? metaProvider : logProvider;

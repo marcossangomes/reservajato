@@ -4,7 +4,7 @@ import type { NotificationKind } from "@prisma/client";
 export const TEMPLATE_NAMES: Record<NotificationKind, string> = {
   BOOKING_RECEIVED: "reservajato_reserva_recebida",
   BOOKING_CONFIRMED: "reservajato_reserva_confirmada",
-  BOOKING_CANCELLED_BY_OWNER: "reservajato_reserva_cancelada",
+  BOOKING_CANCELLED_BY_OWNER: "reservajato_aviso_cancelamento",
   BOOKING_EXPIRED: "reservajato_reserva_expirada",
   CAR_READY: "reservajato_carro_pronto",
   REMINDER: "reservajato_lembrete",
@@ -41,9 +41,9 @@ export function formatNotificationText(kind: NotificationKind, vars: TemplateVar
     case "BOOKING_CONFIRMED":
       return `Olá, ${customerFirstName}! Sua reserva no ${carWashName} está confirmada para ${when}. Detalhes e cancelamento em: ${link} Para parar de receber avisos, desative no mesmo link.`;
     case "BOOKING_CANCELLED_BY_OWNER":
-      return `Olá, ${customerFirstName}. Infelizmente o ${carWashName} precisou cancelar sua reserva de ${when}. Veja os detalhes em: ${link} Se quiser, faça uma nova reserva pelo mesmo link do lava-jato.`;
+      return `Olá, ${customerFirstName}. Informamos que o ${carWashName} cancelou a sua reserva de ${when}. Consulte os detalhes do cancelamento em: ${link} Para parar de receber avisos, desative no mesmo link.`;
     case "BOOKING_EXPIRED":
-      return `Olá, ${customerFirstName}. Sua reserva no ${carWashName} para ${when} expirou porque não foi confirmada a tempo. Veja os detalhes ou faça um novo agendamento em: ${link}`;
+      return `Olá, ${customerFirstName}. Sua solicitação de reserva no ${carWashName} para ${when} expirou por falta de confirmação dentro do prazo. Consulte o status em: ${link} Para parar de receber avisos, desative no mesmo link.`;
     case "CAR_READY":
       return `Olá, ${customerFirstName}! Seu carro está pronto no ${carWashName} (reserva de ${when}). Pode vir buscar. Detalhes em: ${link} Para parar de receber avisos, desative no mesmo link.`;
     case "REMINDER":
