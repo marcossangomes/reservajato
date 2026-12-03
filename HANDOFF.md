@@ -1,7 +1,25 @@
-# Passagem de contexto — Reservajato (28/11/2026)
+# Passagem de contexto — Reservajato (atualizado 03/12/2026)
 
 Leia primeiro: `CLAUDE.md` (regras do time, donos de pasta, ciclo, idioma). Este arquivo resume o estado
 atual e o que falta. Escreva em português com o usuário; código em inglês.
+
+## Atualização 03/12/2026 (commit `9c407c2`, ainda sem push)
+- Entregue e aprovado pela QA: **US19** (mapa Lista|Mapa na busca), **US18.17-19** (contato oficial
+  compartilhado → suporte), **US20** (aviso WhatsApp ao dono), correções de segurança **R13**
+  (ArcGIS removido; Nominatim só com `geocode=1` no envio da busca, 1 req/s global), testes sem
+  dependência de data e trava (advisory lock) no `reservajato_test` compartilhada por vitest e e2e.
+- **Meta:** 6 modelos antigos aprovados (`reservajato_reserva_expirada` recategorizado como Marketing →
+  reescrever); `reservajato_dono_nova_reserva` e `reservajato_dono_cancelamento` em análise;
+  `reservajato_codigo_verificacao` (Autenticação) recusado na conta de teste → só com número real.
+- **Com o usuário:** `git push`; login na Vercel (redirect apex 307→308); cadastrar o celular como
+  destinatário de teste na Meta antes de `WHATSAPP_PROVIDER=meta`; GoDaddy (DNS + caixa suporte@);
+  apagar `src/components/site/CarWashMiniMap.tsx` (sem uso; exclusão bloqueada para agentes).
+- Banco local de dev tem 1.800 perfis de BH geocodificados pelo ArcGIS (dados de teste locais; o script
+  agora usa Nominatim). Em produção nada foi geocodificado.
+- Se o `#geral` aparecer vazio: linha com bytes nulos em `.team/channels/geral.jsonl` (limpar com `tr -d '\000'`).
+- Navegador de automação desta sessão: Chromium com perfil em
+  `/tmp/claude-1000/-home-marcos-Workspace-lavajato-team-agent/783d7ffd-529b-4193-991f-7837067af58f/scratchpad/browser-profile`,
+  porta 9222, logado só na Meta. O perfil antigo (seção abaixo) não existe mais.
 
 ## Produto
 Reservajato (antes "Lavajato.app"): **plataforma de dois lados** que conecta motoristas a lava-jatos.
