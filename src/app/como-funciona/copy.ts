@@ -56,7 +56,7 @@ export const howItWorksCopy = {
         routeBadge: "GET /api/public/car-washes",
         title: "1. Descoberta e busca por proximidade no raio de 30 km (/)",
         description:
-          "O motorista encontra lava-jatos prontos para reservar por nome, endereço, serviço ou distância real via GPS (“Perto de mim”), com limite de 30 km e fallback inteligente.",
+          "O motorista encontra lava-jatos por nome, bairro, serviço ou distância real via GPS, com limite de 30 km e fallback inteligente.",
         driverView:
           "Digita endereço ou toca em “Perto de mim” e vê cartões ordenados pela distância real (a 1,4 km, a 3,8 km), menor preço e selo “Aberto agora”, sem criar conta.",
         carWashView:

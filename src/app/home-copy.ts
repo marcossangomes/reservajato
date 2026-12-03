@@ -42,11 +42,11 @@ export const homeCopy = {
     cityTitle: (city: string) => `Lava-jatos em ${city}`,
     filteredCityTitle: (query: string, city: string) => `Resultados para “${query}” em ${city}`,
     nearYouTitle: "Lava-jatos perto de você",
-    nearMeFallback: "Nenhum lava-jato no Reservajato a até 30 km de você ainda. Estes são os mais próximos.",
+    nearMeFallback: "Nenhum lava-jato no Reservajato a até 5 km de você ainda. Estes são os mais próximos.",
     nearYouFilteredTitle: (query: string) => `Resultados para “${query}” perto de você`,
     nearYouCityTitle: (city: string) => `Lava-jatos em ${city} perto de você`,
     nearYouFilteredCityTitle: (query: string, city: string) => `Resultados para “${query}” em ${city} perto de você`,
-    count: (n: number) => (n === 1 ? "1 lava-jato pronto para reservar" : `${n} lava-jatos prontos para reservar`),
+    count: (n: number) => (n === 1 ? "1 lava-jato encontrado" : `${n} lava-jatos encontrados`),
     clearFilters: "Limpar filtros",
     searchAllCities: "Buscar em todas as cidades",
     fromPrice: (price: string) => `A partir de ${price}`,
@@ -62,17 +62,51 @@ export const homeCopy = {
     emptyTitle: "Nenhum lava-jato encontrado ainda",
     emptySearch: (query: string, city: string) => {
       if (query && city) {
-        return `Não encontramos lava-jatos prontos para reservar com “${query}” em ${city}. Tente outro filtro ou limpe a busca.`;
+        return `Não encontramos lava-jatos com “${query}” em ${city}. Tente outro filtro ou limpe a busca.`;
       }
       if (city) {
-        return `Não encontramos lava-jatos prontos para reservar em ${city}. Tente outra cidade ou limpe os filtros.`;
+        return `Não encontramos lava-jatos em ${city}. Tente outra cidade ou limpe os filtros.`;
       }
-      return `Não encontramos lava-jatos prontos para reservar com “${query}”. Tente outro bairro, cidade ou serviço.`;
+      return `Não encontramos lava-jatos com “${query}”. Tente outro bairro, cidade ou serviço.`;
     },
     emptyDefault:
       "Ainda não há lava-jatos publicados nesta lista. Se você tem um lava-jato, cadastre seu negócio grátis.",
     emptyPartnerCta: "Cadastrar meu lava-jato",
     loading: "Buscando lava-jatos…",
+    viewToggleLabel: "Modo de visualização",
+    viewList: "Lista",
+    viewMap: "Mapa",
+    map: {
+      announceMap: "Mostrando mapa",
+      announceList: "Mostrando lista",
+      loading: "Carregando mapa...",
+      errorTitle: "Não foi possível carregar o mapa.",
+      errorText: "Confira sua conexão ou use a lista.",
+      retry: "Tentar de novo",
+      seeList: "Ver lista",
+      youAreHere: "Você está aqui",
+      mapLabel: "Mapa dos lava-jatos",
+      distanceMeters: (meters: number) => `${meters} m de você`,
+      distanceKm: (formattedKm: string) => `${formattedKm} km de você`,
+      fromPrice: "A partir de",
+      acceptsBookings: "aceita reservas online",
+      noBookings: "ainda não aceita reservas online",
+      unclaimedBadge: "Ainda não aceita reservas online",
+      bookCta: "Ver horários livres",
+      profileCta: "Ver perfil",
+      closeCard: "Fechar",
+      clusterLabel: (count: number) => `${count.toLocaleString("pt-BR")} lava-jatos nesta área. Toque para aproximar.`,
+      missingCoordsTitle: "Alguns lava-jatos ainda não estão no mapa.",
+      missingCoordsAction: (count: number) => `${count.toLocaleString("pt-BR")} só na lista`,
+      emptyTitle: "Nenhum lava-jato encontrado",
+      emptyText: "Tente outro bairro, serviço ou cidade.",
+      clearFilters: "Limpar filtros",
+      noCoordsTitle: "Estes lava-jatos ainda não estão no mapa.",
+      noCoordsText: (count: number) =>
+        count === 1 ? "1 resultado está só na lista." : `${count.toLocaleString("pt-BR")} resultados estão só na lista.`,
+      attributionLink: "OpenStreetMap",
+      searchPlaceholder: "Bairro, serviço ou nome",
+    },
   },
   how: {
     title: "Como funciona para o motorista",

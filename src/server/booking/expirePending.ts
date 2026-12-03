@@ -26,7 +26,7 @@ export async function expirePendingBookings(now: Date, carWashId?: string): Prom
       },
     });
     for (const row of rows) {
-      await enqueueNotification(tx, row.id, "BOOKING_EXPIRED");
+      await enqueueNotification(tx, row.id, "BOOKING_EXPIRED", now);
     }
     return rows;
   });

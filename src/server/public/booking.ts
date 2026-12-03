@@ -5,6 +5,7 @@ import { db } from "@/server/db";
 import { ApiError, parse } from "@/server/http";
 import { verifyManageToken } from "@/server/booking/manageToken";
 import { expirePendingBookings } from "@/server/booking/expirePending";
+import { scheduleOwnerBookingAlert } from "@/server/notifications/ownerAlert";
 import { skipPendingNotifications } from "@/server/notifications/outbox";
 import { consumeHit } from "@/server/rateLimit";
 
@@ -103,6 +104,7 @@ export async function cancelPublicBooking(token: string, ipKey: string, now = ne
       "Não é mais possível cancelar pela internet (menos de 2 horas para o horário). Fale com o lava-jato.",
     );
   }
+  scheduleOwnerBookingAlert(fresh.id, "CUSTOMER_CANCELLED");
   return { booking: serialize(fresh, now) };
 }
 

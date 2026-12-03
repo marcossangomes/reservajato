@@ -62,6 +62,28 @@ export function maskDestination(channel: VerificationChannel, destination: strin
 const isPhone = (value: string | null): value is string => !!value && /^\d{10,11}$/.test(value);
 const isEmail = (value: string | null): value is string => !!value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
+const noOfficialContact = () =>
+  new ApiError(422, "NO_OFFICIAL_CONTACT", "Não temos um contato oficial para este CNPJ. Fale com o suporte.");
+
+/**
+ * True when another non-REMOVED profile has the same official phone (digits only) or e-mail (trimmed, lowercase).
+ * Uses the expression indexes `car_wash_official_phone_norm_idx` / `car_wash_official_email_norm_idx`.
+ */
+async function hasSharedContact(carWashId: string, phone: string | null, email: string | null): Promise<boolean> {
+  const normalizedPhone = phone?.replace(/\D/g, "") || null;
+  const normalizedEmail = email?.trim().toLowerCase() || null;
+  if (!normalizedPhone && !normalizedEmail) return false;
+  const rows = await db.$queryRaw<{ one: number }[]>(Prisma.sql`
+    SELECT 1 AS one FROM "car_wash" cw
+    WHERE cw.id <> ${carWashId} AND cw.status <> 'REMOVED'::"car_wash_status"
+      AND (
+        ${normalizedPhone}::text IS NOT NULL AND regexp_replace(cw.official_phone, '\\D', '', 'g') = ${normalizedPhone}::text
+        OR ${normalizedEmail}::text IS NOT NULL AND lower(btrim(cw.official_email)) = ${normalizedEmail}::text
+      )
+    LIMIT 1`);
+  return rows.length > 0;
+}
+
 export interface StartedClaim {
   claimId: string;
   channel: VerificationChannel;
@@ -100,7 +122,13 @@ async function startClaim(slug: string, rawCnpj: string, kind: ClaimKind, ipKey:
     channel = "EMAIL";
     destination = carWash.officialEmail;
   } else {
-    throw new ApiError(422, "NO_OFFICIAL_CONTACT", "Não temos um contato oficial para este CNPJ. Fale com o suporte.");
+    throw noOfficialContact();
+  }
+  // A contact shared with another profile (chain, accountant) cannot prove ownership of this one.
+  // Only CLAIM is blocked; REMOVAL keeps working by code. Same answer as "no contact": nothing is revealed.
+  if (kind === "CLAIM" && (await hasSharedContact(carWash.id, carWash.officialPhone, carWash.officialEmail))) {
+    logSecurity("claim_blocked", { reason: "shared_contact", carWashId: carWash.id });
+    throw noOfficialContact();
   }
 
   const now = new Date();

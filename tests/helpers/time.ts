@@ -147,3 +147,17 @@ export function timeRange(from: string, to: string, stepMinutes: number): string
   }
   return result;
 }
+
+/**
+ * Local "YYYY-MM-DD" of the first `weekday` (0 = Sunday) at least `minDaysAhead` days after the
+ * real current date in `timeZone`.
+ *
+ * API suites that dispatch notifications must freeze "now" on such a date: some columns (e.g.
+ * notification.send_after) default to the database clock, which fake timers cannot freeze, so a
+ * frozen "now" behind the real clock makes freshly queued rows look like they are in the future.
+ * Call it at module load, before any fake timers are installed.
+ */
+export function upcomingWeekday(weekday: number, minDaysAhead: number, timeZone: string = SAO_PAULO): string {
+  const earliest = addDays(toLocalDate(new Date(), timeZone), minDaysAhead);
+  return addDays(earliest, (weekday - weekdayOf(earliest) + 7) % 7);
+}

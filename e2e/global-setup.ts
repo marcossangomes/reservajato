@@ -30,12 +30,17 @@ function addMinutesIso(iso: string, minutes: number): Date {
   return new Date(new Date(iso).getTime() + minutes * 60_000);
 }
 
-export default async function globalSetup(): Promise<void> {
+export default async function globalSetup(): Promise<() => Promise<void>> {
   process.env.DATABASE_URL = E2E_DATABASE_URL;
   // Imported after DATABASE_URL is set, so the PrismaClient points to reservajato_test.
-  const { db, resetDatabase } = await import("../tests/api/helpers/testDatabase");
+  const { acquireTestDatabaseLock, db, releaseTestDatabaseLock, resetDatabase } = await import(
+    "../tests/api/helpers/testDatabase"
+  );
   const { hashPassword } = await import("../src/server/auth/password");
 
+  // Same advisory lock as the Vitest API suites: wait for any other run on reservajato_test, then hold
+  // it until the whole E2E run ends (teardown below), so nobody wipes the database under the specs.
+  await acquireTestDatabaseLock();
   try {
     await resetDatabase();
     const days = scenarioDays();
@@ -203,7 +208,11 @@ export default async function globalSetup(): Promise<void> {
     await db.carWash.create({
       data: { slug: NOT_READY_SLUG, name: "Lava-jato Novo E2E", timezone: TIME_ZONE, ownerWhatsapp: "11999990001" },
     });
+  } catch (error) {
+    await releaseTestDatabaseLock();
+    throw error;
   } finally {
     await db.$disconnect();
   }
+  return releaseTestDatabaseLock;
 }

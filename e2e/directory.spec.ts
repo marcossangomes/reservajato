@@ -162,7 +162,7 @@ test.describe("US15 and US17 marketplace home and partner landing", () => {
     // Location was already allowed, so the page uses it on load (no click needed).
     await page.goto("/");
 
-    await expect(page.getByText(/Nenhum lava-jato no Reservajato a até 30 km de você ainda/)).toBeVisible();
+    await expect(page.getByText(/Nenhum lava-jato no Reservajato a até 5 km de você ainda/)).toBeVisible();
     const cards = page.locator("section[aria-labelledby='directory-heading'] article");
     await expect(cards.first()).toContainText(/a \d{1,3}(\.\d{3})*,\d+ km/);
     await expect(cards.filter({ hasText: SECOND_CITY_CAR_WASH_NAME }).getByRole("link", { name: SECOND_CITY_CAR_WASH_NAME })).toHaveAttribute(

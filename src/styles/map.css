@@ -1,0 +1,204 @@
+/*
+ * Reservajato map skin (Leaflet + OpenStreetMap). Owner: design.
+ * Spec: docs/design/map-view.md (US19).
+ *
+ * Import ONLY from the lazily loaded map component, right after Leaflet's CSS:
+ *   import "leaflet/dist/leaflet.css";
+ *   import "@/styles/map.css";
+ * so the list view of "/" never downloads it.
+ *
+ * Colors read the brand tokens from theme.css; hex fallbacks are there because
+ * Tailwind v4 only emits theme variables that some utility uses.
+ */
+
+/* Container: keep Leaflet's internal z-index (200-1000) inside the map box. */
+.rj-map {
+  isolation: isolate;
+  position: relative;
+  background: #f2efe9; /* OSM land color, shown while tiles load */
+  font-family: var(--font-sans);
+}
+
+.rj-map .leaflet-container {
+  height: 100%;
+  width: 100%;
+  background: #f2efe9;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+}
+
+.rj-map .leaflet-container a {
+  color: var(--color-brand-700, #134ec1);
+}
+
+/* ---------------------------------------------------------------------------
+ * Pins (L.divIcon, className "rj-pin"). Hit area is the 44x44 icon box;
+ * the pin image sits bottom-centered, tip on the anchor point [22, 44].
+ * ------------------------------------------------------------------------- */
+.rj-pin {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.rj-pin img {
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1.5px rgb(15 23 42 / 0.3));
+}
+
+.rj-pin:focus-visible {
+  outline: 3px solid var(--color-brand-600, #1a5fe5);
+  outline-offset: 2px;
+  border-radius: var(--radius-control, 0.625rem);
+}
+
+/* The selected pin is larger than its box on purpose; keep it on top. */
+.rj-pin--selected {
+  z-index: 1000 !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * "Você está aqui" (L.divIcon, className "rj-me", iconSize [44, 44], not interactive).
+ * ------------------------------------------------------------------------- */
+.rj-me {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.rj-me::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 9999px;
+  background: rgb(26 95 229 / 0.16);
+  border: 1px solid rgb(26 95 229 / 0.35);
+}
+
+.rj-me::after {
+  content: "";
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--color-brand-600, #1a5fe5);
+  border: 3px solid #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.35);
+}
+
+/* ---------------------------------------------------------------------------
+ * Clusters (leaflet.markercluster iconCreateFunction -> L.divIcon with
+ * className "rj-cluster rj-cluster--sm|md|lg" and, when the group has no
+ * ACTIVE car wash, "rj-cluster--unclaimed").
+ * ------------------------------------------------------------------------- */
+.rj-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #fff;
+  border: 3px solid var(--color-brand-600, #1a5fe5);
+  color: var(--color-brand-800, #123f99);
+  font-weight: 800;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.25);
+  cursor: pointer;
+}
+
+.rj-cluster--sm { width: 44px; height: 44px; }
+.rj-cluster--md { width: 52px; height: 52px; font-size: 0.9375rem; }
+.rj-cluster--lg { width: 60px; height: 60px; font-size: 1rem; }
+
+.rj-cluster--unclaimed {
+  border-color: var(--color-subtle, #64748b);
+  color: var(--color-ink, #0f172a);
+}
+
+.rj-cluster:focus-visible {
+  outline: 3px solid var(--color-brand-600, #1a5fe5);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Controls: 44px zoom buttons, readable attribution.
+ * ------------------------------------------------------------------------- */
+.rj-map .leaflet-bar {
+  border: 1px solid var(--color-line, #e2e8f0);
+  border-radius: var(--radius-control, 0.625rem);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.12);
+  overflow: hidden;
+}
+
+.rj-map .leaflet-bar a,
+.rj-map .leaflet-touch .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 1.25rem;
+  color: var(--color-ink, #0f172a);
+  background: #fff;
+  border-bottom-color: var(--color-line, #e2e8f0);
+}
+
+.rj-map .leaflet-bar a:hover {
+  background: var(--color-brand-50, #f1f7ff);
+  color: var(--color-brand-800, #123f99);
+}
+
+.rj-map .leaflet-control-attribution {
+  background: #fff;
+  color: var(--color-muted, #475569);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  padding: 2px 8px;
+  border-top-left-radius: 6px;
+}
+
+.rj-map .leaflet-control-attribution a {
+  color: var(--color-brand-700, #134ec1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Desktop popup (>= 640px). Content markup is the shared pin card.
+ * ------------------------------------------------------------------------- */
+.rj-map .leaflet-popup-content-wrapper {
+  border-radius: var(--radius-card, 1rem);
+  border: 1px solid var(--color-line, #e2e8f0);
+  box-shadow: var(--shadow-raised, 0 12px 32px -12px rgb(15 23 42 / 0.18));
+  padding: 0;
+}
+
+.rj-map .leaflet-popup-content {
+  margin: 0;
+  width: 300px !important;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-ink, #0f172a);
+}
+
+.rj-map .leaflet-popup-tip {
+  box-shadow: none;
+  border: 1px solid var(--color-line, #e2e8f0);
+}
+
+/* Leaflet's default close "x" is 24px; the card renders its own 44px button. */
+.rj-map .leaflet-popup-close-button {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rj-map .leaflet-zoom-anim .leaflet-zoom-animated,
+  .rj-map .leaflet-fade-anim .leaflet-popup {
+    transition: none !important;
+  }
+}

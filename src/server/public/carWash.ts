@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { normalizeSearchText } from "@/lib/text";
 import { ApiError } from "@/server/http";
 import { db } from "@/server/db";
+import { consumeHit } from "@/server/rateLimit";
 
 export async function findCarWashBySlug(slug: string) {
   const carWash = await db.carWash.findFirst({ where: { slug, status: "ACTIVE" } });
@@ -24,6 +25,9 @@ export interface PublicCarWashSummary {
   state: string | null;
   about: string | null;
   distanceKm: number | null;
+  /** Rounded to 5 decimals; null when the profile has no coordinates (never 0). */
+  latitude: number | null;
+  longitude: number | null;
   /** `ACTIVE` car washes accept bookings; `UNCLAIMED` ones are consultation-only listings. */
   status: "ACTIVE" | "UNCLAIMED";
   /** Null for `UNCLAIMED` listings (no services/prices). */
@@ -52,6 +56,10 @@ export interface ListPublicCarWashesOptions {
   limit?: number | null;
   /** Number of results to skip (offset pagination). */
   offset?: number | null;
+  /** Hashed client key for the geocoding rate limit; without it the address fallback is skipped. */
+  geocodeClientKey?: string | null;
+  /** Explicit opt-in (`geocode=1`): only for submitted searches, never per keystroke. */
+  geocode?: boolean;
 }
 
 export interface PublicCarWashPage {
@@ -89,7 +97,7 @@ function isValidCoordinates(lat: number | null | undefined, lng: number | null |
 }
 
 /** "Near me" radius: only car washes up to this distance are listed when the customer shares location. */
-export const NEAR_ME_RADIUS_KM = 30;
+export const NEAR_ME_RADIUS_KM = 5;
 /** When no car wash is inside the radius, list this many of the closest ones instead. */
 export const NEAR_ME_FALLBACK_COUNT = 5;
 
@@ -98,9 +106,94 @@ export function isNearMeFallback(carWashes: { distanceKm: number | null }[]): bo
   return carWashes.length > 0 && carWashes.every((item) => item.distanceKm !== null && item.distanceKm > NEAR_ME_RADIUS_KM);
 }
 
+const STREET_ABBREVIATIONS: Record<string, string[]> = {
+  r: ["rua"],
+  av: ["avenida"],
+  al: ["alameda"],
+  pc: ["praca"],
+  pca: ["praca"],
+  rod: ["rodovia"],
+  tv: ["travessa"],
+  bh: ["belo", "horizonte"],
+};
+
+function tokenizeSearchQuery(query: string): string[] {
+  const rawTokens = normalizeSearchText(query)
+    .replace(/[.,\-/()]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const expanded: string[] = [];
+  for (const token of rawTokens) {
+    const replacement = STREET_ABBREVIATIONS[token];
+    if (replacement) expanded.push(...replacement);
+    else expanded.push(token);
+  }
+  return expanded.slice(0, MAX_SEARCH_TOKENS);
+}
+
+const ADDRESS_HINT_RE = /\d|\b(r|rua|av|avenida|al|alameda|pc|pca|praca|rod|rodovia|tv|travessa|estrada)\b/i;
+const GEOCODE_USER_AGENT = "Reservajato-geocoder/1.0";
+const GEOCODE_TIMEOUT_MS = 1500;
+const GEOCODE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const GEOCODE_CACHE_MAX_ENTRIES = 500;
+const GEOCODE_MAX_PER_IP_PER_MINUTE = 20;
+/** Global (per process) Nominatim pacing: at most 1 request per second; when busy, skip geocoding. */
+let lastGeocodeRequestAt = 0;
+const geocodeCache = new Map<string, { value: { lat: number; lng: number } | null; expiresAt: number }>();
+
+/**
+ * Best-effort Nominatim (OpenStreetMap, ODbL) fallback when a user searches an address that has no
+ * exact car-wash text match. Only runs when a rate-limit client key is given (public API route);
+ * limit exceeded, timeout or any failure just means "no geocoding". Disabled in tests (offline).
+ */
+async function geocodeAddressQuery(
+  query: string,
+  city: string | null | undefined,
+  clientKey: string | null | undefined,
+): Promise<{ lat: number; lng: number } | null> {
+  if (process.env.NODE_ENV === "test" || process.env.VITEST) return null;
+  if (!clientKey) return null;
+  if (!ADDRESS_HINT_RE.test(normalizeSearchText(query))) return null;
+  const fullQuery = [query, city, "Brasil"].filter(Boolean).join(", ");
+  const cacheKey = normalizeSearchText(fullQuery);
+  const now = Date.now();
+  const cached = geocodeCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) return cached.value;
+  try {
+    await consumeHit(`geocode:ip:${clientKey}`, GEOCODE_MAX_PER_IP_PER_MINUTE, 60_000);
+    // OSMF policy: max 1 req/s overall. No queueing: when busy, just continue without geocoding.
+    if (Date.now() - lastGeocodeRequestAt < 1000) return null;
+    lastGeocodeRequestAt = Date.now();
+    const params = new URLSearchParams({ q: fullQuery, format: "jsonv2", countrycodes: "br", limit: "1" });
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+      headers: { "User-Agent": GEOCODE_USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { lat?: string; lon?: string }[];
+    const hit = Array.isArray(data) ? data[0] : undefined;
+    const lat = Number(hit?.lat);
+    const lng = Number(hit?.lon);
+    const value = hit && isValidCoordinates(lat, lng) && lat >= -34 && lat <= 6 && lng >= -74 && lng <= -34 ? { lat, lng } : null;
+    if (geocodeCache.size >= GEOCODE_CACHE_MAX_ENTRIES) {
+      const oldest = geocodeCache.keys().next().value;
+      if (oldest !== undefined) geocodeCache.delete(oldest);
+    }
+    geocodeCache.set(cacheKey, { value, expiresAt: now + GEOCODE_CACHE_TTL_MS });
+    return value;
+  } catch {
+    return null;
+  }
+}
+
 /** Escapes LIKE wildcards so user input is matched literally. */
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/** Rounds a coordinate to 5 decimals (about 1 m); null stays null. */
+function roundCoordinate(value: number | null): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.round(value * 1e5) / 1e5 : null;
 }
 
 interface DirectoryRow {
@@ -113,6 +206,8 @@ interface DirectoryRow {
   state: string | null;
   about: string | null;
   status: "ACTIVE" | "UNCLAIMED";
+  latitude: number | null;
+  longitude: number | null;
   distance_km: number | null;
 }
 
@@ -149,9 +244,7 @@ export async function listPublicCarWashesPage(
   const lng = hasUserCoords ? (opts.lng as number) : null;
   const query = opts.query?.trim().slice(0, MAX_SEARCH_LENGTH) ?? "";
   const cityKey = opts.city?.trim() ? normalizeSearchText(opts.city.trim().slice(0, MAX_SEARCH_LENGTH)) : "";
-  const tokens = query
-    ? normalizeSearchText(query).split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_TOKENS)
-    : [];
+  const tokens = query ? tokenizeSearchQuery(query) : [];
   const limit = Math.min(
     MAX_DIRECTORY_PAGE_SIZE,
     Math.max(1, Math.floor(Number.isFinite(opts.limit) ? (opts.limit as number) : DEFAULT_DIRECTORY_PAGE_SIZE)),
@@ -217,7 +310,7 @@ export async function listPublicCarWashesPage(
     const [, rows] = await db.$transaction([
       db.$executeRaw`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(TYPO_SIMILARITY_THRESHOLD)}, true)`,
       db.$queryRaw<DirectoryRow[]>(Prisma.sql`
-        SELECT cw.id, cw.slug, cw.name, cw.address_line, cw.neighborhood, cw.city, cw.state, cw.about, cw.status::text AS status,
+        SELECT cw.id, cw.slug, cw.name, cw.address_line, cw.neighborhood, cw.city, cw.state, cw.about, cw.latitude, cw.longitude, cw.status::text AS status,
                ${distanceSql} AS distance_km, (${relevanceSql(fuzzy)})::float8 AS relevance
         FROM ${fromSql}
         WHERE ${whereSql}
@@ -255,6 +348,32 @@ export async function listPublicCarWashesPage(
     }
     rows = await runPage([], limit + 1, offset, false, fuzzy);
     hasMore = rows.length > limit;
+
+    // If an address-like query (2+ tokens) had no text match and no user GPS was passed,
+    // geocode the typed address and return nearby car washes within NEAR_ME_RADIUS_KM.
+    if (rows.length === 0 && offset === 0 && !hasUserCoords && tokens.length >= 2) {
+      const addressCoords = await geocodeAddressQuery(query, opts.city, opts.geocode ? opts.geocodeClientKey : null);
+      if (addressCoords) {
+        const addrDistanceSql = Prisma.sql`CASE WHEN cw.latitude IS NULL OR cw.longitude IS NULL THEN NULL ELSE
+          2 * ${EARTH_RADIUS_KM}::float8 * asin(least(1, sqrt(
+            power(sin(radians(cw.latitude - ${addressCoords.lat}::float8) / 2), 2) +
+            cos(radians(${addressCoords.lat}::float8)) * cos(radians(cw.latitude)) * power(sin(radians(cw.longitude - ${addressCoords.lng}::float8) / 2), 2)
+          ))) END`;
+        const withCoords = Prisma.sql`cw.latitude IS NOT NULL AND cw.longitude IS NOT NULL`;
+        const box = Prisma.sql`earth_box(ll_to_earth(${addressCoords.lat}::float8, ${addressCoords.lng}::float8), ${NEAR_ME_RADIUS_KM * 1100}::float8) @> ll_to_earth(cw.latitude, cw.longitude)`;
+        const nearWhere = Prisma.join([...baseWhere, withCoords, box], " AND ");
+        const nearRows = await db.$queryRaw<DirectoryRow[]>(Prisma.sql`
+          SELECT cw.id, cw.slug, cw.name, cw.address_line, cw.neighborhood, cw.city, cw.state, cw.about, cw.latitude, cw.longitude, cw.status::text AS status,
+                 ${addrDistanceSql} AS distance_km, 0::float8 AS relevance
+          FROM "car_wash" cw
+          WHERE ${nearWhere}
+          ORDER BY (cw.status <> 'ACTIVE'::"car_wash_status"), distance_km ASC NULLS LAST, cw.name_key, cw.id
+          LIMIT ${(limit + 1)}::int`);
+        const inRadius = nearRows.filter((row) => row.distance_km !== null && row.distance_km <= NEAR_ME_RADIUS_KM);
+        rows = inRadius.length > 0 ? inRadius : [];
+        hasMore = rows.length > limit;
+      }
+    }
   }
   const pageRows = rows.slice(0, limit);
 
@@ -283,6 +402,8 @@ export async function listPublicCarWashesPage(
       state: row.state,
       about: row.about,
       distanceKm: row.distance_km !== null ? Math.round(row.distance_km * 10) / 10 : null,
+      latitude: roundCoordinate(row.latitude),
+      longitude: roundCoordinate(row.longitude),
       status: row.status,
       minPriceCents: row.status === "UNCLAIMED" ? null : (list[0]?.priceCents ?? 0),
       serviceCount: row.status === "UNCLAIMED" ? 0 : list.length,

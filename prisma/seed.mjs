@@ -3,6 +3,7 @@
 // TypeScript support; the hash format must match src/server/auth/password.ts.
 import { randomBytes, scrypt } from "node:crypto";
 import { promisify } from "node:util";
+import { assertSafeDatabase } from "./scripts/dbGuard.mjs";
 import { PrismaClient } from "@prisma/client";
 
 const scryptAsync = promisify(scrypt);
@@ -241,6 +242,7 @@ async function seedCarWash(entry) {
 }
 
 async function main() {
+  assertSafeDatabase(process.argv.includes("--allow-remote"), "seed");
   for (const entry of carWashes) {
     await seedCarWash(entry);
   }

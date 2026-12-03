@@ -198,3 +198,32 @@ Validado por `@seo` em build próprio (`NEXT_DIST_DIR=.next-seo`, porta `3600`):
 7. `GET /entrar` e `/cadastro` → `<meta name="robots" content="noindex, nofollow"/>` (e `/dashboard/layout.tsx` com `robots: { index: false, follow: false }`). **OK.**
 8. `GET /privacidade` e `/termos` → `canonical` e `og:*` específicos. **OK.**
 9. `GET /como-funciona` → HTTP 200, `<h1>` único, `canonical` `https://www.reservajato.com.br/como-funciona`, `og:*` e `twitter:*` completos, presente no `/sitemap.xml` (`priority: 0.7`, `changeFrequency: "monthly"`) e com links internos em `SiteHeader`, `MobileMenu` e `SiteFooter`. **OK.**
+
+---
+
+## 6. Revisão SEO da US19 — mapa na busca (2026-12-02, tarefa #31)
+
+Revisão de `page.tsx`, `CarWashDirectorySearch.tsx`, `DirectoryMapLoader.tsx`, `CarWashDirectoryMap.tsx`, `MapPinCard.tsx` e `legal-copy.ts` (código não commitado), com build próprio (`NEXT_DIST_DIR=.next-seo`, porta 3104, encerrada ao final).
+
+**Resultado: APROVADO, sem correções obrigatórias.**
+
+| Item | Evidência | Status |
+|---|---|---|
+| `/` sem parâmetros indexável | `canonical` `https://www.reservajato.com.br`, sem `meta robots`, 48 links `<a href="/l/...">` no HTML | OK |
+| `/?view=map` | `noindex, follow` + canonical `/` | OK |
+| `/?view=map&q=lavagem&city=Belo Horizonte` | `noindex, follow` + canonical `/` | OK |
+| `/?city=Belo Horizonte` | `noindex, follow` + canonical `/` (comportamento anterior preservado) | OK |
+| Sem duplicação de conteúdo | A visão Mapa não renderiza a lista no HTML (0 links `/l/` no SSR de `?view=map`); a lista continua sendo o conteúdo canônico. Variações ficam `noindex` e apontam o canonical para `/` | OK |
+| Links dos cartões | `MapPinCard` usa `next/link` (`<a href="/l/<slug>">`); `ACTIVE` "Ver horários livres", não `ACTIVE` "Ver perfil". Os mesmos links já existem na lista rastreável | OK |
+| UNCLAIMED | `/l/<slug>` de perfil não reivindicado segue `robots: { index: false, follow: false }` (`src/app/l/[slug]/page.tsx`); sitemap usa `listIndexableCarWashSlugs` (inalterado) | OK |
+| Leaflet sob demanda | `import("./CarWashDirectoryMap")` só no clique/URL com `view=map`; HTML de `/` e `/?view=map` têm 0 referências a leaflet/tile.openstreetmap; Leaflet está em chunk próprio (`3xshzruj1fptl.js`) que não consta nos `<script>` iniciais da `/`; nenhum chunk inicial contém markercluster/leaflet | OK |
+| LCP/CLS | Estado de carregamento tem `min-h-[380px]` (reserva espaço, evita salto de layout); a visão Lista não muda | OK |
+| `sitemap.ts` / `robots.ts` | Sem alteração no diff; sitemap com 14 URLs, 0 com `view=`; `robots.txt` igual ao validado em 2026-11-28 | OK |
+| Textos em português | "Lista | Mapa", "Carregando mapa...", "Não foi possível carregar o mapa.", "Tentar de novo", "Alguns lava-jatos ainda não estão no mapa.", "Ainda não aceita reservas online", "Ver perfil" — claros, sem promessa falsa | OK |
+| `/privacidade` | Citam OpenStreetMap (`tile.openstreetmap.org`), geolocalização sem gravar posição e nenhum cookie novo; `LEGAL_UPDATED_AT` atualizado | OK |
+
+### Observações (não bloqueiam)
+1. `?view=list` explícito também recebe `noindex` (qualquer valor de `view`). Está correto: evita variação duplicada de `/`. Manter.
+2. Não conferi no navegador se o CSS do Leaflet (`0txp92xg4o572.css`) é carregado só com o chunk do mapa; o HTML de `/` não referencia leaflet, mas vale o `qa`/`devops` olhar a aba Network ao abrir `/` na Lista (já é critério US19.2).
+3. Nenhum JSON-LD novo foi adicionado pelo mapa; `WebSite` + `FAQPage` da home seguem iguais. Nenhum `aggregateRating`.
+4. Futuro: ao criar `/lava-jatos/[cidade]` (seção 4), o mapa pode ser reutilizado ali, mas a lista de links `<a>` deve continuar no HTML inicial.

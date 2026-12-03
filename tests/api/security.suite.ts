@@ -594,6 +594,7 @@ describe.skipIf(!isTestDatabaseConfigured())("security regressions (reservajato_
           deletedCustomers: 0,
           deletedSessions: 0,
           deletedRateLimitHits: 0,
+          clearedClaimIpHashes: 0,
         });
       });
     });

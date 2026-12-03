@@ -34,6 +34,7 @@ curvas, a logo fica igual em qualquer máquina, com ou sem a fonte instalada.
 | `public/brand/logo-mark.svg` | Só o símbolo, em `brand-600`. Avatar, menu mobile, carregamento. |
 | `public/brand/favicon.svg` | Ícone do app: símbolo branco num quadrado arredondado azul. Favicon e ícone de atalho. |
 | `public/brand/og-image.svg` | Fonte da imagem de compartilhamento (1200×630). |
+| `public/brand/map/pin-*.svg` | Pinos do mapa da busca (`ACTIVE`, `UNCLAIMED` e selecionados). Uso em [`map-view.md`](./map-view.md); a pele do Leaflet está em `src/styles/map.css`. |
 | `public/brand/og-image.png` | A mesma imagem em PNG. **Use esta no `openGraph`/`twitter`**, porque WhatsApp, Facebook e X não aceitam SVG. |
 
 Proporção da logo horizontal: 683×107 (≈ 6,4:1).

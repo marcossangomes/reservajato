@@ -7,6 +7,7 @@ import { ApiError, validationError } from "@/server/http";
 import { slotsForDate } from "@/server/public/availability";
 import { manageTokenFor } from "@/server/booking/manageToken";
 import { enqueueNotification, scheduleDispatch } from "@/server/notifications/outbox";
+import { scheduleOwnerBookingAlert } from "@/server/notifications/ownerAlert";
 import { consumeHits, refundHits } from "@/server/rateLimit";
 import { findActiveService, findCarWashBySlug } from "@/server/public/carWash";
 
@@ -237,10 +238,11 @@ async function placeBooking(
             },
             include: bookingInclude,
           });
-          await enqueueNotification(tx, booking.id, carWash.autoConfirmBookings ? "BOOKING_CONFIRMED" : "BOOKING_RECEIVED");
+          await enqueueNotification(tx, booking.id, carWash.autoConfirmBookings ? "BOOKING_CONFIRMED" : "BOOKING_RECEIVED", now);
           return booking;
         });
         scheduleDispatch();
+        scheduleOwnerBookingAlert(created.id, "NEW_BOOKING");
         return { status: 201, booking: await serialize(created, carWash.timezone) };
       } catch (error) {
         if (isExclusionViolation(error)) break; // bay taken, try the next one

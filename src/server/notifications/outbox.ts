@@ -1,3 +1,4 @@
+import { SITE_URL } from "@/app/site";
 import { after } from "next/server";
 import { Prisma, type NotificationKind } from "@prisma/client";
 import { toLocalDate, toLocalTime } from "@/lib/scheduling/timezone";
@@ -20,13 +21,13 @@ type Tx = Prisma.TransactionClient;
  * Queues a notice inside the caller's transaction. Does nothing unless the customer opted in and
  * the car wash has notices enabled. UNIQUE(booking_id, kind) makes repeated calls harmless.
  */
-export async function enqueueNotification(tx: Tx, bookingId: string, kind: NotificationKind): Promise<void> {
+export async function enqueueNotification(tx: Tx, bookingId: string, kind: NotificationKind, now: Date = new Date()): Promise<void> {
   const booking = await tx.booking.findUnique({
     where: { id: bookingId },
     select: { whatsappOptIn: true, anonymizedAt: true, carWash: { select: { whatsappNotificationsEnabled: true } } },
   });
   if (!booking || !booking.whatsappOptIn || booking.anonymizedAt || !booking.carWash.whatsappNotificationsEnabled) return;
-  await tx.notification.createMany({ data: [{ bookingId, kind }], skipDuplicates: true });
+  await tx.notification.createMany({ data: [{ bookingId, kind, sendAfter: now }], skipDuplicates: true });
 }
 
 /** Best-effort immediate dispatch after the response; the cron endpoint is the safety net. */
@@ -70,7 +71,7 @@ function isStillRelevant(kind: NotificationKind, status: string, startsAt: Date,
 }
 
 function appBaseUrl(): string {
-  return (process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  return (process.env.APP_BASE_URL || SITE_URL).replace(/\/+$/, "");
 }
 
 export interface DispatchResult {

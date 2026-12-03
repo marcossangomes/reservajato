@@ -6,7 +6,9 @@ import { buildMapUrl, formatAddress, formatLocation, hasAddress } from "@/app/l/
 import { formatDuration, formatPrice } from "@/app/l/[slug]/_lib/format";
 import { homeCopy } from "@/app/home-copy";
 import { buttonClass } from "@/components/ui/buttonStyles";
-import { CheckIcon, CloseIcon, MapPinIcon, SearchIcon } from "@/components/ui/icons";
+import { RESULTS_HEADER_ID, scrollToResultsHeader } from "@/components/site/resultsScroll";
+import { DirectoryMapLoader } from "@/components/site/DirectoryMapLoader";
+import { CheckIcon, CloseIcon, ListIcon, MapIcon, MapPinIcon, SearchIcon } from "@/components/ui/icons";
 import { normalizeSearchText } from "@/lib/text";
 import type { PublicCarWashSummary, PublicCitySummary } from "@/server/public/carWash";
 
@@ -16,11 +18,19 @@ function isUnclaimedItem(item: object): boolean {
   return status === "UNCLAIMED" || status === "CLAIM_PENDING";
 }
 
+export type DirectoryView = "list" | "map";
+
 interface CarWashDirectorySearchProps {
   initialCarWashes: PublicCarWashSummary[];
   cities: PublicCitySummary[];
   initialQuery: string;
   initialCity: string;
+  initialView?: DirectoryView;
+}
+
+/** Rounds to 3 decimals (~110 m): the precise position never leaves the browser. */
+function roundCoordinates(lat: number, lng: number): Coordinates {
+  return { lat: Math.round(lat * 1000) / 1000, lng: Math.round(lng * 1000) / 1000 };
 }
 
 interface Coordinates {
@@ -40,10 +50,11 @@ const distanceKmFormatter = new Intl.NumberFormat("pt-BR", {
 
 export const normalizeCityKey = normalizeSearchText;
 
-export function buildHomeHref(query: string, city: string): string {
+export function buildHomeHref(query: string, city: string, view: DirectoryView = "list"): string {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   if (city) params.set("city", city);
+  if (view === "map") params.set("view", "map");
   const qs = params.toString();
   return qs ? `/?${qs}` : "/";
 }
@@ -67,6 +78,7 @@ export function CarWashDirectorySearch({
   cities: initialCities,
   initialQuery,
   initialCity,
+  initialView = "list",
 }: CarWashDirectorySearchProps) {
   const { hero, directory } = homeCopy;
   const listboxId = useId();
@@ -77,6 +89,7 @@ export function CarWashDirectorySearch({
 
   const [query, setQuery] = useState(initialQuery);
   const [city, setCity] = useState(initialCity);
+  const [view, setView] = useState<DirectoryView>(initialView);
   const [coords, setCoords] = useState<Coordinates | null>(null);
   const [geoStatus, setGeoStatus] = useState<GeoStatus>("idle");
   const [geoError, setGeoError] = useState<string | null>(null);
@@ -106,21 +119,36 @@ export function CarWashDirectorySearch({
     return () => cancelPendingRequests();
   }, [cancelPendingRequests]);
 
-  // Latest query/city for callbacks that resolve later (e.g. the silent geolocation below).
+  // Latest query/city/view for callbacks that resolve later (e.g. the silent geolocation below).
   const queryRef = useRef(query);
   const cityRef = useRef(city);
+  const viewRef = useRef(view);
   useEffect(() => {
     queryRef.current = query;
     cityRef.current = city;
-  }, [query, city]);
+    viewRef.current = view;
+  }, [query, city, view]);
 
-  const syncBrowserUrl = useCallback((nextQuery: string, nextCity: string) => {
-    const href = buildHomeHref(nextQuery.trim(), nextCity.trim());
+  const syncBrowserUrl = useCallback((nextQuery: string, nextCity: string, nextView: DirectoryView = viewRef.current) => {
+    const href = buildHomeHref(nextQuery.trim(), nextCity.trim(), nextView);
     window.history.replaceState(null, "", href);
   }, []);
 
+  const handleViewChange = useCallback(
+    (nextView: DirectoryView) => {
+      setView(nextView);
+      viewRef.current = nextView;
+      syncBrowserUrl(queryRef.current, cityRef.current, nextView);
+      if (nextView === "map") {
+        // Bring the results header (toggle + map + attribution) to the first screen.
+        requestAnimationFrame(() => scrollToResultsHeader());
+      }
+    },
+    [syncBrowserUrl],
+  );
+
   const executeFetch = useCallback(
-    async (nextQuery: string, nextCity: string, nextCoords: Coordinates | null) => {
+    async (nextQuery: string, nextCity: string, nextCoords: Coordinates | null, geocode = false) => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -136,6 +164,8 @@ export function CarWashDirectorySearch({
         const trimmedCity = nextCity.trim();
         if (trimmedQ) params.set("q", trimmedQ);
         if (trimmedCity) params.set("city", trimmedCity);
+        // Only an explicit submit (Enter / Buscar) may geocode an address; never the as-you-type search.
+        if (geocode && trimmedQ) params.set("geocode", "1");
         if (nextCoords) {
           params.set("lat", String(nextCoords.lat));
           params.set("lng", String(nextCoords.lng));
@@ -192,7 +222,7 @@ export function CarWashDirectorySearch({
         navigator.geolocation.getCurrentPosition(
           (position) => {
             if (cancelled) return;
-            const nextCoords = { lat: position.coords.latitude, lng: position.coords.longitude };
+            const nextCoords = roundCoordinates(position.coords.latitude, position.coords.longitude);
             setCoords(nextCoords);
             setGeoStatus("active");
             void executeFetch(queryRef.current, cityRef.current, nextCoords);
@@ -283,7 +313,7 @@ export function CarWashDirectorySearch({
     setIsDropdownDismissed(true);
     setActiveIndex(-1);
     syncBrowserUrl(query, city);
-    void executeFetch(query, city, coords);
+    void executeFetch(query, city, coords, true);
   };
 
   const handleNearMeClick = () => {
@@ -306,10 +336,7 @@ export function CarWashDirectorySearch({
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        const nextCoords = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        };
+        const nextCoords = roundCoordinates(position.coords.latitude, position.coords.longitude);
         cancelPendingRequests();
         setCoords(nextCoords);
         setGeoStatus("active");
@@ -659,7 +686,7 @@ export function CarWashDirectorySearch({
 
       <section aria-labelledby="directory-heading" className="bg-surface py-section-sm md:py-section">
         <div className="container-site">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div id={RESULTS_HEADER_ID} className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
               <h2
                 id="directory-heading"
@@ -685,18 +712,51 @@ export function CarWashDirectorySearch({
                 </p>
               )}
             </div>
-            {hasFilters && (
-              <Link
-                href="/"
-                onClick={(event) => {
-                  event.preventDefault();
-                  handleClearAllFilters();
-                }}
-                className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-800"
+            <div className="flex flex-wrap items-center gap-3">
+              <div
+                role="group"
+                aria-label={directory.viewToggleLabel}
+                className="inline-flex overflow-hidden rounded-control border border-line-strong bg-white"
               >
-                {directory.clearFilters}
-              </Link>
-            )}
+                <button
+                  type="button"
+                  aria-pressed={view === "list"}
+                  onClick={() => handleViewChange("list")}
+                  className={`inline-flex min-h-11 min-w-[4.75rem] items-center justify-center gap-1.5 px-4 text-sm transition focus-visible:relative focus-visible:z-10 ${
+                    view === "list" ? "bg-ink font-bold text-white" : "bg-white font-semibold text-muted hover:bg-surface hover:text-ink"
+                  }`}
+                >
+                  <ListIcon className="size-4" />
+                  {directory.viewList}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "map"}
+                  onClick={() => handleViewChange("map")}
+                  className={`inline-flex min-h-11 min-w-[4.75rem] items-center justify-center gap-1.5 px-4 text-sm transition focus-visible:relative focus-visible:z-10 border-l border-line-strong ${
+                    view === "map" ? "bg-ink font-bold text-white" : "bg-white font-semibold text-muted hover:bg-surface hover:text-ink"
+                  }`}
+                >
+                  <MapIcon className="size-4" />
+                  {directory.viewMap}
+                </button>
+              </div>
+              <span className="sr-only" aria-live="polite">
+                {view === "map" ? directory.map.announceMap : directory.map.announceList}
+              </span>
+              {hasFilters && (
+                <Link
+                  href="/"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    handleClearAllFilters();
+                  }}
+                  className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-800"
+                >
+                  {directory.clearFilters}
+                </Link>
+              )}
+            </div>
           </div>
 
           {fetchError && (
@@ -708,7 +768,14 @@ export function CarWashDirectorySearch({
             </div>
           )}
 
-          {carWashes.length === 0 ? (
+          {view === "map" ? (
+            <DirectoryMapLoader
+              carWashes={carWashes}
+              userCoords={coords}
+              onSwitchToList={() => handleViewChange("list")}
+              onClearFilters={handleClearAllFilters}
+            />
+          ) : carWashes.length === 0 ? (
             <div className="mt-8 rounded-card border border-line bg-white p-8 text-center shadow-card">
               <h3 className="text-xl font-bold text-ink">{directory.emptyTitle}</h3>
               <p className="mx-auto mt-2 max-w-lg text-muted">
@@ -752,8 +819,9 @@ export function CarWashDirectorySearch({
 
                 return (
                   <li key={carWash.slug}>
-                    <article className="flex h-full flex-col justify-between rounded-card border border-line bg-white p-5 shadow-card sm:p-6">
-                      <div>
+                    <article className="flex h-full flex-col overflow-hidden rounded-card border border-line bg-white shadow-card">
+                      <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
+                        <div>
                         <div className="flex items-start justify-between gap-3">
                           <h3 className="min-w-0 break-words text-xl font-bold text-ink">
                             <Link
@@ -826,6 +894,7 @@ export function CarWashDirectorySearch({
                             <span className="sr-only">{directory.viewOnMapSrOnly}</span>
                           </a>
                         )}
+                      </div>
                       </div>
                     </article>
                   </li>

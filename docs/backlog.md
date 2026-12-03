@@ -7,8 +7,12 @@ página B2B `/para-lava-jatos` (US15), expiração automática de `PENDING` (US1
 
 Em andamento: **diretório nacional / marketplace** (perfis não reivindicados e ativação pelo dono), história US18. Pendências dessa frente:
 - **Canal real de envio do código** (WhatsApp aprovado pela Meta e serviço de e-mail); hoje em modo log. Pré-requisito de produção.
-- **Geocodificação em massa** dos endereços importados (limites do Nominatim; exige fila e respeito à política de uso).
-- **Revisão manual com upload de documentos** para donos sem contato oficial ou com contato desatualizado (hoje: só e-mail ao suporte).
+- **Geocodificação em massa** dos endereços importados: usa **Nominatim** (OpenStreetMap), no máximo 1 requisição por segundo, `User-Agent` identificado e atribuição ODbL (© OpenStreetMap) ao exibir. O **ArcGIS foi descartado** porque os termos não permitem armazenar os resultados. Script: `prisma/scripts/geocode-car-washes.mjs`. **Segue pendente de execução** (~1.800 perfis levam cerca de 30 min a 1 h com a pausa de 1 s; rodar fora do horário de pico e retomável). Decisão anterior do usuário do usuário: os ~1.800 perfis de BH ficam sem coordenadas por enquanto e, por isso, fora do mapa da US19 (aparece o aviso "Alguns lava-jatos ainda não estão no mapa"). Prioridade alta: é o que faz o mapa ficar útil em BH.
+- **Revisão manual com upload de documentos** para donos sem contato oficial, com contato desatualizado ou com contato compartilhado (US18.11 e US18.17; hoje: só e-mail ao suporte). Medir quantos perfis caem em revisão manual para dimensionar o suporte.
+- **Privacidade das coordenadas (R13-8):** avaliar reduzir para 4 casas decimais (cerca de 11 m) as coordenadas públicas de perfis `UNCLAIMED` de MEI, que podem ser endereço residencial.
+- **"Carregar mais" na lista de busca:** hoje a lista traz 24 e o mapa mostra só esses 24; paginar a lista e refletir no mapa.
+- **Template `reservajato_reserva_expirada`:** recategorizado pela Meta como Marketing; reescrever como transacional. E `reservajato_codigo_verificacao` (Autenticação) recusado na conta de teste: refazer com número real/portfólio verificado.
+- **Mapa (evolução da US19):** agrupamento de pinos, "buscar nesta área" ao mover o mapa, tiles com provedor próprio/pago se o uso passar da política do OSM, e rota até o lava-jato.
 
 1. **Anúncios e destaques patrocinados (monetização inicial)**: espaços de anúncio / destaque de lava-jatos na busca (`/`) com transparência ("Patrocinado"), sem distorcer a disponibilidade real.
 2. **Área do motorista (`/minhas-reservas`) com histórico e carros salvos**: login leve por WhatsApp/código para ver reservas futuras/passadas e remarcar em 1 clique.

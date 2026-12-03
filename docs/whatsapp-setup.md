@@ -37,6 +37,20 @@ A Meta não aceita variável no começo nem no fim do corpo; por isso todos term
 Se a Meta pedir ajuste no texto, mantenha as 4 variáveis na mesma ordem. Os nomes dos templates
 estão em `src/server/notifications/templates.ts`.
 
+### Templates do dono e de verificação (US20 e US18)
+Também em pt_BR. Variáveis dos avisos ao dono: `{{1}}` lava-jato, `{{2}}` primeiro nome, `{{3}}` serviço,
+`{{4}}` data/hora ("dd/mm às HH:MM"). Nunca levam telefone ou placa do cliente.
+
+| Nome do template | Categoria | Corpo e botão |
+|---|---|---|
+| `reservajato_dono_nova_reserva` | Utility | Nova reserva no {{1}}: {{2}} agendou {{3}} para {{4}}. Confirme ou acompanhe pelo painel. Botão URL "Abrir painel" → `https://www.reservajato.com.br/dashboard` |
+| `reservajato_dono_cancelamento` | Utility | Reserva cancelada no {{1}}: {{2}} cancelou {{3}} ({{4}}). O horário já está livre na agenda. Mesmo botão "Abrir painel". (A Meta proíbe variável no início do corpo.) |
+| `reservajato_codigo_verificacao` | Autenticação | Texto padrão da Meta com o código, botão "copiar código", validade de 15 min. Para o código da US18 fora da janela de 24 h. **Recusado na criação** (ver estado atual). |
+
+Os nomes dos dois primeiros podem ser trocados por `WHATSAPP_OWNER_NEW_BOOKING_TEMPLATE` e
+`WHATSAPP_OWNER_CANCELLED_TEMPLATE`. Dentro da janela de 24 h o aviso vai como texto livre (grátis); o
+modelo só é usado se a Meta devolver o erro `131047`.
+
 ## 3. Variáveis de ambiente (Vercel → Settings → Environment Variables)
 | Variável | Valor |
 |---|---|
@@ -73,6 +87,14 @@ esse custo, o Reservajato ou o lava-jato (pergunta aberta na US14).
   Vercel (`WHATSAPP_ACCESS_TOKEN`, Secret). Atenção: o acesso ao número exige atribuir o usuário do sistema à
   **conta de mensagens** (Contas do WhatsApp → Atribuir pessoas), não só ao app.
 - Os 6 templates `reservajato_*` foram criados via API (categoria Utility, pt_BR) e aguardam aprovação.
+- Estado dos templates em 02/12/2026:
+  - `reservajato_dono_nova_reserva` e `reservajato_dono_cancelamento` (Utility): criados, **Em análise**. Até a
+    aprovação, o fallback do aviso ao dono falha (best effort; o texto livre na janela de 24 h funciona).
+  - Os 6 templates antigos estão aprovados, mas `reservajato_reserva_expirada` foi **recategorizado pela Meta como
+    Marketing** (custa mais). Avaliar reescrever o texto como transacional.
+  - `reservajato_codigo_verificacao` (Autenticação): **recusado** na criação ("Esta conta do WhatsApp Business não
+    tem permissão para criar um modelo de mensagem"; conta de teste). Só será possível com número real e portfólio
+    verificado. Até lá, fora da janela de 24 h o código da US18 não chega por WhatsApp.
 - Vercel: `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG=pt_BR` cadastrados; `WHATSAPP_PROVIDER` segue `log`
   até: (1) templates aprovados e (2) celular cadastrado como destinatário de teste. Versão da Graph API:
   `WHATSAPP_GRAPH_VERSION` (padrão `v25.0`).

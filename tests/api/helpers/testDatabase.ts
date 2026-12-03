@@ -5,6 +5,7 @@
  * dedicated "reservajato_test" database, so a missing or wrong variable can never
  * wipe the development database.
  */
+import { PrismaClient } from "@prisma/client";
 // Relative path (not "@/server/db") so the Playwright global setup can load it too.
 import { db } from "../../../src/server/db";
 
@@ -106,4 +107,45 @@ export async function countOverlappingActiveBookings(): Promise<number> {
 
 export async function disconnectDatabase(): Promise<void> {
   await db.$disconnect();
+}
+
+/** Advisory lock key shared by every run of the API integration tests (any process). */
+const API_TESTS_LOCK_KEY = 72_042_026;
+/** Prisma closes connections idle for 300 s, which would drop the lock in the middle of a run. */
+const LOCK_KEEP_ALIVE_MS = 60_000;
+
+let lockClient: PrismaClient | null = null;
+let lockKeepAlive: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Serializes API test runs across processes. Several agents share reservajato_test and every
+ * suite deletes all rows before each test, so two runs at once wipe each other's fixtures
+ * (seen as random failures such as EMAIL_TAKEN counting 3 car washes, or 5 s timeouts).
+ * Holds a session-level advisory lock on a dedicated single connection until
+ * releaseTestDatabaseLock(); if the process dies, Postgres releases it with the session.
+ */
+export async function acquireTestDatabaseLock(): Promise<void> {
+  assertTestDatabase();
+  const url = new URL(process.env.DATABASE_URL as string);
+  url.searchParams.set("connection_limit", "1");
+  lockClient = new PrismaClient({ datasourceUrl: url.toString() });
+  const [first] = await lockClient.$queryRawUnsafe<{ locked: boolean }[]>(
+    `SELECT pg_try_advisory_lock(${API_TESTS_LOCK_KEY}) AS locked`,
+  );
+  if (!first?.locked) {
+    console.warn("[tests/api] another API test run is using reservajato_test; waiting for it to finish...");
+    await lockClient.$queryRawUnsafe(`SELECT pg_advisory_lock(${API_TESTS_LOCK_KEY})::text AS locked`);
+  }
+  lockKeepAlive = setInterval(() => {
+    void lockClient?.$queryRawUnsafe("SELECT 1").catch(() => {});
+  }, LOCK_KEEP_ALIVE_MS);
+  lockKeepAlive.unref?.();
+}
+
+/** Releases the lock taken by acquireTestDatabaseLock() (closing the session releases it). */
+export async function releaseTestDatabaseLock(): Promise<void> {
+  if (lockKeepAlive) clearInterval(lockKeepAlive);
+  lockKeepAlive = null;
+  await lockClient?.$disconnect();
+  lockClient = null;
 }

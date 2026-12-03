@@ -1,3 +1,4 @@
+import { SITE_URL } from "@/app/site";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { BookingStatus, NotificationKind } from "@prisma/client";
 import { toLocalDate, toLocalTime } from "@/lib/scheduling/timezone";
@@ -154,7 +155,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const baseUrl = (process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const baseUrl = (process.env.APP_BASE_URL || SITE_URL).replace(/\/+$/, "");
   let handled = 0;
 
   for (const msg of extractMessages(payload)) {

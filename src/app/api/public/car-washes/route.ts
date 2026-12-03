@@ -30,7 +30,8 @@ function parsePageInt(raw: string | null, field: string, min: number, max: numbe
 
 export async function GET(request: Request) {
   return handle(request, async () => {
-    await consumeHit(`directory:ip:${await clientKey(request)}`, 120, 60_000);
+    const ipKey = await clientKey(request);
+    await consumeHit(`directory:ip:${ipKey}`, 120, 60_000);
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("q");
     const city = searchParams.get("city");
@@ -58,7 +59,7 @@ export async function GET(request: Request) {
     const offset = parsePageInt(searchParams.get("offset"), "offset", 0, MAX_OFFSET);
 
     const [{ carWashes, nextOffset }, cities] = await Promise.all([
-      listPublicCarWashesPage({ query, city, lat, lng, limit, offset }),
+      listPublicCarWashesPage({ query, city, lat, lng, limit, offset, geocodeClientKey: ipKey, geocode: searchParams.get("geocode") === "1" }),
       listPublicCities(),
     ]);
     const pureNearMe = lat !== null && !query?.trim() && !city?.trim();

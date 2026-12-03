@@ -15,7 +15,7 @@ export interface LegalDocument {
   sections: LegalSection[];
 }
 
-export const LEGAL_UPDATED_AT = "27/11/2026";
+export const LEGAL_UPDATED_AT = "30/11/2026";
 
 export const privacyPolicy: LegalDocument = {
   title: "Política de privacidade",
@@ -68,13 +68,15 @@ export const privacyPolicy: LegalDocument = {
       heading: "4. Base legal",
       paragraphs: [
         "Tratamos os dados do cliente final para executar o agendamento que ele mesmo pediu (execução de contrato ou de procedimentos preliminares). Tratamos os dados do dono para executar o contrato de uso da plataforma e cumprir obrigações legais, quando houver.",
+        "Para perfis ainda não ativados no diretório: exibimos apenas dados públicos comerciais de pessoa jurídica provenientes dos dados abertos do CNPJ da Receita Federal (nome fantasia e endereço comercial), com base no legítimo interesse de facilitar que motoristas encontrem lava-jatos da região. Os contatos oficiais da Receita nunca ficam visíveis ao público e são usados apenas para confirmar a identidade do dono na ativação ou remoção. O responsável pode pedir a remoção a qualquer momento pelo link \"Remover meu negócio\" na página do perfil ou escrevendo para " + SUPPORT_EMAIL + ".",
       ],
     },
     {
-      heading: "5. Com quem compartilhamos",
+      heading: "5. Com quem compartilhamos, mapa e localização",
       paragraphs: [
         "Os dados de uma reserva ficam visíveis para o lava-jato escolhido pelo cliente, e somente para ele. Podemos usar prestadores de infraestrutura (como hospedagem e banco de dados) para manter o sistema funcionando, que tratam os dados em nosso nome. Também podemos compartilhar dados quando a lei ou uma ordem de autoridade exigir.",
         "O WhatsApp é aberto no seu próprio aparelho, quando você toca nos botões de contato. A conversa passa a seguir as regras do WhatsApp.",
+        "Mapa e \"Perto de mim\": quando você autoriza a localização do navegador, usamos suas coordenadas apenas na consulta para ordenar e mostrar a distância até os lava-jatos, sem gravar sua posição no servidor. Quando você abre a aba Mapa na busca, seu navegador baixa as imagens do mapa diretamente do OpenStreetMap (tile.openstreetmap.org), sem adicionar novos cookies. Quando você envia a busca com um endereço digitado, esse texto pode ser enviado ao serviço de geocodificação do OpenStreetMap (Nominatim) para calcular distâncias, sem dados pessoais seus.",
       ],
     },
     {

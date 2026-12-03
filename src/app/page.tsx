@@ -4,10 +4,11 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Spinner } from "@/components/booking/Spinner";
 import { JsonLd, buildFaqJsonLd } from "@/components/seo/JsonLd";
-import { CarWashDirectorySearch, normalizeCityKey } from "@/components/site/CarWashDirectorySearch";
+import { CarWashDirectorySearch } from "@/components/site/CarWashDirectorySearch";
 import { SiteShell } from "@/components/site/SiteShell";
 import { buttonClass } from "@/components/ui/buttonStyles";
 import { CheckIcon, ChevronDownIcon } from "@/components/ui/icons";
+import { normalizeSearchText as normalizeCityKey } from "@/lib/text";
 import { listPublicCarWashes, listPublicCities } from "@/server/public/carWash";
 import { homeCopy } from "./home-copy";
 import { SITE_NAME, SITE_URL } from "./site";
@@ -19,7 +20,7 @@ function hasQueryValue(value: string | string[] | undefined): boolean {
 
 export async function generateMetadata({ searchParams }: PageProps<"/">): Promise<Metadata> {
   const resolved = await searchParams;
-  const hasFilter = hasQueryValue(resolved.q) || hasQueryValue(resolved.city);
+  const hasFilter = hasQueryValue(resolved.q) || hasQueryValue(resolved.city) || hasQueryValue(resolved.view);
 
   return {
     title: { absolute: homeCopy.meta.title },
@@ -183,8 +184,10 @@ async function MarketplaceHeroAndDirectory({ searchParams }: Pick<PageProps<"/">
   const resolved = await searchParams;
   const rawQuery = Array.isArray(resolved.q) ? resolved.q[0] : resolved.q;
   const rawCity = Array.isArray(resolved.city) ? resolved.city[0] : resolved.city;
+  const rawView = Array.isArray(resolved.view) ? resolved.view[0] : resolved.view;
   const query = rawQuery?.trim() ?? "";
   const city = rawCity?.trim() ?? "";
+  const initialView = rawView?.trim() === "map" ? "map" : "list";
 
   const [carWashes, cities] = await Promise.all([
     listPublicCarWashes({ query, city }),
@@ -202,6 +205,7 @@ async function MarketplaceHeroAndDirectory({ searchParams }: Pick<PageProps<"/">
       cities={cities}
       initialQuery={query}
       initialCity={selectedCityValue}
+      initialView={initialView}
     />
   );
 }

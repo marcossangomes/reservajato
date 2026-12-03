@@ -165,7 +165,7 @@ Cada cena possui um painel `<section role="tabpanel" id="walkthrough-panel-{step
 ### Cena 1 — Busca dinâmica e geolocalização em raio de 30 km
 
 - **Título da cena (`<h2>`):** `"1. Busca dinâmica e geolocalização no raio de 30 km"`
-- **Resumo operacional:** `"O motorista encontra lava-jatos prontos para reservar por nome, bairro, serviço ou distância real via GPS, com limite de 30 km e fallback inteligente."`
+- **Resumo operacional:** `"O motorista encontra lava-jatos por nome, bairro, serviço ou distância real via GPS, com limite de 30 km e fallback inteligente."`
 - **Visão por papel:**
   - **Motorista:** digita na busca com sugestões em tempo real (debounce de 250 ms) ou toca em `"Perto de mim"` para ordenar os lava-jatos pela distância em km (`"a 1,4 km"`, `"a 4,8 km"`).
   - **Lava-jato:** entra automaticamente no diretório público assim que possui endereço válido geocodificado e está pronto para operar (`acceptingBookings: true`: ao menos 1 serviço ativo, 1 box ativo e 1 horário de funcionamento).

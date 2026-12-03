@@ -24,10 +24,14 @@ import { createP8CarWash, insertBooking, type P8CarWash } from "./helpers/p8CarW
 import { createOwner, loginAs, transition } from "./helpers/ownerApi";
 import { MARIA, at, bookingBody, freezeNow, postBooking, restoreClock } from "./helpers/publicApi";
 import { db, isTestDatabaseConfigured, resetDatabase } from "./helpers/testDatabase";
-import { localToUtc } from "../helpers/time";
+import { addDays, localToUtc, upcomingWeekday } from "../helpers/time";
 
-const TUESDAY_DEC_1 = "2026-12-01"; // default "today"
-const WEDNESDAY_DEC_9 = "2026-12-09";
+// Dates relative to the real clock: the outbox compares notification.send_after (database clock,
+// cannot be frozen) with the frozen app "now", so "today" must never fall behind the real date.
+const TODAY_TUESDAY = upcomingWeekday(2, 7); // default "today"
+const NEXT_WEDNESDAY = addDays(TODAY_TUESDAY, 8);
+/** "DD/MM" of NEXT_WEDNESDAY, as the notice text shows it. */
+const NEXT_WEDNESDAY_DAY_MONTH = NEXT_WEDNESDAY.slice(8, 10) + "/" + NEXT_WEDNESDAY.slice(5, 7);
 const OWNER_EMAIL = "owner-whatsapp@example.com";
 const CRON_SECRET = "test-cron-secret-whatsapp-0123456789";
 const MINUTE_MS = 60 * 1000;
@@ -122,7 +126,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
 
   beforeEach(async () => {
     await resetDatabase();
-    freezeNow(TUESDAY_DEC_1, "09:00");
+    freezeNow(TODAY_TUESDAY, "09:00");
     vi.stubEnv("WHATSAPP_PROVIDER", "log");
     vi.stubEnv("CRON_SECRET", CRON_SECRET);
     p8 = await createP8CarWash();
@@ -135,9 +139,9 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
     vi.restoreAllMocks();
   });
 
-  /** Public booking on Wednesday Dec 9 (simple wash) with the given consent. */
+  /** Public booking on NEXT_WEDNESDAY (simple wash) with the given consent. */
   async function book(time: string, whatsappOptIn?: boolean) {
-    const body = bookingBody(p8.simpleWashId, at(WEDNESDAY_DEC_9, time), { plate: TEST_PLATE });
+    const body = bookingBody(p8.simpleWashId, at(NEXT_WEDNESDAY, time), { plate: TEST_PLATE });
     const response = await postBooking(p8.slug, whatsappOptIn === undefined ? body : { ...body, whatsappOptIn });
     expect(response.status).toBe(201);
     const booking = response.body.booking!;
@@ -174,7 +178,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
     });
 
     it("rejects a non-boolean whatsappOptIn with 400", async () => {
-      const body = { ...bookingBody(p8.simpleWashId, at(WEDNESDAY_DEC_9, "09:00")), whatsappOptIn: "yes" };
+      const body = { ...bookingBody(p8.simpleWashId, at(NEXT_WEDNESDAY, "09:00")), whatsappOptIn: "yes" };
       const response = await postBooking(p8.slug, body as unknown as Parameters<typeof postBooking>[1]);
       expect(response.status).toBe(400);
       expect(await db.booking.count()).toBe(0);
@@ -194,8 +198,8 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       // US14.1: consent is stored with the date and time it was given.
       const stored = await db.booking.findUniqueOrThrow({ where: { id } });
       expect(stored.whatsappOptInAt).not.toBeNull();
-      // createdAt comes from the database clock; the app clock is frozen at Dec 1 09:00 here.
-      expect(stored.whatsappOptInAt).toEqual(localToUtc(TUESDAY_DEC_1, "09:00", "America/Sao_Paulo"));
+      // createdAt comes from the database clock; the app clock is frozen at TODAY_TUESDAY 09:00 here.
+      expect(stored.whatsappOptInAt).toEqual(localToUtc(TODAY_TUESDAY, "09:00", "America/Sao_Paulo"));
       expect(stored.whatsappOptOutAt).toBeNull();
       expect(await kindsWithStatus(id)).toEqual({ BOOKING_RECEIVED: "PENDING" });
 
@@ -320,12 +324,12 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
   });
 
   describe("US14.3e/4 reminder 1 h before the start", () => {
-    /** Confirmed booking on Dec 9 at 10:00 with an explicit creation time. */
+    /** Confirmed booking on NEXT_WEDNESDAY at 10:00 with an explicit creation time. */
     async function confirmedBooking(createdAt: Date, optIn = true, status: "CONFIRMED" | "PENDING" = "CONFIRMED") {
       const booking = await insertBooking(p8, {
         bayId: p8.bayIds[0],
         serviceId: p8.simpleWashId,
-        date: WEDNESDAY_DEC_9,
+        date: NEXT_WEDNESDAY,
         startTime: "10:00",
         endTime: "10:40",
         status,
@@ -334,44 +338,44 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       return booking;
     }
 
-    const bookedDaysAhead = () => localToUtc(TUESDAY_DEC_1, "09:00", "America/Sao_Paulo");
+    const bookedDaysAhead = () => localToUtc(TODAY_TUESDAY, "09:00", "America/Sao_Paulo");
 
     it("is created by dispatch for a CONFIRMED booking made >2 h before, and sent", async () => {
       const booking = await confirmedBooking(bookedDaysAhead());
 
       // More than 1 h before the start: nothing yet.
-      freezeNow(WEDNESDAY_DEC_9, "08:55");
+      freezeNow(NEXT_WEDNESDAY, "08:55");
       expect((await dispatchOk()).remindersQueued).toBe(0);
       expect(await notificationsOf(booking.id)).toEqual([]);
 
-      freezeNow(WEDNESDAY_DEC_9, "09:05");
+      freezeNow(NEXT_WEDNESDAY, "09:05");
       const result = await dispatchOk();
       expect(result).toMatchObject({ remindersQueued: 1, sent: 1 });
       expect(await kindsWithStatus(booking.id)).toEqual({ REMINDER: "SENT" });
 
       // The next cron run does not create a second reminder.
-      freezeNow(WEDNESDAY_DEC_9, "09:15");
+      freezeNow(NEXT_WEDNESDAY, "09:15");
       expect((await dispatchOk()).remindersQueued).toBe(0);
       expect(await notificationsOf(booking.id)).toHaveLength(1);
     });
 
     it("is not created when the booking was made 2 h or less before the start", async () => {
-      const booking = await confirmedBooking(localToUtc(WEDNESDAY_DEC_9, "08:00", "America/Sao_Paulo"));
-      freezeNow(WEDNESDAY_DEC_9, "09:05");
+      const booking = await confirmedBooking(localToUtc(NEXT_WEDNESDAY, "08:00", "America/Sao_Paulo"));
+      freezeNow(NEXT_WEDNESDAY, "09:05");
       expect((await dispatchOk()).remindersQueued).toBe(0);
       expect(await notificationsOf(booking.id)).toEqual([]);
     });
 
     it("is not created for a booking still PENDING", async () => {
       const booking = await confirmedBooking(bookedDaysAhead(), true, "PENDING");
-      freezeNow(WEDNESDAY_DEC_9, "09:05");
+      freezeNow(NEXT_WEDNESDAY, "09:05");
       await dispatchOk();
       expect((await notificationsOf(booking.id)).filter((row) => row.kind === "REMINDER")).toEqual([]);
     });
 
     it("is not created without consent", async () => {
       const booking = await confirmedBooking(bookedDaysAhead(), false);
-      freezeNow(WEDNESDAY_DEC_9, "09:05");
+      freezeNow(NEXT_WEDNESDAY, "09:05");
       await dispatchOk();
       expect(await notificationsOf(booking.id)).toEqual([]);
     });
@@ -380,13 +384,13 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       const booking = await confirmedBooking(bookedDaysAhead());
       // A reminder already queued (e.g. a previous run crashed before sending it).
       await db.notification.create({
-        data: { bookingId: booking.id, kind: "REMINDER", sendAfter: localToUtc(WEDNESDAY_DEC_9, "09:00", "America/Sao_Paulo") },
+        data: { bookingId: booking.id, kind: "REMINDER", sendAfter: localToUtc(NEXT_WEDNESDAY, "09:00", "America/Sao_Paulo") },
       });
       const cookie = await ownerCookie();
-      freezeNow(WEDNESDAY_DEC_9, "08:30");
+      freezeNow(NEXT_WEDNESDAY, "08:30");
       expect((await transition(cookie, booking.id, "cancel")).status).toBe(200);
 
-      freezeNow(WEDNESDAY_DEC_9, "09:05");
+      freezeNow(NEXT_WEDNESDAY, "09:05");
       await dispatchOk();
       const rows = await kindsWithStatus(booking.id);
       expect(rows.REMINDER).toBe("SKIPPED");
@@ -402,12 +406,12 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       const createdOptInAt = (await db.booking.findUniqueOrThrow({ where: { id } })).whatsappOptInAt;
       expect(createdOptInAt).not.toBeNull();
 
-      freezeNow(TUESDAY_DEC_1, "10:00");
+      freezeNow(TODAY_TUESDAY, "10:00");
       const off = await setOptIn(token, { whatsappOptIn: false });
       expect(off).toEqual({ status: 200, body: { whatsappOptIn: false } });
       const afterOff = await db.booking.findUniqueOrThrow({ where: { id } });
       expect(afterOff.whatsappOptIn).toBe(false);
-      expect(afterOff.whatsappOptOutAt).toEqual(localToUtc(TUESDAY_DEC_1, "10:00", "America/Sao_Paulo"));
+      expect(afterOff.whatsappOptOutAt).toEqual(localToUtc(TODAY_TUESDAY, "10:00", "America/Sao_Paulo"));
       expect(afterOff.whatsappOptInAt).toEqual(createdOptInAt);
       expect(await kindsWithStatus(id)).toEqual({ BOOKING_RECEIVED: "SKIPPED" });
       expect((await getPublicBooking(token)).body.booking).toMatchObject({ whatsappOptIn: false });
@@ -418,13 +422,13 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       await dispatchOk();
       expect(await db.notification.count({ where: { status: "SENT" } })).toBe(0);
 
-      freezeNow(TUESDAY_DEC_1, "11:00");
+      freezeNow(TODAY_TUESDAY, "11:00");
       const on = await setOptIn(token, { whatsappOptIn: true });
       expect(on).toEqual({ status: 200, body: { whatsappOptIn: true } });
       const afterOn = await db.booking.findUniqueOrThrow({ where: { id } });
-      expect(afterOn.whatsappOptInAt).toEqual(localToUtc(TUESDAY_DEC_1, "11:00", "America/Sao_Paulo"));
+      expect(afterOn.whatsappOptInAt).toEqual(localToUtc(TODAY_TUESDAY, "11:00", "America/Sao_Paulo"));
       // The last revocation stays on record.
-      expect(afterOn.whatsappOptOutAt).toEqual(localToUtc(TUESDAY_DEC_1, "10:00", "America/Sao_Paulo"));
+      expect(afterOn.whatsappOptOutAt).toEqual(localToUtc(TODAY_TUESDAY, "10:00", "America/Sao_Paulo"));
       expect((await getPublicBooking(token)).body.booking).toMatchObject({ whatsappOptIn: true });
       expect((await transition(cookie, id, "ready")).status).toBe(200);
       await dispatchOk();
@@ -447,7 +451,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       const booking = await insertBooking(p8, {
         bayId: p8.bayIds[0],
         serviceId: p8.simpleWashId,
-        date: "2026-10-01",
+        date: addDays(TODAY_TUESDAY, -61),
         startTime: "09:00",
         endTime: "09:40",
         status: "READY",
@@ -483,19 +487,19 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       expect(await dispatchOk()).toMatchObject({ retried: 0, failed: 0 });
       expect(calls).toHaveLength(1);
 
-      freezeNow(TUESDAY_DEC_1, "09:06");
+      freezeNow(TODAY_TUESDAY, "09:06");
       expect(await dispatchOk()).toMatchObject({ retried: 1 });
       [row] = await notificationsOf(id);
       expect(row).toMatchObject({ status: "PENDING", attempts: 2 });
 
-      freezeNow(TUESDAY_DEC_1, "09:40");
+      freezeNow(TODAY_TUESDAY, "09:40");
       expect(await dispatchOk()).toMatchObject({ failed: 1 });
       [row] = await notificationsOf(id);
       expect(row).toMatchObject({ status: "FAILED", attempts: 3 });
       expect(row.sentAt).toBeNull();
 
       // No 4th attempt, ever.
-      freezeNow(TUESDAY_DEC_1, "12:00");
+      freezeNow(TODAY_TUESDAY, "12:00");
       await dispatchOk();
       expect(calls).toHaveLength(3);
       expect((await notificationsOf(id))[0]).toMatchObject({ status: "FAILED", attempts: 3 });
@@ -533,7 +537,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       expect(textPayload.text.preview_url).toBe(false);
       expect(textPayload.text.body).toContain(`Car wash ${p8.slug}`);
       expect(textPayload.text.body).toContain(`https://reservajato.test/reserva/${token}`);
-      expect(textPayload.text.body).toContain("09/12 às 09:00");
+      expect(textPayload.text.body).toContain(`${NEXT_WEDNESDAY_DAY_MONTH} às 09:00`);
       expect(textPayload.text.body).not.toContain(TEST_PLATE);
       expect(textPayload.text.body).not.toContain(MARIA.whatsapp);
 
@@ -573,7 +577,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       const texts = templatePayload.template.components.flatMap((c) => c.parameters.map((p) => p.text));
       expect(texts).toContain(`Car wash ${p8.slug}`);
       expect(texts).toContain(`https://reservajato.test/reserva/${second.token}`);
-      expect(texts).toContain("09/12 às 10:00");
+      expect(texts).toContain(`${NEXT_WEDNESDAY_DAY_MONTH} às 10:00`);
       expect(texts.join(" ")).not.toContain(TEST_PLATE);
       expect(texts.join(" ")).not.toContain(MARIA.whatsapp);
     });
@@ -602,7 +606,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       const old = await insertBooking(p8, {
         bayId: p8.bayIds[0],
         serviceId: p8.simpleWashId,
-        date: "2025-11-03",
+        date: addDays(TODAY_TUESDAY, -393), // older than the 12-month retention
         startTime: "09:00",
         endTime: "09:40",
         status: "READY",
@@ -610,13 +614,13 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       const recent = await insertBooking(p8, {
         bayId: p8.bayIds[0],
         serviceId: p8.simpleWashId,
-        date: "2026-11-03",
+        date: addDays(TODAY_TUESDAY, -28),
         startTime: "09:00",
         endTime: "09:40",
         status: "READY",
       });
-      const consentAt = new Date("2025-10-01T12:00:00.000Z");
-      const revokedAt = new Date("2025-10-02T12:00:00.000Z");
+      const consentAt = localToUtc(addDays(TODAY_TUESDAY, -426), "09:00", "America/Sao_Paulo");
+      const revokedAt = localToUtc(addDays(TODAY_TUESDAY, -425), "09:00", "America/Sao_Paulo");
       await db.booking.updateMany({
         where: { id: { in: [old.id, recent.id] } },
         data: { whatsappOptIn: true, whatsappOptInAt: consentAt, whatsappOptOutAt: revokedAt },
@@ -647,7 +651,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
       const booking = await insertBooking(p8, {
         bayId: p8.bayIds[0],
         serviceId: p8.simpleWashId,
-        date: WEDNESDAY_DEC_9,
+        date: NEXT_WEDNESDAY,
         startTime: "09:00",
         endTime: "09:40",
       });
@@ -716,7 +720,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US14 WhatsApp notifications (reser
 
       const response = await postBooking(
         p8.slug,
-        bookingBody(p8.simpleWashId, at(WEDNESDAY_DEC_9, "09:00"), {
+        bookingBody(p8.simpleWashId, at(NEXT_WEDNESDAY, "09:00"), {
           customer: { name: "Lucas Silva", whatsapp: "31988382525" },
           whatsappOptIn: false,
         }),

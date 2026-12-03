@@ -20,6 +20,7 @@ import { createP8CarWash } from "./helpers/p8CarWash";
 import { at, bookingBody, getCarWash, getDays, getSlots, postBooking } from "./helpers/publicApi";
 import { runReceitaImport, writeReceitaFixture } from "./helpers/receitaFixture";
 import { normalizeIp } from "@/server/rateLimit";
+import { purgeExpiredData } from "@/server/maintenance/purge";
 import { db, isTestDatabaseConfigured, resetDatabase } from "./helpers/testDatabase";
 
 const BASE_URL = "http://localhost";
@@ -308,7 +309,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US18 unclaimed profiles, activatio
       const nearby = await listDirectory("?city=Belo%20Horizonte&lat=-19.93&lng=-43.94");
       expect(nearby.body.carWashes.map((c) => c.slug)).toEqual(["brilho-active", "lava-jato-unclaimed"]);
 
-      // Pure "near me": nothing ACTIVE within 30 km, so only the UNCLAIMED profile shows; REMOVED never does.
+      // Pure "near me": nothing ACTIVE within 5 km, so only the UNCLAIMED profile shows; REMOVED never does.
       const nearMe = await listDirectory("?lat=-19.93&lng=-43.94");
       expect(nearMe.body.carWashes.map((c) => c.slug)).not.toContain("lava-jato-removed");
 
@@ -581,7 +582,12 @@ describe.skipIf(!isTestDatabaseConfigured())("US18 unclaimed profiles, activatio
     it("the code is valid for 15 minutes and expires after that", async () => {
       const sent = captureCodes();
       await createImportedProfile({ slug: "claim-ttl-ok" });
-      await createImportedProfile({ slug: "claim-ttl-late", cnpj: OTHER_CNPJ });
+      await createImportedProfile({
+        slug: "claim-ttl-late",
+        cnpj: OTHER_CNPJ,
+        officialPhone: "31987659999",
+        officialEmail: "other-ttl@dominio.com",
+      });
       const start = new Date();
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(start);
@@ -775,7 +781,7 @@ describe.skipIf(!isTestDatabaseConfigured())("US18 unclaimed profiles, activatio
     it("notifies the official contact on a wrong code, on a confirmed activation code and on a completed removal", async () => {
       const sent = captureCodes();
       const notices = captureNotices();
-      await createImportedProfile({ slug: "notice-claim" });
+      await createImportedProfile({ slug: "notice-claim", officialEmail: "notice-claim@dominio.com" });
       await createImportedProfile({ slug: "notice-removal", cnpj: OTHER_CNPJ, officialPhone: null });
 
       const claim = await startClaim({ slug: "notice-claim", cnpj: CNPJ });
@@ -801,7 +807,12 @@ describe.skipIf(!isTestDatabaseConfigured())("US18 unclaimed profiles, activatio
       vi.spyOn(logSender, "notify").mockRejectedValue(new Error("provider down"));
       vi.spyOn(emailSender, "notify").mockRejectedValue(new Error("provider down"));
       await createImportedProfile({ slug: "notice-fail-claim" });
-      await createImportedProfile({ slug: "notice-fail-removal", cnpj: OTHER_CNPJ });
+      await createImportedProfile({
+        slug: "notice-fail-removal",
+        cnpj: OTHER_CNPJ,
+        officialPhone: "31987658888",
+        officialEmail: "notice-fail-removal@dominio.com",
+      });
 
       const claim = await startClaim({ slug: "notice-fail-claim", cnpj: CNPJ });
       const claimId = claim.body.claimId as string;
@@ -868,6 +879,168 @@ describe.skipIf(!isTestDatabaseConfigured())("US18 unclaimed profiles, activatio
       const blocked = await startClaim({ slug: "nope", cnpj: CNPJ }, "2001:db8:feed:1:ffff::99");
       expect(blocked.status).toBe(429);
       expect((await startClaim({ slug: "nope", cnpj: CNPJ }, "2001:db8:feed:2::1")).status).toBe(409);
+    });
+  });
+
+  describe("US18.17-19: shared official contact blocks activation but allows removal", () => {
+    it("blocks CLAIM with 422 NO_OFFICIAL_CONTACT when phone or email matches another non-REMOVED profile, and ignores REMOVED profiles", async () => {
+      const sent = captureCodes();
+      await createImportedProfile({
+        slug: "shared-one",
+        cnpj: CNPJ,
+        officialPhone: "31999990001",
+        officialEmail: "Shared@Contador.com",
+      });
+      await createImportedProfile({
+        slug: "shared-two",
+        cnpj: OTHER_CNPJ,
+        officialPhone: "31999990002",
+        officialEmail: " shared@contador.com ",
+      });
+
+      const blocked = await startClaim({ slug: "shared-one", cnpj: CNPJ });
+      expect(blocked.status).toBe(422);
+      expect(blocked.body.error?.code).toBe("NO_OFFICIAL_CONTACT");
+      expect(sent).toHaveLength(0);
+      expect(await db.carWashClaim.count()).toBe(0);
+
+      // Removal still works via code even with shared contact.
+      const removal = await startRemoval("shared-two", { cnpj: OTHER_CNPJ });
+      expect(removal.status).toBe(201);
+      expect(sent).toHaveLength(1);
+      const verified = await verifyClaim(removal.body.claimId as string, sent[0].code);
+      expect(verified.status).toBe(204);
+
+      // Once shared-two is REMOVED, shared-one is no longer sharing with any active/unclaimed profile.
+      const unblocked = await startClaim({ slug: "shared-one", cnpj: CNPJ }, "198.51.100.77");
+      expect(unblocked.status).toBe(201);
+      expect(sent).toHaveLength(2);
+    });
+  });
+
+  describe("US19: directory API exposes coordinates rounded to 5 decimals", () => {
+    it("returns latitude and longitude rounded to 5 decimals or null when missing", async () => {
+      await createImportedProfile({
+        slug: "with-coords",
+        cnpj: CNPJ,
+        latitude: -19.916681234,
+        longitude: -43.934498765,
+      });
+      await createImportedProfile({
+        slug: "without-coords",
+        cnpj: OTHER_CNPJ,
+      });
+
+      const response = await listDirectoryRoute(new Request("http://localhost/api/public/car-washes"));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      const withCoords = body.carWashes.find((item: { slug: string }) => item.slug === "with-coords");
+      const withoutCoords = body.carWashes.find((item: { slug: string }) => item.slug === "without-coords");
+      expect(withCoords.latitude).toBe(-19.91668);
+      expect(withCoords.longitude).toBe(-43.9345);
+      expect(withoutCoords.latitude).toBeNull();
+      expect(withoutCoords.longitude).toBeNull();
+    });
+  });
+  describe("R13 regressions", () => {
+    const THIRD_CNPJ = "11222333000181";
+
+    it("R13-3 detects a shared phone stored with formatting: '(31) 99999-0001' vs '31999990001'", async () => {
+      const sent = captureCodes();
+      await createImportedProfile({
+        slug: "shared-formatted-one",
+        cnpj: CNPJ,
+        officialPhone: "31999990001",
+        officialEmail: "one@dominio.com",
+      });
+      await createImportedProfile({
+        slug: "shared-formatted-two",
+        cnpj: OTHER_CNPJ,
+        officialPhone: "(31) 99999-0001",
+        officialEmail: "two@dominio.com",
+      });
+      // US18.18: the answer is identical to a profile without any official contact.
+      await createImportedProfile({ slug: "no-contact", cnpj: THIRD_CNPJ, officialPhone: null, officialEmail: null });
+      const noContact = await startClaim({ slug: "no-contact", cnpj: THIRD_CNPJ }, "198.51.100.30");
+      expect(noContact.status).toBe(422);
+
+      const one = await startClaim({ slug: "shared-formatted-one", cnpj: CNPJ }, "198.51.100.31");
+      const two = await startClaim({ slug: "shared-formatted-two", cnpj: OTHER_CNPJ }, "198.51.100.32");
+      for (const blocked of [one, two]) {
+        expect(blocked.status).toBe(422);
+        expect(blocked.body.error?.code).toBe("NO_OFFICIAL_CONTACT");
+        expect(blocked.text).toBe(noContact.text);
+      }
+      expect(sent).toHaveLength(0);
+      expect(await db.carWashClaim.count()).toBe(0);
+      const statuses = await db.carWash.findMany({
+        where: { slug: { in: ["shared-formatted-one", "shared-formatted-two"] } },
+        select: { status: true },
+      });
+      expect(statuses.map((row) => row.status)).toEqual(["UNCLAIMED", "UNCLAIMED"]);
+    });
+
+    it("R13-12 GET /api/public/car-washes geocodes an address only with geocode=1 (never per keystroke)", async () => {
+      await createImportedProfile({ slug: "geo-target", latitude: -19.93, longitude: -43.94 });
+      const fetchMock = vi.fn(async () => new Response("[]", { status: 200, headers: { "content-type": "application/json" } }));
+      vi.stubGlobal("fetch", fetchMock);
+      // The geocoder is switched off under tests; lift that guard so "no fetch" really means "not requested".
+      vi.stubEnv("VITEST", "");
+      vi.stubEnv("NODE_ENV", "development");
+      const purgeDone = vi.spyOn(db.carWashClaim, "updateMany");
+      try {
+        const query = `Rua Qualquer Coisa ${Date.now()}`;
+        const list = (suffix: string) =>
+          listDirectoryRoute(
+            new Request(`${BASE_URL}/api/public/car-washes?q=${encodeURIComponent(query)}${suffix}`, {
+              headers: { "x-forwarded-for": "198.51.100.40" },
+            }),
+          );
+
+        for (const suffix of ["", "&geocode=0", "&geocode=true"]) {
+          expect((await list(suffix)).status).toBe(200);
+        }
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        // Control: with geocode=1 the same search does call the geocoder (so the check above is meaningful).
+        expect((await list("&geocode=1")).status).toBe(200);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain("nominatim.openstreetmap.org");
+      } finally {
+        // NODE_ENV != test also lets handle() start its once-per-hour purge: wait for it before leaving.
+        await vi.waitFor(() => expect(purgeDone).toHaveBeenCalled(), { timeout: 5000 }).catch(() => {});
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("purge clears the IP hash of claims older than 90 days (91 days) and keeps it at 89 days", async () => {
+      const profile = await createImportedProfile({ slug: "purge-claims" });
+      const now = new Date();
+      const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+      const claim = (createdAt: Date) =>
+        db.carWashClaim.create({
+          data: {
+            carWashId: profile.id,
+            kind: "CLAIM",
+            cnpj: CNPJ,
+            channel: "PHONE",
+            codeHash: "0".repeat(64),
+            expiresAt: new Date(createdAt.getTime() + 15 * 60 * 1000),
+            createdAt,
+            ipHash: "a".repeat(64),
+          },
+        });
+      const old = await claim(daysAgo(91));
+      const recent = await claim(daysAgo(89));
+
+      const result = await purgeExpiredData(now);
+
+      expect(result.clearedClaimIpHashes).toBe(1);
+      expect((await db.carWashClaim.findUniqueOrThrow({ where: { id: old.id } })).ipHash).toBeNull();
+      expect((await db.carWashClaim.findUniqueOrThrow({ where: { id: recent.id } })).ipHash).toBe("a".repeat(64));
+      // The claim row itself (audit of who activated/removed) stays.
+      expect(await db.carWashClaim.count()).toBe(2);
     });
   });
 });

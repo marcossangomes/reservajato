@@ -62,6 +62,10 @@ class MetaHttpError extends NotificationSendError {
   }
 }
 
+export function isOutside24hWindowError(error: unknown): boolean {
+  return error instanceof MetaHttpError && error.code === META_OUTSIDE_24H_WINDOW_CODE;
+}
+
 function buildTemplatePayload(message: OutgoingMessage, language: string) {
   return {
     messaging_product: "whatsapp",
@@ -170,6 +174,65 @@ export async function sendWhatsAppText(to: string, body: string): Promise<SendRe
     to: normalizeBrazilWhatsAppRecipient(to),
     type: "text",
     text: { preview_url: false, body },
+  });
+}
+
+/** Button component of a template message (e.g. the copy-code button of AUTHENTICATION templates). */
+export interface TemplateButton {
+  sub_type: "url" | "quick_reply";
+  /** Zero-based position of the button in the approved template. */
+  index: number;
+  /** Dynamic parameters of the button (one text for a dynamic URL / copy-code button). */
+  parameters: string[];
+}
+
+/** Meta rejects newlines, tabs and runs of 4+ spaces inside template parameters. */
+export function sanitizeTemplateParam(value: string, maxLength = 60): string {
+  const cleaned = value.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim();
+  return cleaned.length > 0 ? cleaned.slice(0, maxLength) : "-";
+}
+
+export interface SendTemplateOptions {
+  language?: string;
+  buttons?: TemplateButton[];
+}
+
+export async function sendWhatsAppTemplate(
+  to: string,
+  templateName: string,
+  parameters: string[],
+  options: SendTemplateOptions = {},
+): Promise<SendResult> {
+  if (process.env.WHATSAPP_PROVIDER !== "meta") {
+    console.info(`[notifications] log provider: kind=TEMPLATE(${templateName}) to=***${to.slice(-4)}`);
+    return { providerMessageId: `log-${randomUUID()}` };
+  }
+  const token = process.env.WHATSAPP_ACCESS_TOKEN;
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!token || !phoneNumberId) throw new NotificationSendError("meta provider not configured");
+  const language = options.language ?? (process.env.WHATSAPP_TEMPLATE_LANG || "pt_BR");
+
+  const components: Record<string, unknown>[] = [];
+  if (parameters.length > 0) {
+    components.push({
+      type: "body",
+      parameters: parameters.map((value) => ({ type: "text", text: sanitizeTemplateParam(value) })),
+    });
+  }
+  for (const button of options.buttons ?? []) {
+    components.push({
+      type: "button",
+      sub_type: button.sub_type,
+      index: String(button.index),
+      parameters: button.parameters.map((value) => ({ type: "text", text: sanitizeTemplateParam(value, 15) })),
+    });
+  }
+
+  return sendMetaPayload(token, phoneNumberId, {
+    messaging_product: "whatsapp",
+    to: normalizeBrazilWhatsAppRecipient(to),
+    type: "template",
+    template: { name: templateName, language: { code: language }, components },
   });
 }
 

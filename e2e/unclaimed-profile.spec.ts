@@ -28,7 +28,7 @@ test.beforeAll(async () => {
       source: "receita",
       sourceId: LONG_CNPJ,
       cnpj: LONG_CNPJ,
-      officialPhone: OFFICIAL_PHONE,
+      officialPhone: "31987650000",
       importedAt: new Date(),
     },
   });

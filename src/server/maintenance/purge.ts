@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Personal data in a booking is anonymized this long after the booking started (12 months). */
 const BOOKING_RETENTION_DAYS = 365;
+const CLAIM_IP_RETENTION_DAYS = 90;
 const RATE_LIMIT_RETENTION_MS = DAY_MS;
 
 export const ANONYMIZED_NAME = "Cliente anonimizado";
@@ -14,6 +15,7 @@ export interface PurgeResult {
   deletedCustomers: number;
   deletedSessions: number;
   deletedRateLimitHits: number;
+  clearedClaimIpHashes: number;
 }
 
 /**
@@ -54,11 +56,17 @@ export async function purgeExpiredData(now: Date): Promise<PurgeResult> {
   const hits = await db.rateLimitHit.deleteMany({
     where: { createdAt: { lt: new Date(now.getTime() - RATE_LIMIT_RETENTION_MS) } },
   });
+  const claimIpCutoff = new Date(now.getTime() - CLAIM_IP_RETENTION_DAYS * DAY_MS);
+  const clearedClaims = await db.carWashClaim.updateMany({
+    where: { createdAt: { lt: claimIpCutoff }, ipHash: { not: null } },
+    data: { ipHash: null },
+  });
   return {
     anonymizedBookings: anonymized.count,
     deletedNotifications: notifications.count,
     deletedCustomers: customers.count,
     deletedSessions: sessions.count,
     deletedRateLimitHits: hits.count,
+    clearedClaimIpHashes: clearedClaims.count,
   };
 }

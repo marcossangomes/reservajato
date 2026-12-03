@@ -1,4 +1,9 @@
-import { NotificationSendError, sendWhatsAppText } from "@/server/notifications/provider";
+import {
+  isOutside24hWindowError,
+  NotificationSendError,
+  sendWhatsAppTemplate,
+  sendWhatsAppText,
+} from "@/server/notifications/provider";
 
 export type VerificationChannel = "PHONE" | "EMAIL";
 
@@ -48,15 +53,28 @@ export const logSender: VerificationSender = {
   },
 };
 
-/** WhatsApp sender, reusing the notification provider (meta or log). Free-text message to the official phone. */
+const VERIFICATION_TEMPLATE_NAME =
+  process.env.WHATSAPP_VERIFICATION_TEMPLATE?.trim() || "reservajato_codigo_verificacao";
+
+/** WhatsApp sender, reusing the notification provider (meta or log). Falls back to approved template outside 24h. */
 export const whatsappSender: VerificationSender = {
   async send(message) {
     if (message.channel !== "PHONE") throw new NotificationSendError("whatsapp sender only supports PHONE");
-    const text =
-      message.purpose === "CLAIM"
-        ? `Reservajato: seu código para ativar o perfil do lava-jato é ${message.code}. Vale por 15 minutos. Não foi você? Escreva para suporte@reservajato.com.br.`
-        : `Reservajato: seu código para remover o perfil do lava-jato é ${message.code}. Vale por 15 minutos. Não foi você? Escreva para suporte@reservajato.com.br.`;
-    await sendWhatsAppText(`55${message.destination}`, text);
+    const action = message.purpose === "CLAIM" ? "ativar" : "remover";
+    const text = `Reservajato: seu código para ${action} o perfil do lava-jato é ${message.code}. Vale por 15 minutos. Não foi você? Escreva para ${SUPPORT_EMAIL}.`;
+    const recipient = `55${message.destination}`;
+    try {
+      await sendWhatsAppText(recipient, text);
+    } catch (error) {
+      if (isOutside24hWindowError(error)) {
+        // AUTHENTICATION template: one body parameter (the code) plus the copy-code button.
+        await sendWhatsAppTemplate(recipient, VERIFICATION_TEMPLATE_NAME, [message.code], {
+          buttons: [{ sub_type: "url", index: 0, parameters: [message.code] }],
+        });
+        return;
+      }
+      throw error;
+    }
   },
   async notify(notice) {
     if (notice.channel !== "PHONE") throw new NotificationSendError("whatsapp sender only supports PHONE");
