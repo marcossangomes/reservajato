@@ -55,15 +55,19 @@ export async function GET(request: Request) {
       throw new ApiError(400, "VALIDATION_ERROR", "Coordenadas inválidas.", fields);
     }
 
+    const radiusKm = parsePageInt(searchParams.get("radiusKm"), "radiusKm", 1, 30);
     const limit = parsePageInt(searchParams.get("limit"), "limit", 1, MAX_DIRECTORY_PAGE_SIZE);
     const offset = parsePageInt(searchParams.get("offset"), "offset", 0, MAX_OFFSET);
 
     const [{ carWashes, nextOffset }, cities] = await Promise.all([
-      listPublicCarWashesPage({ query, city, lat, lng, limit, offset, geocodeClientKey: ipKey, geocode: searchParams.get("geocode") === "1" }),
+      listPublicCarWashesPage({ query, city, lat, lng, radiusKm, limit, offset, geocodeClientKey: ipKey, geocode: searchParams.get("geocode") === "1" }),
       listPublicCities(),
     ]);
     const pureNearMe = lat !== null && !query?.trim() && !city?.trim();
-    const nearMe = pureNearMe ? { radiusKm: NEAR_ME_RADIUS_KM, fallback: isNearMeFallback(carWashes) } : null;
+    const effectiveRadiusKm = radiusKm ?? NEAR_ME_RADIUS_KM;
+    const nearMe = pureNearMe
+      ? { radiusKm: effectiveRadiusKm, fallback: isNearMeFallback(carWashes, effectiveRadiusKm) }
+      : null;
     return json({ carWashes, cities, nearMe, nextOffset });
   });
 }

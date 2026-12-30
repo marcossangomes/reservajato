@@ -12,6 +12,7 @@ import { db, isTestDatabaseConfigured, resetDatabase } from "./helpers/testDatab
 
 interface DirectoryBody {
   carWashes: { slug: string; distanceKm: number | null }[];
+  nearMe: { radiusKm: number; fallback: boolean } | null;
   nextOffset: number | null;
 }
 
@@ -104,6 +105,58 @@ describe.skipIf(!isTestDatabaseConfigured())("Directory search: abbreviations an
       expect(body.carWashes).toEqual([]);
       await search(`q=${encodeURIComponent("rua qwxyz 456")}&geocode=0`);
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("radiusKm", () => {
+    it("rejects invalid radiusKm values with 400 VALIDATION_ERROR", async () => {
+      for (const raw of ["0", "31", "-5", "abc", "5.5"]) {
+        const res = await listDirectory(
+          new Request(`http://localhost/api/public/car-washes?lat=-22.91&lng=-47.06&radiusKm=${encodeURIComponent(raw)}`),
+        );
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as {
+          error: { code: string; fields?: Record<string, string> };
+        };
+        expect(body.error.code).toBe("VALIDATION_ERROR");
+        expect(body.error.fields?.radiusKm).toBeTruthy();
+      }
+
+      // Empty radiusKm is treated as omitted (defaults to 5 km).
+      const emptyRes = await search("lat=-22.91&lng=-47.06&radiusKm=");
+      expect(emptyRes.nearMe).toEqual({ radiusKm: 5, fallback: false });
+    });
+
+    it("filters by radiusKm when lat/lng are provided, echoes nearMe.radiusKm, and falls back when empty", async () => {
+      const origin = { lat: -22.91, lng: -47.06 };
+      for (const [slug, lat, lng] of [
+        ["wash-2km", -22.91, -47.04],   // ~2.05 km east
+        ["wash-12km", -22.91, -46.94],  // ~12.30 km east
+        ["wash-25km", -22.91, -46.81],  // ~25.63 km east
+      ] as const) {
+        await createP8CarWash({ slug });
+        await db.carWash.update({ where: { slug }, data: { latitude: lat, longitude: lng } });
+      }
+
+      // radiusKm=1: none within 1 km -> falls back to closest car washes with fallback: true.
+      const fallbackBody = await search(`lat=${origin.lat}&lng=${origin.lng}&radiusKm=1`);
+      expect(fallbackBody.carWashes.map((c) => c.slug)).toEqual(["wash-2km", "wash-12km", "wash-25km"]);
+      expect(fallbackBody.nearMe).toEqual({ radiusKm: 1, fallback: true });
+
+      // radiusKm=5: only wash-2km is within 5 km.
+      const body5 = await search(`lat=${origin.lat}&lng=${origin.lng}&radiusKm=5`);
+      expect(body5.carWashes.map((c) => c.slug)).toEqual(["wash-2km"]);
+      expect(body5.nearMe).toEqual({ radiusKm: 5, fallback: false });
+
+      // radiusKm=15: wash-2km and wash-12km are within 15 km.
+      const body15 = await search(`lat=${origin.lat}&lng=${origin.lng}&radiusKm=15`);
+      expect(body15.carWashes.map((c) => c.slug)).toEqual(["wash-2km", "wash-12km"]);
+      expect(body15.nearMe).toEqual({ radiusKm: 15, fallback: false });
+
+      // radiusKm=30 (upper boundary): all three are within 30 km.
+      const body30 = await search(`lat=${origin.lat}&lng=${origin.lng}&radiusKm=30`);
+      expect(body30.carWashes.map((c) => c.slug)).toEqual(["wash-2km", "wash-12km", "wash-25km"]);
+      expect(body30.nearMe).toEqual({ radiusKm: 30, fallback: false });
     });
   });
 });

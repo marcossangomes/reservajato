@@ -52,6 +52,8 @@ export interface ListPublicCarWashesOptions {
   city?: string | null;
   lat?: number | null;
   lng?: number | null;
+  /** Search radius in km for near-me and geocoded address fallback; default NEAR_ME_RADIUS_KM (5). */
+  radiusKm?: number | null;
   /** Page size; default 24, max 48. */
   limit?: number | null;
   /** Number of results to skip (offset pagination). */
@@ -102,8 +104,11 @@ export const NEAR_ME_RADIUS_KM = 5;
 export const NEAR_ME_FALLBACK_COUNT = 5;
 
 /** True when a "near me" result had to fall back to car washes outside the radius. */
-export function isNearMeFallback(carWashes: { distanceKm: number | null }[]): boolean {
-  return carWashes.length > 0 && carWashes.every((item) => item.distanceKm !== null && item.distanceKm > NEAR_ME_RADIUS_KM);
+export function isNearMeFallback(
+  carWashes: { distanceKm: number | null }[],
+  radiusKm: number = NEAR_ME_RADIUS_KM,
+): boolean {
+  return carWashes.length > 0 && carWashes.every((item) => item.distanceKm !== null && item.distanceKm > radiusKm);
 }
 
 const STREET_ABBREVIATIONS: Record<string, string[]> = {
@@ -245,6 +250,7 @@ export async function listPublicCarWashesPage(
   const hasUserCoords = isValidCoordinates(opts.lat, opts.lng);
   const lat = hasUserCoords ? (opts.lat as number) : null;
   const lng = hasUserCoords ? (opts.lng as number) : null;
+  const radiusKm = opts.radiusKm ?? NEAR_ME_RADIUS_KM;
   const query = opts.query?.trim().slice(0, MAX_SEARCH_LENGTH) ?? "";
   const cityKey = opts.city?.trim() ? normalizeSearchText(opts.city.trim().slice(0, MAX_SEARCH_LENGTH)) : "";
   const tokens = query ? tokenizeSearchQuery(query) : [];
@@ -336,9 +342,9 @@ export async function listPublicCarWashesPage(
     // Pure "near me": only inside the radius; when nothing is that close, the closest few (offset 0 only).
     const withCoords = Prisma.sql`cw.latitude IS NOT NULL AND cw.longitude IS NOT NULL`;
     // Bounding box (index-friendly, slightly generous) + exact Haversine check below.
-    const box = Prisma.sql`earth_box(ll_to_earth(${lat}::float8, ${lng}::float8), ${NEAR_ME_RADIUS_KM * 1100}::float8) @> ll_to_earth(cw.latitude, cw.longitude)`;
+    const box = Prisma.sql`earth_box(ll_to_earth(${lat}::float8, ${lng}::float8), ${radiusKm * 1100}::float8) @> ll_to_earth(cw.latitude, cw.longitude)`;
     const fetched = await runPage([withCoords, box], limit + 1, offset, false);
-    const inRadius = fetched.filter((row) => row.distance_km !== null && row.distance_km <= NEAR_ME_RADIUS_KM);
+    const inRadius = fetched.filter((row) => row.distance_km !== null && row.distance_km <= radiusKm);
     if (inRadius.length === 0 && offset === 0) {
       rows = await runPage([withCoords], NEAR_ME_FALLBACK_COUNT, 0, true);
     } else {
@@ -360,7 +366,7 @@ export async function listPublicCarWashesPage(
     hasMore = rows.length > limit;
 
     // If an address-like query (2+ tokens) had no text match and no user GPS was passed,
-    // geocode the typed address and return nearby car washes within NEAR_ME_RADIUS_KM.
+    // geocode the typed address and return nearby car washes within radiusKm.
     if (rows.length === 0 && offset === 0 && !hasUserCoords && tokens.length >= 2) {
       const addressCoords = await geocodeAddressQuery(query, opts.city, opts.geocode ? opts.geocodeClientKey : null);
       if (addressCoords) {
@@ -370,7 +376,7 @@ export async function listPublicCarWashesPage(
             cos(radians(${addressCoords.lat}::float8)) * cos(radians(cw.latitude)) * power(sin(radians(cw.longitude - ${addressCoords.lng}::float8) / 2), 2)
           ))) END`;
         const withCoords = Prisma.sql`cw.latitude IS NOT NULL AND cw.longitude IS NOT NULL`;
-        const box = Prisma.sql`earth_box(ll_to_earth(${addressCoords.lat}::float8, ${addressCoords.lng}::float8), ${NEAR_ME_RADIUS_KM * 1100}::float8) @> ll_to_earth(cw.latitude, cw.longitude)`;
+        const box = Prisma.sql`earth_box(ll_to_earth(${addressCoords.lat}::float8, ${addressCoords.lng}::float8), ${radiusKm * 1100}::float8) @> ll_to_earth(cw.latitude, cw.longitude)`;
         const nearWhere = Prisma.join([...baseWhere, withCoords, box], " AND ");
         const nearRows = await db.$queryRaw<DirectoryRow[]>(Prisma.sql`
           SELECT cw.id, cw.slug, cw.name, cw.address_line, cw.neighborhood, cw.city, cw.state, cw.about, cw.latitude, cw.longitude, cw.status::text AS status,
@@ -379,7 +385,7 @@ export async function listPublicCarWashesPage(
           WHERE ${nearWhere}
           ORDER BY (cw.status <> 'ACTIVE'::"car_wash_status"), distance_km ASC NULLS LAST, cw.name_key, cw.id
           LIMIT ${GEOCODE_FALLBACK_MAX}::int`);
-        const inRadius = nearRows.filter((row) => row.distance_km !== null && row.distance_km <= NEAR_ME_RADIUS_KM);
+        const inRadius = nearRows.filter((row) => row.distance_km !== null && row.distance_km <= radiusKm);
         rows = inRadius.length > 0 ? inRadius : [];
         // The geocoded fallback only runs for the first page and returns everything inside the radius
         // (up to GEOCODE_FALLBACK_MAX), so there is no next page to request.

@@ -41,7 +41,12 @@ interface Coordinates {
 type GeoStatus = "idle" | "loading" | "active";
 
 const DEBOUNCE_MS = 220;
+const RADIUS_DEBOUNCE_MS = 250;
 const MAX_SUGGESTIONS = 6;
+const DEFAULT_RADIUS_KM = 5;
+const MIN_RADIUS_KM = 1;
+const MAX_RADIUS_KM = 30;
+const RADIUS_PRESETS = [5, 10, 15, 20, 30] as const;
 
 const distanceKmFormatter = new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 1,
@@ -82,6 +87,7 @@ export function CarWashDirectorySearch({
 }: CarWashDirectorySearchProps) {
   const { hero, directory } = homeCopy;
   const listboxId = useId();
+  const radiusInputId = useId();
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,6 +97,8 @@ export function CarWashDirectorySearch({
   const [city, setCity] = useState(initialCity);
   const [view, setView] = useState<DirectoryView>(initialView);
   const [coords, setCoords] = useState<Coordinates | null>(null);
+  const [radiusKm, setRadiusKm] = useState<number>(DEFAULT_RADIUS_KM);
+  const [nearMeRadiusKm, setNearMeRadiusKm] = useState<number>(DEFAULT_RADIUS_KM);
   const [geoStatus, setGeoStatus] = useState<GeoStatus>("idle");
   const [geoError, setGeoError] = useState<string | null>(null);
 
@@ -119,15 +127,19 @@ export function CarWashDirectorySearch({
     return () => cancelPendingRequests();
   }, [cancelPendingRequests]);
 
-  // Latest query/city/view for callbacks that resolve later (e.g. the silent geolocation below).
+  // Latest query/city/view/coords/radiusKm for callbacks that resolve later (e.g. silent geolocation or debounced radius).
   const queryRef = useRef(query);
   const cityRef = useRef(city);
   const viewRef = useRef(view);
+  const coordsRef = useRef(coords);
+  const radiusKmRef = useRef(radiusKm);
   useEffect(() => {
     queryRef.current = query;
     cityRef.current = city;
     viewRef.current = view;
-  }, [query, city, view]);
+    coordsRef.current = coords;
+    radiusKmRef.current = radiusKm;
+  }, [query, city, view, coords, radiusKm]);
 
   const syncBrowserUrl = useCallback((nextQuery: string, nextCity: string, nextView: DirectoryView = viewRef.current) => {
     const href = buildHomeHref(nextQuery.trim(), nextCity.trim(), nextView);
@@ -148,7 +160,13 @@ export function CarWashDirectorySearch({
   );
 
   const executeFetch = useCallback(
-    async (nextQuery: string, nextCity: string, nextCoords: Coordinates | null, geocode = false) => {
+    async (
+      nextQuery: string,
+      nextCity: string,
+      nextCoords: Coordinates | null,
+      geocode = false,
+      nextRadiusKm: number = radiusKmRef.current,
+    ) => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -170,6 +188,9 @@ export function CarWashDirectorySearch({
           params.set("lat", String(nextCoords.lat));
           params.set("lng", String(nextCoords.lng));
         }
+        if (nextCoords || trimmedQ) {
+          params.set("radiusKm", String(nextRadiusKm));
+        }
 
         const qs = params.toString();
         const response = await fetch(qs ? `/api/public/car-washes?${qs}` : "/api/public/car-washes", {
@@ -189,7 +210,12 @@ export function CarWashDirectorySearch({
 
         if (controller.signal.aborted) return;
         setCarWashes(data.carWashes);
-        setNearMeFallback(Boolean(nextCoords && data.nearMe?.fallback));
+        setNearMeFallback(Boolean((nextCoords || trimmedQ) && data.nearMe?.fallback));
+        if ((nextCoords || trimmedQ) && typeof data.nearMe?.radiusKm === "number" && Number.isFinite(data.nearMe.radiusKm)) {
+          setNearMeRadiusKm(data.nearMe.radiusKm);
+        } else {
+          setNearMeRadiusKm(nextRadiusKm);
+        }
         if (Array.isArray(data.cities)) {
           setAvailableCities(data.cities);
         }
@@ -299,12 +325,41 @@ export function CarWashDirectorySearch({
     setQuery("");
     setCity("");
     setCoords(null);
+    setRadiusKm(DEFAULT_RADIUS_KM);
+    setNearMeRadiusKm(DEFAULT_RADIUS_KM);
+    radiusKmRef.current = DEFAULT_RADIUS_KM;
     setGeoStatus("idle");
     setGeoError(null);
     setActiveIndex(-1);
     setIsDropdownDismissed(true);
     syncBrowserUrl("", "");
     void executeFetch("", "", null);
+  };
+
+  const handleRadiusChange = (rawValue: number) => {
+    const nextRadius = Math.min(
+      MAX_RADIUS_KM,
+      Math.max(MIN_RADIUS_KM, Math.round(Number.isFinite(rawValue) ? rawValue : DEFAULT_RADIUS_KM)),
+    );
+    cancelPendingRequests();
+    setRadiusKm(nextRadius);
+    radiusKmRef.current = nextRadius;
+    if (!coordsRef.current && !queryRef.current.trim()) return;
+
+    setIsLoading(true);
+    setFetchError(null);
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      void executeFetch(queryRef.current, cityRef.current, coordsRef.current, false, nextRadius);
+    }, RADIUS_DEBOUNCE_MS);
+  };
+
+  const handleRadiusPresetClick = (presetKm: number) => {
+    cancelPendingRequests();
+    setRadiusKm(presetKm);
+    radiusKmRef.current = presetKm;
+    if (!coordsRef.current && !queryRef.current.trim()) return;
+    void executeFetch(queryRef.current, cityRef.current, coordsRef.current, false, presetKm);
   };
 
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -706,9 +761,9 @@ export function CarWashDirectorySearch({
                   </span>
                 )}
               </p>
-              {coords && nearMeFallback && carWashes.length > 0 && (
+              {(coords || trimmedQuery.length > 0) && nearMeFallback && carWashes.length > 0 && (
                 <p className="mt-2 rounded-control border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-800">
-                  {directory.nearMeFallback}
+                  {directory.nearMeFallback(nearMeRadiusKm)}
                 </p>
               )}
             </div>
@@ -758,6 +813,78 @@ export function CarWashDirectorySearch({
               )}
             </div>
           </div>
+
+          {coords || trimmedQuery.length > 0 ? (
+            <div className="mt-4 rounded-card border border-line bg-white p-3.5 shadow-card sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <label htmlFor={radiusInputId} className="text-sm font-bold tabular-nums text-ink">
+                  {directory.radiusLabel(radiusKm)}
+                </label>
+                <div
+                  role="group"
+                  aria-label={directory.radiusPresetsLabel}
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  {RADIUS_PRESETS.map((presetKm) => {
+                    const isActive = radiusKm === presetKm;
+                    return (
+                      <button
+                        key={presetKm}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => handleRadiusPresetClick(presetKm)}
+                        className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border px-3 text-xs font-semibold tabular-nums transition sm:text-sm ${
+                          isActive
+                            ? "border-brand-600 bg-brand-50 text-brand-800"
+                            : "border-line-strong bg-white text-ink hover:border-brand-600 hover:bg-brand-50"
+                        }`}
+                      >
+                        {directory.radiusPreset(presetKm)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                <span aria-hidden="true" className="shrink-0 text-xs font-medium tabular-nums text-muted">
+                  {directory.radiusMinLabel}
+                </span>
+                <input
+                  id={radiusInputId}
+                  type="range"
+                  min={MIN_RADIUS_KM}
+                  max={MAX_RADIUS_KM}
+                  step={1}
+                  value={radiusKm}
+                  onChange={(event) => handleRadiusChange(Number(event.target.value))}
+                  aria-label={directory.radiusSliderLabel}
+                  aria-valuetext={directory.radiusValueText(radiusKm)}
+                  className="h-11 w-full cursor-pointer accent-brand-600"
+                />
+                <span aria-hidden="true" className="shrink-0 text-xs font-medium tabular-nums text-muted">
+                  {directory.radiusMaxLabel}
+                </span>
+              </div>
+            </div>
+          ) : (
+            view === "map" && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-white px-4 py-3 shadow-card">
+                <p className="flex items-center gap-2 text-sm text-muted">
+                  <MapPinIcon className="size-4 shrink-0 text-brand-700" />
+                  <span>{directory.map.enableNearMePrompt}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={handleNearMeClick}
+                  disabled={geoStatus === "loading"}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-line-strong bg-white px-3.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-wait disabled:opacity-80"
+                >
+                  <MapPinIcon className="size-4 shrink-0" />
+                  <span>{geoStatus === "loading" ? hero.nearMeLoading : hero.nearMeButton}</span>
+                </button>
+              </div>
+            )
+          )}
 
           {fetchError && (
             <div
