@@ -93,7 +93,6 @@ function seedBooking(
     customer: { name, whatsapp: "11988887777" },
     cancelledBy: null,
     pendingExpiresAt: status === "PENDING" ? new Date(Date.now() + 2 * 3600_000).toISOString() : null,
-    whatsappOptIn: id !== "b3",
     plate, carModel,
   };
 }
@@ -241,7 +240,6 @@ let profile: CarWashProfile = {
   ownerWhatsapp: "11988887777",
   timezone: "America/Sao_Paulo",
   autoConfirmBookings: false,
-  whatsappNotificationsEnabled: true,
   addressLine: "Rua das Palmeiras, 120",
   neighborhood: "Vila Mariana",
   city: "São Paulo",
@@ -274,7 +272,6 @@ export async function mockSaveProfile(input: CarWashProfileInput): Promise<CarWa
     name: input.name.trim(),
     ownerWhatsapp: input.ownerWhatsapp,
     autoConfirmBookings: input.autoConfirmBookings,
-    whatsappNotificationsEnabled: input.whatsappNotificationsEnabled,
     addressLine: addressParts[0],
     neighborhood: clean(input.neighborhood),
     city: addressParts[1],

@@ -59,9 +59,6 @@ function ProfileForm({ initial }: { initial: CarWashProfile }) {
     about: initial.about ?? "",
   });
   const [autoConfirm, setAutoConfirm] = useState(initial.autoConfirmBookings === true);
-  const [whatsappNotifications, setWhatsappNotifications] = useState(
-    initial.whatsappNotificationsEnabled !== false,
-  );
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -112,7 +109,6 @@ function ProfileForm({ initial }: { initial: CarWashProfile }) {
         name: values.name.trim(),
         ownerWhatsapp: digitsOnly(values.ownerWhatsapp),
         autoConfirmBookings: autoConfirm,
-        whatsappNotificationsEnabled: whatsappNotifications,
         addressLine: values.addressLine.trim(),
         neighborhood: values.neighborhood.trim(),
         city: values.city.trim(),
@@ -235,42 +231,6 @@ function ProfileForm({ initial }: { initial: CarWashProfile }) {
             <span
               className={`absolute top-1 size-6 rounded-full bg-white transition-all ${
                 autoConfirm ? "left-7" : "left-1"
-              }`}
-            />
-          </span>
-        </button>
-      </div>
-
-      <div className="flex items-start justify-between gap-4 rounded-control border border-line-strong bg-white p-4">
-        <div>
-          <p id="whatsapp-notifications-label" className="font-bold">
-            {copy.whatsappNotifications}
-          </p>
-          <p id="whatsapp-notifications-hint" className="mt-1 text-muted">
-            {copy.whatsappNotificationsHint}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={whatsappNotifications}
-          aria-labelledby="whatsapp-notifications-label"
-          aria-describedby="whatsapp-notifications-hint"
-          onClick={() => {
-            setWhatsappNotifications((current) => !current);
-            setSaved(false);
-          }}
-          className="flex h-11 w-16 shrink-0 items-center justify-center rounded-full"
-        >
-          <span
-            aria-hidden="true"
-            className={`relative block h-8 w-14 rounded-full transition-colors ${
-              whatsappNotifications ? "bg-brand-700" : "bg-slate-500"
-            }`}
-          >
-            <span
-              className={`absolute top-1 size-6 rounded-full bg-white transition-all ${
-                whatsappNotifications ? "left-7" : "left-1"
               }`}
             />
           </span>

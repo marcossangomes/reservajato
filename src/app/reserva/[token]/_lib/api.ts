@@ -27,8 +27,6 @@ export interface ManagedBooking {
   cancelledBy?: "OWNER" | "CUSTOMER" | "SYSTEM" | null;
   /** Deadline for the owner to confirm a PENDING booking (ISO UTC), or null. */
   pendingExpiresAt?: string | null;
-  /** The customer accepted WhatsApp notices for this booking. */
-  whatsappOptIn?: boolean;
   canCancel: boolean;
   cancelDeadline: string;
 }
@@ -58,33 +56,4 @@ export async function cancelManagedBooking(token: string): Promise<ManagedBookin
     throw new ApiError(response.status, error?.code ?? "UNKNOWN", error?.message ?? "");
   }
   return (body as { booking: ManagedBooking }).booking;
-}
-
-/** Turns WhatsApp notices on/off for this booking. Throws ApiError/NetworkError. */
-export async function setBookingNotifications(token: string, whatsappOptIn: boolean): Promise<boolean> {
-  if (process.env.NEXT_PUBLIC_USE_MOCK_API === "1" && token.startsWith("mock-")) {
-    return (await import("./mock")).mockSetNotifications(whatsappOptIn);
-  }
-  let response: Response;
-  try {
-    response = await fetch(`/api/public/bookings/${encodeURIComponent(token)}/notifications`, {
-      method: "PUT",
-      cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ whatsappOptIn }),
-    });
-  } catch {
-    throw new NetworkError();
-  }
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    throw response.ok ? new NetworkError() : new ApiError(response.status, "UNKNOWN", "");
-  }
-  if (!response.ok) {
-    const error = (body as { error?: { code?: string; message?: string } })?.error;
-    throw new ApiError(response.status, error?.code ?? "UNKNOWN", error?.message ?? "");
-  }
-  return (body as { whatsappOptIn: boolean }).whatsappOptIn;
 }

@@ -26,8 +26,6 @@ export interface CarWashProfile {
   ownerWhatsapp: string;
   timezone: string;
   autoConfirmBookings?: boolean;
-  /** Master switch for WhatsApp notices; treated as true when missing. */
-  whatsappNotificationsEnabled?: boolean;
   addressLine?: string | null;
   neighborhood?: string | null;
   city?: string | null;
@@ -41,7 +39,6 @@ export interface CarWashProfileInput {
   name: string;
   ownerWhatsapp: string;
   autoConfirmBookings: boolean;
-  whatsappNotificationsEnabled: boolean;
   addressLine?: string;
   neighborhood?: string;
   city?: string;
@@ -80,8 +77,6 @@ export interface OwnerBooking {
   cancelledBy?: "OWNER" | "CUSTOMER" | "SYSTEM" | null;
   /** Deadline for the owner to confirm a PENDING booking (ISO UTC), or null. */
   pendingExpiresAt?: string | null;
-  /** The customer accepted WhatsApp notices for this booking. */
-  whatsappOptIn?: boolean;
   plate: string | null;
   carModel: string | null;
 }

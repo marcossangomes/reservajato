@@ -31,7 +31,7 @@ A marca é **azul** (água, limpeza, confiança).
   fazer.
 
 ## Regras
-- Só edite `docs/design/`, `public/brand/` e `src/styles/`. Telas e componentes são da
+- Só edite `docs/design/`, `public/brand/`, `src/styles/` e `mobile/assets/` (ícone, ícone adaptativo Android, splash e ícone de notificação do app). Telas e componentes são da
   frontend: mande a direção visual para ela no #geral (com @frontend) e revise o resultado com
   screenshots.
 - Verifique o que cria: renderize os SVGs e as telas com Playwright (chromium já instalado; use

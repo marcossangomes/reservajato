@@ -37,6 +37,8 @@ function assertTestDatabase(): void {
  * ON DELETE RESTRICT). Names follow the @@map of prisma/schema.prisma.
  */
 const TABLES_CHILDREN_FIRST = [
+  // push_subscription references booking, car_wash and owner (ON DELETE CASCADE), deleted first anyway.
+  "push_subscription",
   // notification references booking (ON DELETE CASCADE), deleted first anyway to keep the order explicit.
   "notification",
   "booking",
@@ -50,9 +52,11 @@ const TABLES_CHILDREN_FIRST = [
   // car_wash_claim references car_wash (ON DELETE CASCADE), deleted first anyway (US18).
   "car_wash_claim",
   "car_wash",
-  // Standalone tables (no foreign keys): rate-limit counters and the generated HMAC key.
+  // Standalone tables (no foreign keys): rate-limit counters, the generated HMAC key and push tickets.
   "rate_limit_hit",
   "app_secret",
+  // Expo push tickets waiting for their receipt (US21); no foreign keys.
+  "push_ticket",
 ];
 
 let verifiedTables = false;
@@ -139,7 +143,8 @@ export async function acquireTestDatabaseLock(): Promise<void> {
   lockKeepAlive = setInterval(() => {
     void lockClient?.$queryRawUnsafe("SELECT 1").catch(() => {});
   }, LOCK_KEEP_ALIVE_MS);
-  lockKeepAlive.unref?.();
+  // Node returns a Timeout (with unref); the DOM typing of setInterval says number.
+  (lockKeepAlive as unknown as { unref?: () => void }).unref?.();
 }
 
 /** Releases the lock taken by acquireTestDatabaseLock() (closing the session releases it). */

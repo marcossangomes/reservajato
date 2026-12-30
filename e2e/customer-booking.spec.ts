@@ -4,6 +4,7 @@ import {
   chooseDay,
   chooseService,
   chooseSlot,
+  CUSTOMER_WHATSAPP_LABEL,
   dayButton,
   fillCustomer,
   goToDetails,
@@ -45,7 +46,7 @@ test.describe("US04 / US05 / US06 customer books on the phone", () => {
 
     await chooseSlot(page, "09:00");
     await fillCustomer(page, "Maria E2E", "11988887777");
-    await expect(page.getByLabel("WhatsApp", { exact: true })).toHaveValue("(11) 98888-7777");
+    await expect(page.getByLabel(CUSTOMER_WHATSAPP_LABEL, { exact: true })).toHaveValue("(11) 98888-7777");
     await page.getByRole("button", { name: "Reservar" }).click();
 
     await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toBeVisible();
@@ -76,7 +77,7 @@ test.describe("US04 / US05 / US06 customer books on the phone", () => {
     await page.getByRole("button", { name: "Reservar" }).click();
 
     await expect(page.getByText("Informe o WhatsApp com DDD (10 ou 11 números).")).toBeVisible();
-    await expect(page.getByLabel("WhatsApp", { exact: true })).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel(CUSTOMER_WHATSAPP_LABEL, { exact: true })).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByRole("heading", { name: "Seus dados" })).toBeVisible();
     await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toHaveCount(0);
   });

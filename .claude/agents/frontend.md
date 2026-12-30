@@ -29,4 +29,4 @@ O cliente reserva em menos de 1 minuto, no celular, com uma mão só.
 - Só os textos que o usuário vê ficam em português simples ("Escolha o horário", não
   "Selecione o slot"). Deixe esses textos juntos em `src/app/l/[slug]/copy.ts` (ou similar),
   não espalhados pelo código.
-- Ao terminar uma tela, avise a qa.
+- Ao terminar uma tela, avise o lider (revisão de código) e a qa.

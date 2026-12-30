@@ -98,8 +98,6 @@ export const ownerCopy = {
     bay: (name: string) => name,
     cardLabel: (time: string, customer: string, service: string, status: string) =>
       `${time} – ${customer} – ${service} – ${status}`,
-    whatsappNotices: "Avisos WhatsApp",
-    whatsappNoticesLabel: "Cliente aceitou receber avisos pelo WhatsApp",
     whatsappLabel: (name: string) => `Abrir WhatsApp de ${name}`,
     actionError: "Não foi possível atualizar a reserva.",
     transitionError: "Esta reserva mudou de status. Atualizamos a agenda.",
@@ -212,9 +210,6 @@ export const ownerCopy = {
     deletePasswordRequired: "Informe a sua senha.",
     deleteError: "Senha incorreta.",
     autoConfirm: "Confirmar reservas automaticamente",
-    whatsappNotifications: "Enviar avisos por WhatsApp aos clientes",
-    whatsappNotificationsHint:
-      "Reserva recebida, confirmada, cancelada, carro pronto e lembrete 1h antes — só para clientes que aceitarem.",
     autoConfirmHint:
       "Ligado: a reserva já chega confirmada para o cliente. Desligado: você confirma cada reserva na agenda.",
   },

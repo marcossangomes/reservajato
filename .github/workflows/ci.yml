@@ -2,8 +2,14 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
   push:
     branches: [main]
+    paths-ignore:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
 
 concurrency:
   group: ci-${{ github.ref }}

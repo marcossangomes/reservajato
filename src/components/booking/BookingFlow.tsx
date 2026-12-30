@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   NetworkError,
@@ -16,6 +16,8 @@ import {
 import { buildCarWashWhatsappUrl } from "@/app/l/[slug]/_lib/contact";
 import { digitsOnly, formatPrice, formatShortDate } from "@/app/l/[slug]/_lib/format";
 import { copy } from "@/app/l/[slug]/copy";
+import { AppMessageOnMount } from "@/components/app-bridge/AppMessageOnMount";
+import { AppPushBridge } from "@/components/app-bridge/AppPushBridge";
 import { BookingSummary } from "./BookingSummary";
 import {
   CustomerForm,
@@ -38,7 +40,6 @@ const EMPTY_FORM: CustomerFormValues = {
   whatsapp: "",
   plate: "",
   carModel: "",
-  whatsappOptIn: false,
 };
 
 interface BookingFlowProps {
@@ -50,6 +51,13 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
   const { carWash, services } = data;
 
   const [step, setStep] = useState<Step>("service");
+  // Lets the install hint hide itself during the details step (see IosInstallHint).
+  useEffect(() => {
+    document.documentElement.dataset.bookingStep = step;
+    return () => {
+      delete document.documentElement.dataset.bookingStep;
+    };
+  }, [step]);
   const [service, setService] = useState<Service | null>(null);
   const [days, setDays] = useState<Day[]>([]);
   const [daysState, setDaysState] = useState<LoadState>("ready");
@@ -161,7 +169,6 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
           name: form.name.trim(),
           whatsapp: digitsOnly(form.whatsapp),
         },
-        whatsappOptIn: form.whatsappOptIn,
         ...(form.plate ? { plate: form.plate } : {}),
         ...(form.carModel.trim() ? { carModel: form.carModel.trim() } : {}),
         idempotencyKey: idempotencyKeyRef.current,
@@ -284,19 +291,34 @@ export function BookingFlow({ slug, data }: BookingFlowProps) {
           }
           contactUrl={showContact ? buildCarWashWhatsappUrl(carWash) : null}
           autoConfirm={carWash.autoConfirmBookings === true}
-          showWhatsappOptIn={carWash.whatsappNotificationsEnabled !== false}
           submitting={submitting}
           onSubmit={() => void submit()}
         />
       )}
 
       {step === "done" && booking && (
-        <BookingSummary
-          booking={booking}
-          carWash={carWash}
-          customerName={form.name.trim()}
-          weekday={day?.weekday}
-        />
+        <>
+          <BookingSummary
+            booking={booking}
+            carWash={carWash}
+            customerName={form.name.trim()}
+            weekday={day?.weekday}
+          />
+          {booking.manageToken && (
+            <>
+              <AppMessageOnMount
+                message={{
+                  type: "booking-created",
+                  bookingToken: booking.manageToken,
+                  carWashName: carWash.name,
+                  startsAt: booking.startsAt,
+                  timezone: carWash.timezone,
+                }}
+              />
+              <AppPushBridge bookingToken={booking.manageToken} />
+            </>
+          )}
+        </>
       )}
     </div>
   );

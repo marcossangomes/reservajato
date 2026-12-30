@@ -1,0 +1,52 @@
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Generated native folders (Continuous Native Generation; config lives in app.config.ts)
+/android/
+/ios/
+.kotlin/
+
+# Push/signing credentials: they live in EAS, never in git
+google-services.json
+GoogleService-Info.plist
+*.p8
+*.p12
+*.jks
+*.keystore
+*.key
+*.mobileprovision
+*.pem
+
+# EAS/Play credentials and build artifacts
+credentials.json
+credentials/
+*service-account*.json
+pc-api-*.json
+*firebase-adminsdk*.json
+*.apk
+*.aab
+*.ipa
+
+# Env files
+.env*
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+
+# typescript
+*.tsbuildinfo
+*.orig.*

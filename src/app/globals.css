@@ -25,3 +25,29 @@ html {
     scroll-behavior: auto;
   }
 }
+
+/* Install hint: short height/opacity entrance so it does not jolt the content below. */
+@keyframes install-hint-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+@layer components {
+  .install-hint {
+    display: grid;
+    grid-template-rows: 1fr;
+    animation: install-hint-in 250ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .install-hint {
+      animation: none;
+    }
+  }
+}

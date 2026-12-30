@@ -2,6 +2,8 @@ import { SUPPORT_EMAIL } from "./site";
 
 /** Legal texts (pt-BR). Plain language, aligned with the LGPD (Lei 13.709/2018). */
 export interface LegalSection {
+  /** Optional anchor id (e.g. "excluir-dados") for deep links. */
+  id?: string;
   heading: string;
   paragraphs?: string[];
   items?: string[];
@@ -15,7 +17,7 @@ export interface LegalDocument {
   sections: LegalSection[];
 }
 
-export const LEGAL_UPDATED_AT = "30/11/2026";
+export const LEGAL_UPDATED_AT = "08/12/2026";
 
 export const privacyPolicy: LegalDocument = {
   title: "Política de privacidade",
@@ -55,13 +57,13 @@ export const privacyPolicy: LegalDocument = {
     {
       heading: "3. Para que usamos os dados",
       items: [
-        "Cliente final: registrar a reserva, permitir que o lava-jato confirme, cancele ou avise que o carro está pronto e entre em contato pelo WhatsApp sobre o agendamento. Seus dados são usados só para este agendamento.",
+        "Cliente final: registrar a reserva, permitir que o lava-jato confirme, cancele ou avise que o carro está pronto e entre em contato com você pelo WhatsApp que você informou, sobre o agendamento. Seus dados são usados só para este agendamento.",
         "Dono: autenticar o acesso ao painel, mostrar a agenda e manter a página pública do lava-jato.",
         "Segurança: limitar tentativas de login e evitar abusos do serviço.",
       ],
       paragraphs: [
         "Não vendemos dados pessoais e não usamos os dados dos clientes para publicidade.",
-        "Avisos por WhatsApp: se você marcar a opção ao reservar, usamos o seu número para enviar avisos da reserva (recebida, confirmada, cancelada, carro pronto e lembrete 1 hora antes). Isso só acontece com o seu consentimento. Você pode parar a qualquer momento pelo link da sua reserva, e os registros desses avisos seguem a mesma retenção de 12 meses das reservas.",
+        "Avisos pelo app: os avisos da reserva (recebida, confirmada, cancelada, expirada, carro pronto e lembrete) chegam por notificação push no app do Reservajato, que você pode desativar nas configurações do seu celular. Não enviamos avisos de reserva por WhatsApp. O WhatsApp é usado só para o código de ativação ou remoção do perfil de lava-jato e para o contato que você mesmo informa.",
       ],
     },
     {
@@ -76,26 +78,40 @@ export const privacyPolicy: LegalDocument = {
       paragraphs: [
         "Os dados de uma reserva ficam visíveis para o lava-jato escolhido pelo cliente, e somente para ele. Podemos usar prestadores de infraestrutura (como hospedagem e banco de dados) para manter o sistema funcionando, que tratam os dados em nosso nome. Também podemos compartilhar dados quando a lei ou uma ordem de autoridade exigir.",
         "O WhatsApp é aberto no seu próprio aparelho, quando você toca nos botões de contato. A conversa passa a seguir as regras do WhatsApp.",
+        "Na ativação ou remoção de um perfil de lava-jato, quando o código de verificação vai por WhatsApp, o telefone oficial do CNPJ e o código passam pela Meta (WhatsApp Cloud API), que os entrega a esse número.",
         "Mapa e \"Perto de mim\": quando você autoriza a localização do navegador, usamos suas coordenadas apenas na consulta para ordenar e mostrar a distância até os lava-jatos, sem gravar sua posição no servidor. Quando você abre a aba Mapa na busca, seu navegador baixa as imagens do mapa diretamente do OpenStreetMap (tile.openstreetmap.org), sem adicionar novos cookies. Quando você envia a busca com um endereço digitado, esse texto pode ser enviado ao serviço de geocodificação do OpenStreetMap (Nominatim) para calcular distâncias, sem dados pessoais seus.",
       ],
     },
     {
-      heading: "6. Cookies",
+      heading: "6. Aplicativo Reservajato e notificações",
+      paragraphs: [
+        "O Reservajato tem um aplicativo para Android, que abre o mesmo site dentro do app. No iPhone, use o site, que pode ser instalado na tela inicial. Você não precisa instalar nada para reservar.",
+        "Se você permitir as notificações, o aparelho gera um token de notificação, que é um código técnico usado só para enviar avisos a esse aparelho. Para o motorista, o token fica ligado à reserva (avisos de reserva recebida, confirmada, cancelada, expirada, carro pronto e lembrete). Para o dono, fica ligado ao lava-jato dele (aviso de nova reserva e de cancelamento). Esse token não identifica você fora do Reservajato.",
+        "O token é apagado quando a reserva é apagada ou anonimizada, quando você pede a exclusão dos seus dados e, no caso do dono, quando ele sai do painel ou exclui a conta. Você também pode desligar as notificações nas configurações do aparelho.",
+        "Para entregar os avisos, usamos o Expo (Expo Push Service) e, depois dele, o serviço do Google (Firebase Cloud Messaging, no Android). Esse serviço recebe o token e o texto do aviso, que pode conter o primeiro nome do cliente, o nome do lava-jato e a data e o horário da reserva.",
+        "O aviso por push para o dono leva o primeiro nome do cliente, a data e o horário. O que vai no aviso por push para o motorista: o seu primeiro nome, o nome do lava-jato, a data e a hora da reserva e um link privado da reserva, usado só para abrir a tela certa quando você toca no aviso. Não compartilhe esse link com outras pessoas.",
+        "O primeiro aviso da reserva só é enviado se os avisos do app forem ativados em até 1 hora depois de reservar.",
+        "\"Minhas reservas\": o app mostra uma lista com as suas reservas, guardada só no seu aparelho, e não no nosso servidor. Você pode apagá-la removendo o item da lista ou desinstalando o app.",
+        "\"Perto de mim\": no app, a localização só é pedida quando você toca no botão, depende da sua permissão e é usada na hora para mostrar a distância até os lava-jatos. Ela não é guardada no servidor.",
+      ],
+    },
+    {
+      heading: "7. Cookies",
       paragraphs: [
         "Usamos apenas um cookie essencial de sessão, para manter o dono logado no painel. Não usamos cookies de publicidade nem ferramentas de rastreamento de terceiros neste momento.",
       ],
     },
     {
-      heading: "7. Por quanto tempo guardamos",
+      heading: "8. Por quanto tempo guardamos",
       items: [
-        "Dados do cliente final (nome, WhatsApp, placa e modelo): anonimizados 12 meses após o atendimento. Depois disso, a reserva continua no histórico do lava-jato sem identificar você.",
+        "Dados do cliente final (nome, WhatsApp, placa e modelo): anonimizados 12 meses após o atendimento. Os registros de aviso são apagados em 12 meses, junto com a reserva. Depois disso, a reserva continua no histórico do lava-jato sem identificar você.",
         "Link de gestão da reserva: vale por 30 dias após a reserva. Depois disso o link deixa de funcionar.",
         "Registros técnicos de segurança (como o endereço de rede usado para limitar abusos, guardado em formato embaralhado, o chamado hash): apagados em até 24 horas.",
         "Dados da conta do dono: enquanto a conta existir. O dono pode excluir a conta e todos os dados dela a qualquer momento, em Configurações. Guardamos apenas o que a lei exigir.",
       ],
     },
     {
-      heading: "8. Seus direitos",
+      heading: "9. Seus direitos",
       paragraphs: [
         "Pela LGPD, você pode pedir a qualquer momento:",
       ],
@@ -109,19 +125,22 @@ export const privacyPolicy: LegalDocument = {
       ],
     },
     {
-      heading: "9. Como pedir",
+      id: "excluir-dados",
+      heading: "10. Como pedir e como excluir seus dados",
       paragraphs: [
+        `Motorista: para excluir seus dados, escreva para ${SUPPORT_EMAIL} pedindo a exclusão (veja abaixo o que informar). Os dados da sua reserva e o token de notificação do aparelho são apagados ou anonimizados.`,
+        "Dono do lava-jato: entre no painel, abra Configurações e use a opção de excluir a conta. A conta, a página pública, a agenda, as reservas e os tokens de notificação dos aparelhos do painel são apagados.",
         `Escreva para ${SUPPORT_EMAIL} informando seu nome, o WhatsApp usado na reserva e o lava-jato. Como os dados de reservas pertencem ao lava-jato (controlador), podemos encaminhar o pedido a ele ou atender diretamente, conforme o caso. Você também pode falar com o lava-jato pelo WhatsApp da página dele. Se achar que seus direitos não foram respeitados, pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).`,
       ],
     },
     {
-      heading: "10. Segurança",
+      heading: "11. Segurança",
       paragraphs: [
         "Adotamos medidas técnicas para proteger os dados, como senhas criptografadas e acesso ao painel somente com login. Nenhum sistema é totalmente livre de riscos, e por isso pedimos que você use uma senha forte e não a compartilhe.",
       ],
     },
     {
-      heading: "11. Mudanças nesta política",
+      heading: "12. Mudanças nesta política",
       paragraphs: [
         "Podemos atualizar esta política. A data da última atualização fica sempre no topo da página.",
       ],

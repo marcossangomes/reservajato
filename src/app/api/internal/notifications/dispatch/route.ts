@@ -5,7 +5,7 @@ import { dispatchNotifications } from "@/server/notifications/outbox";
 async function run(request: Request) {
   return handle(request, async () => {
     requireCronSecret(request, "notifications_dispatch_unauthorized");
-    return json({ dispatched: await dispatchNotifications(new Date()) });
+    return json({ dispatched: await dispatchNotifications(new Date(), { maintenance: true }) });
   });
 }
 

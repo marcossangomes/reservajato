@@ -93,16 +93,6 @@ export function BookingCard({
         <WhatsappIcon />
         {maskWhatsapp(booking.customer.whatsapp)}
       </a>
-      {booking.whatsappOptIn === true && !cancelled && (
-        <p
-          role="img"
-          aria-label={ownerCopy.booking.whatsappNoticesLabel}
-          className="flex items-center gap-1 text-sm text-muted"
-        >
-          <WhatsappIcon className="size-4 text-muted" />
-          <span aria-hidden="true">{ownerCopy.booking.whatsappNotices}</span>
-        </p>
-      )}
 
       {error && (
         <div className="mt-2">

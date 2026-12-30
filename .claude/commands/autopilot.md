@@ -20,5 +20,9 @@ exploration, no long reports. Write to the user in Portuguese.
    criteria, "post in #geral when you start and finish", QA runs only tests for the change). Move the
    task to `doing`; when an agent reports done, move it to `review` and queue QA; QA approval → `done`.
    Never launch two agents on the same folder at once.
+   - **Test-first:** a task that touches `src/lib/scheduling/` or booking create/cancel/expiry goes to
+     `qa` first for the RED tests; dispatch `backend` only after qa posts `RED:` in #geral.
+   - **Code review:** when an implementation agent reports done, run `/code-review medium` on its diff
+     before queuing seguranca/QA; send findings to the folder owner and keep the task in `doing`.
 6. **Next tick:** ScheduleWakeup with `delaySeconds` 1200 (agents running → 1800 fallback), the same
    `/autopilot` prompt, and `noop: true` if nothing changed.

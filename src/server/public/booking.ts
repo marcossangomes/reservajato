@@ -1,12 +1,10 @@
-import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { toLocalDate, toLocalTime } from "@/lib/scheduling/timezone";
 import { db } from "@/server/db";
-import { ApiError, parse } from "@/server/http";
+import { ApiError } from "@/server/http";
 import { verifyManageToken } from "@/server/booking/manageToken";
 import { expirePendingBookings } from "@/server/booking/expirePending";
-import { scheduleOwnerBookingAlert } from "@/server/notifications/ownerAlert";
-import { skipPendingNotifications } from "@/server/notifications/outbox";
+import { enqueueOwnerPush, scheduleDispatch } from "@/server/notifications/outbox";
 import { consumeHit } from "@/server/rateLimit";
 
 const CANCEL_DEADLINE_MS = 2 * 60 * 60 * 1000;
@@ -49,7 +47,6 @@ function serialize(booking: Row, now: Date) {
     },
     cancelledBy: booking.cancelledBy,
     pendingExpiresAt: booking.pendingExpiresAt ? booking.pendingExpiresAt.toISOString() : null,
-    whatsappOptIn: booking.whatsappOptIn,
     canCancel: (CANCELLABLE as readonly string[]).includes(booking.status) && now < deadline,
     cancelDeadline: deadline.toISOString(),
   };
@@ -85,13 +82,18 @@ export async function cancelPublicBooking(token: string, ipKey: string, now = ne
   if (!booking) throw new ApiError(404, "NOT_FOUND", "Reserva não encontrada.");
 
   // Conditional UPDATE: status and deadline are checked atomically, so races cannot cancel twice.
-  const result = await db.booking.updateMany({
-    where: {
-      id: booking.id,
-      status: { in: [...CANCELLABLE] },
-      startsAt: { gt: new Date(now.getTime() + CANCEL_DEADLINE_MS) },
-    },
-    data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "CUSTOMER" },
+  // The owner alert row is queued in the same transaction as the cancellation, so it cannot get lost.
+  const result = await db.$transaction(async (tx) => {
+    const updated = await tx.booking.updateMany({
+      where: {
+        id: booking.id,
+        status: { in: [...CANCELLABLE] },
+        startsAt: { gt: new Date(now.getTime() + CANCEL_DEADLINE_MS) },
+      },
+      data: { status: "CANCELLED", cancelledAt: now, cancelledBy: "CUSTOMER" },
+    });
+    if (updated.count > 0) await enqueueOwnerPush(tx, booking.id, "OWNER_BOOKING_CANCELLED", now);
+    return updated;
   });
   const fresh = (await db.booking.findUnique({ where: { id: booking.id }, include })) ?? booking;
   if (result.count === 0) {
@@ -104,22 +106,6 @@ export async function cancelPublicBooking(token: string, ipKey: string, now = ne
       "Não é mais possível cancelar pela internet (menos de 2 horas para o horário). Fale com o lava-jato.",
     );
   }
-  scheduleOwnerBookingAlert(fresh.id, "CUSTOMER_CANCELLED");
+  scheduleDispatch();
   return { booking: serialize(fresh, now) };
-}
-
-const notificationsBodySchema = z.object({
-  whatsappOptIn: z.boolean({ error: "Informe true ou false." }),
-});
-
-/** Customer consent toggle for WhatsApp notices. Turning it off cancels notices still pending. */
-export async function setPublicBookingNotifications(token: string, rawBody: unknown, ipKey: string, now = new Date()) {
-  const input = parse(notificationsBodySchema, rawBody);
-  await consumeHit(`public-notifications:ip:${ipKey}`, CANCEL_MAX_PER_IP, CANCEL_WINDOW_MS, now);
-  const booking = await findByToken(token, now);
-  if (!booking) throw new ApiError(404, "NOT_FOUND", "Reserva não encontrada.");
-  if (booking.anonymizedAt) throw new ApiError(404, "NOT_FOUND", "Reserva não encontrada.");
-  await db.booking.update({ where: { id: booking.id }, data: input.whatsappOptIn ? { whatsappOptIn: true, whatsappOptInAt: now } : { whatsappOptIn: false, whatsappOptOutAt: now } });
-  if (!input.whatsappOptIn) await skipPendingNotifications(booking.id);
-  return { whatsappOptIn: input.whatsappOptIn };
 }

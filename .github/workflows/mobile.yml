@@ -1,0 +1,104 @@
+name: Mobile
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+    tags: ["mobile-v*"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to run on EAS"
+        type: choice
+        options: [build, build-and-submit, update]
+        default: build
+      platform:
+        description: "Platform"
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        description: "EAS build profile (update uses it as the channel/branch)"
+        type: choice
+        options: [preview, production]
+        default: preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Expo Doctor
+        run: npx expo-doctor
+      - name: Export (bundle check, nothing is published)
+        run: npx expo export --platform all
+      - name: App tests (only when mobile/tests exists)
+        run: |
+          if [ -d tests ]; then npm test -- --ci; else echo "mobile/tests not found, skipping"; fi
+
+  eas:
+    # Never on PR/push to branches: only manual runs or mobile-v* tags. Spends EAS quota and publishes.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/mobile-v')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # EXPO_TOKEN must be an Environment secret of "mobile-release" (not a repo secret),
+    # and the environment must have required reviewers. See docs/ops/mobile-release.md.
+    environment: mobile-release
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EAS_ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'build-and-submit' }}
+      EAS_PLATFORM: ${{ github.event_name == 'workflow_dispatch' && inputs.platform || 'all' }}
+      EAS_PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'production' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8
+        with:
+          eas-version: 28.2.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        if: env.EAS_ACTION != 'update'
+        run: |
+          if [ "$EAS_ACTION" = "build-and-submit" ] && [ "$EAS_PROFILE" = "production" ]; then
+            eas build --platform "$EAS_PLATFORM" --profile "$EAS_PROFILE" --non-interactive --no-wait --auto-submit
+          else
+            eas build --platform "$EAS_PLATFORM" --profile "$EAS_PROFILE" --non-interactive --no-wait
+          fi
+      - name: OTA update
+        if: env.EAS_ACTION == 'update'
+        run: eas update --channel "$EAS_PROFILE" --message "ci ${GITHUB_SHA::7}" --non-interactive

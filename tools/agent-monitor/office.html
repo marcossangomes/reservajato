@@ -194,6 +194,11 @@ const TEAM = [
   { id: "seguranca", name: "Sérgio", emoji: "🛡️", color: "#b45309" },
   { id: "devops", name: "DevOps", emoji: "⚙️", color: "#6366f1" },
   { id: "seo", name: "Sofia", emoji: "🔍", color: "#65a30d" },
+  { id: "mobile", name: "Mateus", emoji: "📱", color: "#0ea5e9" },
+  { id: "android", name: "Ana", emoji: "🤖", color: "#22c55e" },
+  { id: "ios", name: "Igor", emoji: "🍎", color: "#64748b" },
+  { id: "push", name: "Paula", emoji: "🔔", color: "#e11d48" },
+  { id: "dba", name: "Davi", emoji: "🗄️", color: "#a16207" },
 ];
 const IDS = TEAM.map((m) => m.id);
 
@@ -208,6 +213,11 @@ const LOOK = {
   seguranca: { skin: "#a16e4b", hair: "#1f2937", style: "bald", top: "#1f2937", pants: "#111827", acc: "helmet", hand: "🛡️" },
   devops:    { skin: "#f1c27d", hair: "#78350f", style: "short", top: "#6366f1", pants: "#1e293b", acc: "hardhat", hand: "🔧" },
   seo:       { skin: "#ffdbac", hair: "#a16207", style: "ponytail", top: "#65a30d", pants: "#365314", acc: null, hand: "📈" },
+  mobile:    { skin: "#e0ac69", hair: "#1f2937", style: "short", top: "#0ea5e9", pants: "#1e293b", acc: "headset", hand: "📱" },
+  android:   { skin: "#8d5524", hair: "#111827", style: "curly", top: "#22c55e", pants: "#14532d", acc: null, hand: "🤖" },
+  ios:       { skin: "#f1c27d", hair: "#4b5563", style: "short", top: "#64748b", pants: "#0f172a", acc: "glasses", hand: "🍎" },
+  push:      { skin: "#c68642", hair: "#7f1d1d", style: "long", top: "#e11d48", pants: "#1f2937", acc: null, hand: "🔔" },
+  dba:       { skin: "#a16e4b", hair: "#111827", style: "short", top: "#a16207", pants: "#1e293b", acc: "glasses", hand: "🗄️" },
 };
 
 function hairSvg(l) {
@@ -255,7 +265,7 @@ const state = { agents: new Map(), events: [], chat: [], tasks: [], files: [], c
 
 // Desk positions (center of desk, in % of the stage) — two rows in the work area.
 const DESK = {};
-TEAM.forEach((m, i) => { const row = i < 5 ? 0 : 1; const col = row ? i - 5 : i; DESK[m.id] = { x: 10 + col * 12.5 + (row ? 6 : 0), y: row ? 46 : 22 }; });
+TEAM.forEach((m, i) => { const row = Math.floor(i / 5); const col = i % 5; DESK[m.id] = { x: 10 + col * 12.5 + (row % 2 ? 6 : 0), y: [16, 32, 48][row] }; });
 const SEAT = (id) => ({ x: DESK[id].x, y: DESK[id].y + 8 });
 const slots = (cx, cy, n, spread) => Array.from({ length: n }, (_, i) => ({ x: cx + ((i % 4) - 1.5) * spread, y: cy + Math.floor(i / 4) * 9 }));
 const COPA = slots(18, 80, 9, 6), SOFA = slots(51, 79, 9, 6), DOOR = slots(83, 70, 9, 5.5);

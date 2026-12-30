@@ -4,6 +4,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { logout, type OwnerCarWash } from "@/app/dashboard/_lib/api";
 import { ownerCopy } from "@/app/dashboard/copy";
+import { AppMessageOnMount } from "@/components/app-bridge/AppMessageOnMount";
+import { AppPushBridge } from "@/components/app-bridge/AppPushBridge";
+import { postToApp } from "@/components/app-bridge/appBridge";
 import { Logo } from "@/components/brand/Logo";
 import { OwnerProvider } from "./OwnerContext";
 import { ReadinessProvider, useReadiness } from "./ReadinessContext";
@@ -37,8 +40,10 @@ function OwnerFrame({
 
   async function handleLogout() {
     try {
+      // Ending the session also removes this device's owner push subscription (ON DELETE CASCADE).
       await logout();
     } finally {
+      postToApp({ type: "owner-signed-out" });
       router.replace("/entrar");
     }
   }
@@ -101,6 +106,8 @@ function OwnerFrame({
         </div>
       </header>
       <main className="container-site flex-1 py-5 lg:py-8">{children}</main>
+      <AppMessageOnMount message={{ type: "owner-signed-in" }} />
+      <AppPushBridge />
     </div>
   );
 }

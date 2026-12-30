@@ -44,7 +44,7 @@ A página segue o shell público padrão (cabeçalho `h-header` com link ativo `
   Texto: `"Como funciona a operação do Reservajato passo a passo"`
 - **Subtítulo:**
   `mt-3 max-w-2xl text-base text-muted sm:text-lg`
-  Texto: `"Da busca por proximidade à trava de box no banco de dados, confirmação pelo dono, avisos via WhatsApp e ciclo de privacidade LGPD: explore cada etapa da plataforma."`
+  Texto: `"Da busca por proximidade à trava de box no banco de dados, confirmação pelo dono, avisos pelo app e ciclo de privacidade LGPD: explore cada etapa da plataforma."`
 
 ### 2.2. Bloco 2 — Palco do Simulador (`OperationWalkthrough`) (`bg-surface py-section-sm sm:py-section`)
 
@@ -138,7 +138,7 @@ Dispostas em grade responsiva (`mt-4 grid grid-cols-1 gap-2 sm:grid-cols-5`):
   1. `"1. Busca e raio 30 km"`
   2. `"2. Grade e trava de Box"`
   3. `"3. Prazo e confirmação"`
-  4. `"4. Carro pronto e WhatsApp"`
+  4. `"4. Carro pronto e avisos no app"`
   5. `"5. Cancelamento e LGPD"`
 - **Barra de progresso do auto-avanço:**
   - No rodapé da aba ativa (ou no topo do painel da cena), exibir uma barra fina `h-1.5 w-full overflow-hidden rounded-full bg-brand-100`:
@@ -223,23 +223,23 @@ Cada cena possui um painel `<section role="tabpanel" id="walkthrough-panel-{step
 
 ---
 
-### Cena 4 — "Carro pronto" (`READY`) e fila transacional de avisos WhatsApp
+### Cena 4 — "Carro pronto" (`READY`) e fila transacional de avisos por push (US23)
 
-- **Título da cena (`<h2>`):** `"4. Status 'Carro pronto' e fila transacional de avisos por WhatsApp"`
+- **Título da cena (`<h2>`):** `"4. Atendimento, “Carro pronto” e fila de avisos por push"`
 - **Resumo operacional:** `"Quando o dono marca o carro como pronto, o aviso é gravado junto com o status no banco e despachado por fila resiliente com retentativas — sem nunca travar a operação."`
 - **Visão por papel:**
-  - **Motorista:** escolhe se quer receber avisos no WhatsApp (`whatsappOptIn`) ao reservar e pode ativar ou desativar o consentimento a qualquer momento em `/reserva/{token}` (`PUT /api/public/bookings/{token}/notifications`).
+  - **Motorista:** com o app instalado, recebe o aviso push de "Carro pronto". Sem o app (navegador, PWA), acompanha pelo link `/reserva/{token}`. Não existe mais escolha de avisos no passo 4 nem "Parar avisos" em `/reserva/{token}` (US23).
   - **Lava-jato:** ao concluir o serviço no box, toca em `"Marcar carro pronto"` (`POST /api/owner/bookings/{id}/ready`). O card muda para `Carro pronto` (`bg-success-100 text-success-800`) e o cliente é avisado sem o dono precisar digitar mensagem manual.
-  - **Bastidores:** padrão Transactional Outbox na tabela `notification` (`UNIQUE(booking_id, kind)`). O registro nasce `PENDING` na mesma transação da mudança de status e é despachado em background (`after()` + cron `/api/internal/notifications/dispatch` a cada 10 min). Suporta 6 eventos (`BOOKING_RECEIVED`, `BOOKING_CONFIRMED`, `REMINDER` 1h antes, `CAR_READY`, `BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED`) com até 3 tentativas (espera de `5 min` e `30 min`). Se o cliente desligou `whatsappOptIn` ou o estado mudou, o aviso vira `SKIPPED`.
+  - **Bastidores:** padrão Transactional Outbox na tabela `notification` (`UNIQUE(booking_id, kind)`). O registro nasce `PENDING` na mesma transação da mudança de status e é despachado em background (`after()` + cron `/api/internal/notifications/dispatch` a cada 10 min). Suporta 6 eventos (`BOOKING_RECEIVED`, `BOOKING_CONFIRMED`, `REMINDER` 1h antes, `CAR_READY`, `BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED`) com até 3 tentativas (espera de `5 min` e `30 min`). Se o cliente não tem o app (sem `pushToken`) ou o estado mudou, o aviso vira `SKIPPED`. Desde a US23 nenhum aviso de reserva sai por WhatsApp.
 - **Palco visual e animação:**
   - **Controles interativos da cena (`min-h-11`):**
     - `"Entrega imediata (SENT)"` (padrão)
     - `"Falha de rede + Retentativa (5 min / 30 min)"`
-    - `"Cliente sem opt-in (SKIPPED)"`
-  - **Elemento gráfico (Pipeline de 3 colunas: Painel do Dono → Outbox `notification` → WhatsApp do Motorista):**
+    - `"Cliente sem o app (SKIPPED)"`
+  - **Elemento gráfico (Pipeline de 3 colunas: Painel do Dono → Outbox `notification` → App do Motorista):**
     - Etapa 1: Card do Box 1 com badge `Carro pronto` (`bg-success-100 text-success-800`).
     - Etapa 2: Registro na fila `notification` (`kind: "CAR_READY"`) animando a transição `PENDING` → `SENT` (ou `RETRY 1/3 (+5 min)` → `SENT`, ou `SKIPPED`).
-    - Etapa 3: Prévia limpa da mensagem estruturada (template com 4 variáveis: `{{1}}` nome, `{{2}}` lava-jato, `{{3}}` data/hora, `{{4}}` link `/reserva/{token}`), destacando que falhas externas da Meta Cloud API nunca revertem o status `READY` da reserva.
+    - Etapa 3: Prévia limpa do aviso push de "Carro pronto" (nome, lava-jato, horário e atalho para `/reserva/{token}`), destacando que falha na entrega do push nunca reverte o status `READY` da reserva.
 
 ---
 
@@ -296,7 +296,7 @@ Para manter o bundle leve e zero dependências externas de animação, todas as 
 - [ ] **Rota pública:** `/como-funciona` (`src/app/como-funciona/page.tsx`) renderizada com `metadata` próprio (`title`, `description`, `alternates.canonical: "/como-funciona"`, `openGraph` e `twitter` apontando para `/brand/og-image.png`).
 - [ ] **Descoberta:** link `"Como funciona"` presente no cabeçalho público (`SiteHeader` / navegação da home e páginas institucionais), no rodapé (`SiteFooter`) e incluído em `src/app/sitemap.ts`.
 - [ ] **Regra do botão primário único:** apenas o link `"Buscar lava-jatos"` no CTA final usa `bg-brand-600 text-white`. Nenhum controle do player, aba ou simulação usa `bg-brand-600` como fundo de botão.
-- [ ] **5 cenas completas:** Busca/30 km + fallback (1), Grade por Box + almoço + trava `409 SLOT_TAKEN` (2), `pendingExpiresAt` + `/dashboard` (3), `Carro pronto` + fila Outbox WhatsApp (4), Cancelamento liberando box na hora + ciclo LGPD 24h/30d/12m (5).
+- [ ] **5 cenas completas:** Busca/30 km + fallback (1), Grade por Box + almoço + trava `409 SLOT_TAKEN` (2), `pendingExpiresAt` + `/dashboard` (3), `Carro pronto` + fila Outbox de push (4), Cancelamento liberando box na hora + ciclo LGPD 24h/30d/12m (5).
 - [ ] **Controles do player acessíveis:** abas `role="tablist"` / `role="tab"` (`1..5`), botão `Play / Pausar` com `aria-pressed`, botões `Anterior` e `Próximo`, filtro por papel (`Todos`, `Motorista`, `Lava-jato`, `Bastidores`) com `aria-pressed`, todos com `min-h-11` (`44px`).
 - [ ] **`prefers-reduced-motion`:** auto-avanço inicia pausado quando `prefers-reduced-motion: reduce` está ativo e classes `motion-reduce:animate-none motion-reduce:transition-none` estão aplicadas.
 - [ ] **Contraste AA e zero prova social:** nenhum `text-slate-400`, nenhum `text-subtle` sobre `bg-surface`, nenhum depoimento, estrela ou número fictício de clientes.

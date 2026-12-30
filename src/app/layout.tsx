@@ -33,10 +33,14 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
   },
+  icons: { apple: "/brand/pwa/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Reservajato", statusBarStyle: "default" },
+  // Next only emits mobile-web-app-capable from appleWebApp.capable; iOS still reads the apple- tag.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1a5fe5",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -8,7 +8,7 @@ export function MobileBookingBar({ services }: { services: Service[] }) {
   if (services.length === 0) return null;
   const lowestPriceCents = Math.min(...services.map((service) => service.priceCents));
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white shadow-raised lg:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white shadow-raised lg:hidden [html[data-booking-step='details']_&]:hidden">
       <div className="container-site flex items-center justify-between gap-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <p className="min-w-0 text-base font-bold text-ink">{copy.stickyBar.from(formatPrice(lowestPriceCents))}</p>
         <a

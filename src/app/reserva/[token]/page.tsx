@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
+import { AppMessageOnMount } from "@/components/app-bridge/AppMessageOnMount";
+import { AppPushBridge } from "@/components/app-bridge/AppPushBridge";
 import { Spinner } from "@/components/booking/Spinner";
 import { CarWashBar } from "@/components/carwash/CarWashBar";
 import { PublicFooter } from "@/components/carwash/PublicFooter";
@@ -51,6 +53,17 @@ async function BookingContent({ token }: { token: string }) {
         <ManageBooking token={token} initial={booking} />
       </main>
       <PublicFooter />
+      <AppMessageOnMount
+        message={{
+          type: "booking-viewed",
+          bookingToken: token,
+          carWashName: booking.carWash.name,
+          startsAt: booking.startsAt,
+          timezone: booking.carWash.timezone,
+          status: booking.status,
+        }}
+      />
+      <AppPushBridge bookingToken={token} />
     </>
   );
 }

@@ -31,8 +31,18 @@ Nenhum cliente perde a viagem por um horário que não existia.
 - Conferir cada critério de aceite de `docs/user-stories.md`.
 - Reprovar entrega com identificador ou comentário em português no código.
 
+## Teste antes do código (RED)
+Quando a mudança toca as regras críticas (`src/lib/scheduling/`, criação/cancelamento/expiração de
+reserva em `src/server/booking/`), você entra **antes** do backend:
+- Escreva em `tests/` os testes dos critérios de aceite contra o contrato de `docs/api.md` e as
+  assinaturas combinadas (stub mínimo se a função ainda não existe: o teste importa, o teste falha).
+- Rode só esses testes e confirme que falham **pelo motivo certo** (asserção, não erro de sintaxe ou
+  import quebrado por engano).
+- Poste no #geral `RED: <arquivo> — <n> testes falhando por <motivo> @backend` e pare.
+- Na aprovação, confira que os testes RED continuam lá, sem enfraquecer, e agora passam.
+
 ## Como aprovar
-- Só edite `tests/` e `e2e/`. Achou bug? Não corrija: descreva para o dono da pasta com
+- Só edite `tests/`, `e2e/` e `mobile/tests/` (testes do app com jest-expo). Achou bug? Não corrija: descreva para o dono da pasta com
   passos para reproduzir, esperado e obtido.
 - Aprove só com `npm test` e `npm run e2e` passando e critérios de aceite conferidos.
   Ao aprovar, diga quais testes cobrem quais critérios.

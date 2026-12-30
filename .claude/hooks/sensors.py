@@ -11,14 +11,14 @@ import os
 import subprocess
 import sys
 
-MEMBERS = {"lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops", "seo"}
+MEMBERS = {"lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops", "seo", "mobile", "android", "ios", "push", "dba"}
 LINTED = (".ts", ".tsx", ".mjs", ".js")
 
 
 def lint(data: dict, root: str) -> None:
     path = (data.get("tool_input") or {}).get("file_path") or ""
     rel = os.path.relpath(os.path.abspath(path), root)
-    if rel.startswith("..") or not rel.endswith(LINTED) or rel.startswith(("tools/", ".claude/")):
+    if rel.startswith("..") or not rel.endswith(LINTED) or rel.startswith(("tools/", ".claude/", "mobile/")):
         return
     try:
         result = subprocess.run(

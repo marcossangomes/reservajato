@@ -90,7 +90,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const time = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour12: false });
 const ICON = { Read: "📖", Write: "📝", Edit: "✏️", MultiEdit: "✏️", Bash: "▶", Grep: "🔎", Glob: "🔎", WebSearch: "🌐", WebFetch: "🌐", Agent: "🤖", Task: "🤖", SendMessage: "✉️", SubagentHandback: "📦", TodoWrite: "☑️" };
 const PALETTE = ["#58a6ff", "#f778ba", "#3fb950", "#d29922", "#a371f7", "#ff7b72", "#79c0ff", "#56d4dd", "#e3b341", "#7ee787"];
-const ROLE_COLOR = { lider: "#2bc4c4", produto: "#a371f7", design: "#f778ba", backend: "#58a6ff", frontend: "#3fb950", qa: "#e3b341", seguranca: "#ff7b72", devops: "#79c0ff", seo: "#7ee787" };
+const ROLE_COLOR = { lider: "#2bc4c4", produto: "#a371f7", design: "#f778ba", backend: "#58a6ff", frontend: "#3fb950", qa: "#e3b341", seguranca: "#ff7b72", devops: "#79c0ff", seo: "#7ee787", mobile: "#0ea5e9", android: "#22c55e", ios: "#94a3b8", push: "#e11d48", dba: "#ca8a04" };
 
 const state = { events: [], byId: new Map(), chat: [], agents: new Map(), hidden: new Set(), kinds: new Set(["tool", "text", "chat"]), onlyErrors: false, q: "", follow: true, unseen: 0 };
 

@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "coverage/**",
+    // Expo app has its own toolchain.
+    "mobile/**",
   ]),
 ]);
 

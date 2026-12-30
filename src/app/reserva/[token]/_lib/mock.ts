@@ -2,7 +2,6 @@
 import type { ManagedBooking } from "./api";
 
 let cancelled = false;
-let whatsappOptIn = true;
 
 /** Tokens: "mock-ok" (can cancel), "mock-late" (inside the 2 h window), anything else = 404. */
 export function mockGetBooking(token: string): ManagedBooking | null {
@@ -30,7 +29,6 @@ export function mockGetBooking(token: string): ManagedBooking | null {
       city: "São Paulo",
       state: "SP",
     },
-    whatsappOptIn,
     cancelledBy: cancelled && token === "mock-ok" ? "CUSTOMER" : null,
     pendingExpiresAt: null,
     canCancel: token === "mock-ok" && !cancelled,
@@ -42,10 +40,4 @@ export async function mockCancel(token: string): Promise<ManagedBooking> {
   await new Promise((resolve) => setTimeout(resolve, 500));
   cancelled = true;
   return mockGetBooking(token)!;
-}
-
-export async function mockSetNotifications(value: boolean): Promise<boolean> {
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  whatsappOptIn = value;
-  return value;
 }

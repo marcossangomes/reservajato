@@ -2,10 +2,11 @@
 import { expect, test } from "@playwright/test";
 import {
   apiSlotTimes,
-  bookThroughApi,
   bookingCard,
+  bookThroughApi,
   chooseDay,
   chooseService,
+  CUSTOMER_WHATSAPP_LABEL,
   dayButton,
   fillCustomer,
   goToDetails,
@@ -70,7 +71,7 @@ test.describe("public page edge cases", () => {
     await expect(page.getByRole("heading", { name: "Seus dados" })).toBeVisible();
     await expect(page.getByRole("heading", { name: PENDING_SUMMARY_HEADING })).toHaveCount(0);
     await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Cliente Offline");
-    await expect(page.getByLabel("WhatsApp", { exact: true })).toHaveValue("(11) 93333-0001");
+    await expect(page.getByLabel(CUSTOMER_WHATSAPP_LABEL, { exact: true })).toHaveValue("(11) 93333-0001");
     expect(await apiSlotTimes(request, days.customer)).toContain("10:40"); // nothing was booked
 
     // Back online: the same form books normally.

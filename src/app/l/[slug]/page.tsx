@@ -12,6 +12,7 @@ import { CarWashInfo } from "@/components/carwash/InfoSections";
 import { MobileBookingBar } from "@/components/carwash/MobileBookingBar";
 import { UnclaimedProfile } from "@/components/carwash/UnclaimedProfile";
 import { PublicFooter } from "@/components/carwash/PublicFooter";
+import { IosInstallHint } from "@/components/pwa/IosInstallHint";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SITE_NAME, SITE_URL } from "@/app/site";
 import { isActiveCarWashData, type CarWash, type CarWashData } from "./_lib/api";
@@ -204,6 +205,7 @@ async function CarWashContent({ slug }: { slug: string }) {
     <>
       <JsonLd data={buildAutoWashJsonLd(data)} />
       <CarWashHeader carWash={carWash} businessHours={data.businessHours} />
+      <IosInstallHint />
       <main className="container-site grid flex-1 grid-cols-[minmax(0,1fr)] gap-6 py-6 pb-28 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start lg:gap-10 lg:py-10 lg:pb-10">
         <section
           id="reservar"

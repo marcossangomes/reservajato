@@ -15,18 +15,27 @@ import re
 import sys
 
 OWNERS = {
-    "produto": {"allow": ["docs/"], "deny": ["docs/api.md", "docs/design/", "docs/security/", "docs/ops/", "docs/seo/"]},
-    "design": {"allow": ["docs/design/", "public/brand/", "src/styles/"], "deny": []},
+    "produto": {"allow": ["docs/"], "deny": ["docs/api.md", "docs/design/", "docs/security/", "docs/ops/", "docs/seo/", "docs/mobile/", "docs/database/"]},
+    "design": {"allow": ["docs/design/", "public/brand/", "src/styles/", "mobile/assets/"], "deny": []},
     "backend": {
-        "allow": ["prisma/", "src/server/", "src/app/api/", "src/lib/scheduling/", "docs/api.md",
+        "allow": ["src/server/", "src/app/api/", "src/lib/scheduling/", "docs/api.md",
                   "next.config.ts", "src/proxy.ts"],
-        "deny": [],
+        "deny": ["src/server/push/"],
     },
     "frontend": {"allow": ["src/app/", "src/components/", "public/"], "deny": ["src/app/api/", "public/brand/"]},
-    "qa": {"allow": ["tests/", "e2e/", "playwright.config.ts"], "deny": []},
+    "qa": {"allow": ["tests/", "e2e/", "playwright.config.ts", "mobile/tests/"], "deny": []},
     "seguranca": {"allow": ["docs/security/"], "deny": []},
-    "devops": {"allow": [".github/", "vercel.json", "docs/ops/", "README.md"], "deny": []},
+    "devops": {"allow": [".github/", "vercel.json", ".vercelignore", "docs/ops/", "README.md", "mobile/eas.json"], "deny": []},
     "seo": {"allow": ["docs/seo/"], "deny": []},
+    "mobile": {
+        "allow": ["mobile/"],
+        "deny": ["mobile/config/android.ts", "mobile/config/ios.ts", "mobile/src/push/", "mobile/assets/",
+                 "mobile/store/", "mobile/eas.json", "mobile/tests/"],
+    },
+    "android": {"allow": ["mobile/config/android.ts", "mobile/store/android/", "docs/mobile/android.md"], "deny": []},
+    "ios": {"allow": ["mobile/config/ios.ts", "mobile/store/ios/", "docs/mobile/ios.md"], "deny": []},
+    "dba": {"allow": ["prisma/", "docs/database/"], "deny": []},
+    "push": {"allow": ["src/server/push/", "mobile/src/push/", "docs/mobile/push.md"], "deny": []},
 }
 
 BUILD_RE = re.compile(r"\b(next\s+(build|start|dev)|npm\s+run\s+(build|start|dev))\b")

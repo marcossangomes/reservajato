@@ -47,14 +47,6 @@ export const manageCopy = {
   dialogKeep: "Não, manter",
   cancelling: "Cancelando...",
   cancelled: "Reserva cancelada.",
-  notifications: {
-    stop: "Parar avisos pelo WhatsApp",
-    stopped: "Avisos pelo WhatsApp desligados",
-    enableAgain: "Ativar de novo",
-    enable: "Receber avisos pelo WhatsApp",
-    enabled: "Avisos pelo WhatsApp ativados",
-    working: "Salvando...",
-  },
   genericError: "Algo deu errado. Tente de novo.",
   offline: "Sem conexão. Tente de novo",
 } as const;

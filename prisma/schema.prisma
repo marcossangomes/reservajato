@@ -35,8 +35,25 @@ enum NotificationKind {
   BOOKING_EXPIRED
   CAR_READY
   REMINDER
+  /// Owner push alerts (channel PUSH only), same triggers as the owner WhatsApp alert.
+  OWNER_NEW_BOOKING
+  OWNER_BOOKING_CANCELLED
 
   @@map("notification_kind")
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  PUSH
+
+  @@map("notification_channel")
+}
+
+enum PushPlatform {
+  IOS
+  ANDROID
+
+  @@map("push_platform")
 }
 
 enum NotificationStatus {
@@ -90,14 +107,15 @@ model CarWash {
   /// Set when the monthly import no longer finds this CNPJ as active (manual review for non-UNCLAIMED).
   sourceInactiveAt             DateTime?     @map("source_inactive_at") @db.Timestamptz(3)
 
-  owner         Owner?
-  services      Service[]
-  bays          Bay[]
-  businessHours BusinessHours[]
-  timeOffs      TimeOff[]
-  customers     Customer[]
-  bookings      Booking[]
-  claims        CarWashClaim[]
+  owner             Owner?
+  services          Service[]
+  bays              Bay[]
+  businessHours     BusinessHours[]
+  timeOffs          TimeOff[]
+  customers         Customer[]
+  bookings          Booking[]
+  pushSubscriptions PushSubscription[]
+  claims            CarWashClaim[]
 
   // NOTE: the earthdistance GiST index car_wash_earth_idx (ll_to_earth(latitude, longitude), partial) cannot be
   // expressed in Prisma; it lives only in the directory_search migration. Keep it when running `migrate dev`.
@@ -116,8 +134,9 @@ model Owner {
   carWashId    String   @unique @map("car_wash_id")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  carWash  CarWash   @relation(fields: [carWashId], references: [id], onDelete: Cascade)
-  sessions Session[]
+  carWash           CarWash            @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  sessions          Session[]
+  pushSubscriptions PushSubscription[]
 
   @@map("owner")
 }
@@ -226,11 +245,12 @@ model Booking {
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  carWash       CarWash        @relation(fields: [carWashId], references: [id], onDelete: Cascade)
-  service       Service        @relation(fields: [serviceId], references: [id])
-  bay           Bay            @relation(fields: [bayId], references: [id])
-  customer      Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  notifications Notification[]
+  carWash           CarWash            @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  service           Service            @relation(fields: [serviceId], references: [id])
+  bay               Bay                @relation(fields: [bayId], references: [id])
+  customer          Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
 
   @@index([bayId, startsAt])
   @@index([carWashId, startsAt])
@@ -245,7 +265,8 @@ model Session {
   expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  owner Owner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner             Owner              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  pushSubscriptions PushSubscription[]
 
   @@index([ownerId])
   @@map("session")
@@ -271,22 +292,23 @@ model AppSecret {
   @@map("app_secret")
 }
 
-/// Outbox of customer notifications. UNIQUE(booking_id, kind) guarantees a notice is never sent twice.
+/// Outbox of customer notifications. UNIQUE(booking_id, kind, channel) guarantees a notice is never sent twice.
 model Notification {
-  id                String             @id @default(cuid())
-  bookingId         String             @map("booking_id")
+  id                String              @id @default(cuid())
+  bookingId         String              @map("booking_id")
   kind              NotificationKind
-  status            NotificationStatus @default(PENDING)
-  attempts          Int                @default(0)
-  lastError         String?            @map("last_error")
-  providerMessageId String?            @map("provider_message_id")
-  sendAfter         DateTime           @default(now()) @map("send_after") @db.Timestamptz(3)
-  sentAt            DateTime?          @map("sent_at") @db.Timestamptz(3)
-  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  channel           NotificationChannel @default(WHATSAPP)
+  status            NotificationStatus  @default(PENDING)
+  attempts          Int                 @default(0)
+  lastError         String?             @map("last_error")
+  providerMessageId String?             @map("provider_message_id")
+  sendAfter         DateTime            @default(now()) @map("send_after") @db.Timestamptz(3)
+  sentAt            DateTime?           @map("sent_at") @db.Timestamptz(3)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
-  @@unique([bookingId, kind])
+  @@unique([bookingId, kind, channel])
   @@index([status, sendAfter])
   @@map("notification")
 }
@@ -299,7 +321,6 @@ enum CarWashStatus {
 
   @@map("car_wash_status")
 }
-
 
 enum ClaimKind {
   CLAIM
@@ -338,4 +359,43 @@ model CarWashClaim {
 
   @@index([carWashId, createdAt])
   @@map("car_wash_claim")
+}
+
+/// Expo push token of a device. Either tied to a booking (customer; removed with it) or to a car wash (owner).
+model PushSubscription {
+  id         String       @id @default(cuid())
+  pushToken  String       @map("push_token")
+  platform   PushPlatform
+  bookingId  String?      @map("booking_id")
+  carWashId  String?      @map("car_wash_id")
+  ownerId    String?      @map("owner_id")
+  /// Owner devices only: the login session that registered the device. Session gone/expired => no owner push.
+  sessionId  String?      @map("session_id")
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt DateTime     @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  disabledAt DateTime?    @map("disabled_at") @db.Timestamptz(3)
+
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  carWash CarWash? @relation(fields: [carWashId], references: [id], onDelete: Cascade)
+  owner   Owner?   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([pushToken, bookingId])
+  @@unique([pushToken, carWashId])
+  @@index([bookingId])
+  @@index([carWashId])
+  @@index([ownerId])
+  @@index([sessionId])
+  @@map("push_subscription")
+}
+
+/// Expo push ticket kept until its receipt is read (DeviceNotRegistered usually shows only in the receipt).
+model PushTicket {
+  id        String   @id @default(cuid())
+  ticketId  String   @unique @map("ticket_id")
+  pushToken String   @map("push_token")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("push_ticket")
 }

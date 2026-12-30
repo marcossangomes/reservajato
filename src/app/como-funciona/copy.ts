@@ -3,13 +3,13 @@ export const howItWorksCopy = {
   meta: {
     title: "Como funciona o Reservajato — operação passo a passo em tempo real",
     description:
-      "Explore o simulador interativo da operação do Reservajato: busca por proximidade (30 km), cálculo de horários por box, confirmação, avisos por WhatsApp e proteção LGPD.",
+      "Explore o simulador interativo da operação do Reservajato: busca por proximidade (30 km), cálculo de horários por box, confirmação, avisos pelo app e proteção LGPD.",
   },
   hero: {
     badge: "Operação passo a passo",
     headline: "Como funciona a operação do Reservajato passo a passo",
     subheadline:
-      "Da busca por proximidade à trava de box no banco de dados, confirmação pelo dono, avisos via WhatsApp e ciclo de privacidade LGPD: explore cada etapa da plataforma.",
+      "Da busca por proximidade à trava de box no banco de dados, confirmação pelo dono, avisos pelo app e ciclo de privacidade LGPD: explore cada etapa da plataforma.",
     points: [
       "Simulação interativa em 5 etapas",
       "Alocação real por box e duração",
@@ -97,15 +97,15 @@ export const howItWorksCopy = {
       {
         id: "ready",
         number: "4",
-        tabLabel: "4. Carro pronto e WhatsApp",
+        tabLabel: "4. Carro pronto e avisos no app",
         routeBadge: "Outbox notification · READY",
-        title: "4. Atendimento, “Carro pronto” e fila de avisos WhatsApp",
+        title: "4. Atendimento, “Carro pronto” e fila de avisos por push",
         description:
-          "Quando o dono marca o carro como pronto, o aviso é gravado na tabela notification na mesma transação e despachado para o WhatsApp do cliente com o link /reserva/{token}.",
+          "Quando o dono marca o carro como pronto, o aviso é gravado na tabela notification na mesma transação e despachado como aviso push para o app do cliente, com o link /reserva/{token}.",
         driverView:
-          "Escolhe se quer avisos por WhatsApp (whatsappOptIn) ao reservar e recebe a mensagem de “Carro pronto” no celular com o link direto da reserva.",
+          "Com o app instalado, recebe o aviso de “Carro pronto” no celular. Sem o app, acompanha pelo link direto da reserva.",
         carWashView:
-          "Conclui a lavagem no box e toca em “Marcar carro pronto”. O status avança para Carro pronto (READY) e o cliente é avisado sem digitação manual.",
+          "Conclui a lavagem no box e toca em “Marcar carro pronto”. O status avança para Carro pronto (READY) e o cliente com o app é avisado sem digitação manual.",
         systemRule:
           "Outbox na tabela notification com UNIQUE(booking_id, kind) e status PENDING → SENT. Despacho imediato via after() + retentativas (5 min e 30 min, até 3x) sem nunca travar a reserva.",
       },

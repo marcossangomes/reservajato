@@ -6,8 +6,7 @@ import { db } from "@/server/db";
 import { ApiError, validationError } from "@/server/http";
 import { slotsForDate } from "@/server/public/availability";
 import { manageTokenFor } from "@/server/booking/manageToken";
-import { enqueueNotification, scheduleDispatch } from "@/server/notifications/outbox";
-import { scheduleOwnerBookingAlert } from "@/server/notifications/ownerAlert";
+import { enqueueOwnerPush, scheduleDispatch } from "@/server/notifications/outbox";
 import { consumeHits, refundHits } from "@/server/rateLimit";
 import { findActiveService, findCarWashBySlug } from "@/server/public/carWash";
 
@@ -43,7 +42,6 @@ export const createBookingSchema = z.object({
     .max(80, "Modelo muito longo.")
     .optional()
     .or(z.literal("").transform(() => undefined)),
-  whatsappOptIn: z.boolean({ error: "Valor inválido." }).optional().default(false),
   idempotencyKey: z
     .string({ error: "Chave de envio inválida." })
     .uuid("Chave de envio inválida."),
@@ -233,16 +231,13 @@ async function placeBooking(
               idempotencyKey: input.idempotencyKey,
               plate: input.plate ?? null,
               carModel: input.carModel ?? null,
-              whatsappOptIn: input.whatsappOptIn,
-              whatsappOptInAt: input.whatsappOptIn ? new Date() : null,
             },
             include: bookingInclude,
           });
-          await enqueueNotification(tx, booking.id, carWash.autoConfirmBookings ? "BOOKING_CONFIRMED" : "BOOKING_RECEIVED", now);
+          await enqueueOwnerPush(tx, booking.id, "OWNER_NEW_BOOKING", now);
           return booking;
         });
         scheduleDispatch();
-        scheduleOwnerBookingAlert(created.id, "NEW_BOOKING");
         return { status: 201, booking: await serialize(created, carWash.timezone) };
       } catch (error) {
         if (isExclusionViolation(error)) break; // bay taken, try the next one

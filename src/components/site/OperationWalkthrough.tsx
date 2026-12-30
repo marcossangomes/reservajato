@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { howItWorksCopy } from "@/app/como-funciona/copy";
-import { CheckIcon, MapPinIcon, SearchIcon, WhatsappIcon } from "@/components/ui/icons";
+import { CheckIcon, MapPinIcon, SearchIcon } from "@/components/ui/icons";
 
 const AUTO_ADVANCE_MS = 6000;
 const TICK_INTERVAL_MS = 100;
@@ -392,7 +392,7 @@ export function OperationWalkthrough() {
               />
             )}
             {activeStepIndex === 3 && (
-              <Step4ReadyWhatsappStage
+              <Step4ReadyPushStage
                 readyState={readyState}
                 onChangeState={(nextState) => {
                   pauseAutoPlay();
@@ -1085,9 +1085,9 @@ function Step3PendingStage({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Step 4: Service Execution, "Carro pronto" (READY) & WhatsApp Outbox        */
+/* Step 4: Service Execution, "Carro pronto" (READY) & push Outbox            */
 /* -------------------------------------------------------------------------- */
-function Step4ReadyWhatsappStage({
+function Step4ReadyPushStage({
   readyState,
   onChangeState,
 }: {
@@ -1127,7 +1127,7 @@ function Step4ReadyWhatsappStage({
             readyState === "SKIPPED" ? activeControlClass : inactiveControlClass
           }`}
         >
-          Cliente sem opt-in (SKIPPED)
+          Cliente sem o app (SKIPPED)
         </button>
       </div>
 
@@ -1172,7 +1172,7 @@ function Step4ReadyWhatsappStage({
                   {readyState === "RETRY" &&
                     "A reserva já mudou para Carro pronto; a fila retenta em 5 min e 30 min sem travar o painel."}
                   {readyState === "SKIPPED" &&
-                    "Cliente não marcou whatsappOptIn. O status vira Carro pronto em /reserva/{token} sem enviar mensagem."}
+                    "Cliente sem o app instalado. O status vira Carro pronto em /reserva/{token} sem enviar aviso."}
                 </p>
               </div>
             </div>
@@ -1188,14 +1188,11 @@ function Step4ReadyWhatsappStage({
           </p>
         </div>
 
-        {/* Driver phone preview with WhatsApp notification bubble */}
+        {/* Driver phone preview with push notification bubble */}
         <div className="rounded-card border border-line bg-white p-5">
           <div className="flex items-center justify-between border-b border-line pb-3">
-            <div className="flex items-center gap-2">
-              <WhatsappIcon className="text-success-700" />
-              <p className="text-sm font-extrabold text-ink">2. Celular do motorista</p>
-            </div>
-            <span className="text-xs font-semibold text-muted">WhatsApp Cloud API</span>
+            <p className="text-sm font-extrabold text-ink">2. Celular do motorista</p>
+            <span className="text-xs font-semibold text-muted">Aviso push no app</span>
           </div>
 
           <div className="mt-4 space-y-3">
@@ -1203,7 +1200,7 @@ function Step4ReadyWhatsappStage({
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 font-extrabold">
                   <CheckIcon className="text-success-700" />
-                  Mensagem de Carro pronto
+                  Aviso de Carro pronto
                 </span>
                 <span className="rounded-full bg-success-100 px-2 py-0.5 text-[11px] font-bold text-success-800">
                   Carro pronto

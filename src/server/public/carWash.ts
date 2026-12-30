@@ -117,21 +117,24 @@ const STREET_ABBREVIATIONS: Record<string, string[]> = {
   bh: ["belo", "horizonte"],
 };
 
-function tokenizeSearchQuery(query: string): string[] {
-  const rawTokens = normalizeSearchText(query)
+/** A search word: matches the typed text OR (when it is a street abbreviation) every word of its expansion. */
+interface SearchToken {
+  raw: string;
+  expansion: string[];
+}
+
+function tokenizeSearchQuery(query: string): SearchToken[] {
+  return normalizeSearchText(query)
     .replace(/[.,\-/()]+/g, " ")
     .split(/\s+/)
-    .filter(Boolean);
-  const expanded: string[] = [];
-  for (const token of rawTokens) {
-    const replacement = STREET_ABBREVIATIONS[token];
-    if (replacement) expanded.push(...replacement);
-    else expanded.push(token);
-  }
-  return expanded.slice(0, MAX_SEARCH_TOKENS);
+    .filter(Boolean)
+    .slice(0, MAX_SEARCH_TOKENS)
+    .map((raw) => ({ raw, expansion: STREET_ABBREVIATIONS[raw] ?? [] }));
 }
 
 const ADDRESS_HINT_RE = /\d|\b(r|rua|av|avenida|al|alameda|pc|pca|praca|rod|rodovia|tv|travessa|estrada)\b/i;
+/** Max car washes listed for a geocoded address (everything inside the radius, in practice). */
+const GEOCODE_FALLBACK_MAX = 50;
 const GEOCODE_USER_AGENT = "Reservajato-geocoder/1.0";
 const GEOCODE_TIMEOUT_MS = 1500;
 const GEOCODE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -255,13 +258,19 @@ export async function listPublicCarWashesPage(
   if (cityKey) baseWhere.push(Prisma.sql`cw.city_key = ${cityKey}`);
   /** Token filters: substring only (fast, uses the trigram index) or substring OR typo-tolerant similarity. */
   const tokenFilters = (fuzzy: boolean): Prisma.Sql[] =>
-    tokens.map((token) => {
-      const like = `%${escapeLike(token)}%`;
-      return fuzzy && token.length >= MIN_FUZZY_TOKEN_LENGTH
-        ? Prisma.sql`${token} <% cw.search_text`
-        : Prisma.sql`cw.search_text LIKE ${like}`;
+    tokens.map(({ raw, expansion }) => {
+      const rawFilter =
+        fuzzy && raw.length >= MIN_FUZZY_TOKEN_LENGTH
+          ? Prisma.sql`${raw} <% cw.search_text`
+          : Prisma.sql`cw.search_text LIKE ${`%${escapeLike(raw)}%`}`;
+      if (expansion.length === 0) return rawFilter;
+      // Abbreviation: the stored text may have "av." or "avenida". The raw form only matches as a whole word
+      // (Postgres word-boundary regex), otherwise "r" or "al" would match almost every row.
+      const rawWord = `\\m${raw.replace(/[^\p{L}\p{N}\s]/gu, "\\$&")}\\M`;
+      const expanded = Prisma.join(expansion.map((word) => Prisma.sql`cw.search_text LIKE ${`%${escapeLike(word)}%`}`), " AND ");
+      return Prisma.sql`(cw.search_text ~ ${rawWord} OR (${expanded}))`;
     });
-  const hasFuzzyTokens = tokens.some((token) => token.length >= MIN_FUZZY_TOKEN_LENGTH);
+  const hasFuzzyTokens = tokens.some((token) => token.raw.length >= MIN_FUZZY_TOKEN_LENGTH);
 
   const distanceSql = hasUserCoords
     ? Prisma.sql`CASE WHEN cw.latitude IS NULL OR cw.longitude IS NULL THEN NULL ELSE
@@ -274,7 +283,7 @@ export async function listPublicCarWashesPage(
   const relevanceSql = (fuzzy: boolean) =>
     tokens.length > 0
       ? Prisma.join(
-          tokens.map((token) => {
+          tokens.flatMap((t) => (t.expansion.length > 0 ? t.expansion : [t.raw])).map((token) => {
             const like = `%${escapeLike(token)}%`;
             return Prisma.sql`(CASE WHEN cw.name_key LIKE ${like} THEN 4 ELSE 0 END
               + CASE WHEN cw.service_key LIKE ${like} THEN 2 ELSE 0 END
@@ -322,6 +331,7 @@ export async function listPublicCarWashesPage(
 
   let rows: DirectoryRow[];
   let hasMore = false;
+  let pageSize = limit;
   if (pureNearMe) {
     // Pure "near me": only inside the radius; when nothing is that close, the closest few (offset 0 only).
     const withCoords = Prisma.sql`cw.latitude IS NOT NULL AND cw.longitude IS NOT NULL`;
@@ -368,14 +378,17 @@ export async function listPublicCarWashesPage(
           FROM "car_wash" cw
           WHERE ${nearWhere}
           ORDER BY (cw.status <> 'ACTIVE'::"car_wash_status"), distance_km ASC NULLS LAST, cw.name_key, cw.id
-          LIMIT ${(limit + 1)}::int`);
+          LIMIT ${GEOCODE_FALLBACK_MAX}::int`);
         const inRadius = nearRows.filter((row) => row.distance_km !== null && row.distance_km <= NEAR_ME_RADIUS_KM);
         rows = inRadius.length > 0 ? inRadius : [];
-        hasMore = rows.length > limit;
+        // The geocoded fallback only runs for the first page and returns everything inside the radius
+        // (up to GEOCODE_FALLBACK_MAX), so there is no next page to request.
+        hasMore = false;
+        pageSize = GEOCODE_FALLBACK_MAX;
       }
     }
   }
-  const pageRows = rows.slice(0, limit);
+  const pageRows = rows.slice(0, pageSize);
 
   const services = pageRows.some((row) => row.status === "ACTIVE")
     ? await db.service.findMany({
@@ -501,7 +514,6 @@ export async function getPublicCarWash(slug: string) {
       instagram: carWash.instagram,
       about: carWash.about,
       autoConfirmBookings: carWash.autoConfirmBookings,
-      whatsappNotificationsEnabled: carWash.whatsappNotificationsEnabled,
       acceptingBookings: services.length > 0 && bayCount > 0 && hours.length > 0,
     },
     businessHours: hours.map((h): PublicBusinessHours => ({

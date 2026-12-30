@@ -15,7 +15,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           <p className="mt-6 text-lg text-slate-800">{document.intro}</p>
 
           {document.sections.map((section, index) => (
-            <section key={index} className="mt-8">
+            <section key={index} id={section.id} className="mt-8 scroll-mt-20">
               {section.heading && <h2 className="text-xl font-bold">{section.heading}</h2>}
               {section.paragraphs?.map((text) => (
                 <p key={text} className="mt-3 text-slate-800">

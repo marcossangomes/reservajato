@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { isInApp } from "@/components/app-bridge/appBridge";
 import {
   digitsOnly,
   displayPlate,
@@ -20,11 +21,9 @@ export interface CustomerFormValues {
   /** normalized: uppercase letters/digits */
   plate: string;
   carModel: string;
-  /** accepted WhatsApp notices (unchecked by default) */
-  whatsappOptIn: boolean;
 }
 
-export type CustomerFormErrors = Partial<Record<Exclude<keyof CustomerFormValues, "whatsappOptIn">, string>>;
+export type CustomerFormErrors = Partial<Record<keyof CustomerFormValues, string>>;
 
 interface CustomerFormProps {
   values: CustomerFormValues;
@@ -38,11 +37,11 @@ interface CustomerFormProps {
   contactUrl?: string | null;
   /** The car wash confirms bookings automatically. */
   autoConfirm: boolean;
-  /** Show the WhatsApp notices checkbox. */
-  showWhatsappOptIn: boolean;
   submitting: boolean;
   onSubmit: () => void;
 }
+
+const subscribeNever = () => () => {};
 
 function validate(values: CustomerFormValues): CustomerFormErrors {
   const errors: CustomerFormErrors = {};
@@ -64,11 +63,16 @@ export function CustomerForm({
   summaryLine,
   contactUrl,
   autoConfirm,
-  showWhatsappOptIn,
   submitting,
   onSubmit,
 }: CustomerFormProps) {
   const [clientErrors, setClientErrors] = useState<CustomerFormErrors>({});
+  // Decided after mount to avoid a hydration mismatch (isInApp reads the browser).
+  const showTrackingHint = useSyncExternalStore(
+    subscribeNever,
+    () => !isInApp(),
+    () => false,
+  );
   const errors = { ...serverErrors, ...clientErrors };
 
   function update(patch: Partial<CustomerFormValues>) {
@@ -182,31 +186,13 @@ export function CustomerForm({
             className={inputClass(!!errors.carModel)}
           />
         </Field>
-
-        {showWhatsappOptIn && (
-          <label className="flex min-h-11 cursor-pointer items-start gap-3">
-            <input
-              id="field-whatsappOptIn"
-              type="checkbox"
-              checked={values.whatsappOptIn}
-              onChange={(e) => onChange({ ...values, whatsappOptIn: e.target.checked })}
-              aria-describedby="field-whatsappOptIn-hint"
-              className="mt-0.5 size-6 shrink-0 accent-brand-700"
-            />
-            <span>
-              <span className="block font-semibold">{copy.details.whatsappOptIn}</span>
-              <span id="field-whatsappOptIn-hint" className="block text-sm text-muted">
-                {copy.details.whatsappOptInHint}
-              </span>
-            </span>
-          </label>
-        )}
       </div>
 
       <div className="mt-5 rounded-control bg-brand-50 px-4 py-3 text-sm text-ink">
         <p className="font-semibold">
           {autoConfirm ? copy.details.autoConfirmNotice : copy.details.manualConfirmNotice}
         </p>
+        {showTrackingHint && <p className="mt-1">{copy.details.trackingHint}</p>}
         <p className="mt-1">{copy.details.trustNoPrepayment}</p>
         <p className="mt-1">{copy.details.trustPrivacy}</p>
         <Link

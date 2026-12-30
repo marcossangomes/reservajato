@@ -1,4 +1,27 @@
-# Passagem de contexto — Reservajato (atualizado 03/12/2026)
+# Passagem de contexto — Reservajato (atualizado 08/12/2026)
+
+## Atualização 09/12/2026 — US23: avisos de reserva só por push (aprovada pela QA, SEM commit)
+- Lava-jato ativo: nenhum aviso de reserva por WhatsApp (cliente nem dono); só push no app. WHATSAPP pendente na fila vira SKIPPED.
+- Perfil não ativado (UNCLAIMED/CLAIM_PENDING): código de verificação e "não foi você?" seguem por WhatsApp/e-mail (US18).
+- Saíram: opt-in do passo 4, "Parar avisos" em /reserva, interruptor do dono, rota PUT /notifications, `ownerAlert.ts`. Linha OWNER_* PUSH nasce na transação da reserva/cancelamento. Sem migração.
+- Risco aceito: iPhone/navegador sem aviso → Web Push é item 0 (prioridade alta) em `docs/backlog.md`.
+
+## Atualização 08/12/2026 — app Android + push (US21) e iPhone via PWA (US22), aprovados pela QA, SEM commit
+- **App:** Expo SDK 58 híbrido em `mobile/` (abas Buscar / Minhas reservas nativa / Painel, WebView do site,
+  ponte app↔site, sem conexão, voltar do Android). Contrato: `docs/mobile/architecture.md`.
+- **Decisão do usuário:** só **Google Play** por enquanto (US$ 25); iPhone usa o site/PWA. Config iOS pronta e parada.
+- **Push:** Expo Push → FCM. Tabelas `push_subscription` (ligada à reserva ou à sessão do dono) e `push_ticket`;
+  canal `PUSH` na fila `notification`. 4 migrações novas `20261208*` (aplicadas no dev e no test).
+  Em produção o envio exige `EXPO_ACCESS_TOKEN` (e "Enhanced Push Security" ligado no Expo).
+- **PWA:** `src/app/manifest.ts`, ícones em `public/brand/pwa/`, dica de instalação só no Safari do iPhone.
+- **Time novo:** `mobile`, `android`, `ios`, `push`, `dba` (dono de `prisma/`). Ciclo com RED da qa e `/code-review` do líder.
+- **Segurança:** `docs/security/us21-mobile-push-review.md` (tudo fechado/aceito; M21-01.2 no backlog).
+- **Falta com o usuário:** commit/push; conta Expo (`eas login`, `eas init` → `EAS_PROJECT_ID`); Firebase
+  (`GOOGLE_SERVICES_JSON` e chave FCM v1 no EAS); `EXPO_ACCESS_TOKEN` na Vercel; environment `mobile-release`
+  com `EXPO_TOKEN` no GitHub; Google Play Console; build `eas build -p android --profile preview` (APK) e
+  `production` (AAB) → faixa interna. Passo a passo: `docs/mobile/android.md`, `docs/ops/mobile-release.md`.
+- Ver o app sem conta: Android Studio (emulador) + Expo Go em `exp://10.0.2.2:8081` com `npx expo start` em `mobile/`.
+
 
 Leia primeiro: `CLAUDE.md` (regras do time, donos de pasta, ciclo, idioma). Este arquivo resume o estado
 atual e o que falta. Escreva em português com o usuário; código em inglês.

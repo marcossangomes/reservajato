@@ -67,8 +67,8 @@ export const partnerCopy = {
         text: "Veja quem chega, em qual box, e mude o status com um toque: confirmar, cancelar ou carro pronto.",
       },
       {
-        title: "Avisos por WhatsApp (opt-in)",
-        text: "Quando ativado, clientes que aceitarem recebem confirmação, lembrete e aviso de carro pronto sem você digitar um por um.",
+        title: "Avisos no app Android (em breve)",
+        text: "Cada reserva nova chega como aviso no app Android. O cliente que usa o app também é avisado da confirmação e do carro pronto, sem você digitar nada.",
       },
     ],
   },

@@ -1,18 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { NotificationKind } from "@prisma/client";
-import {
-  formatNotificationText,
-  TEMPLATE_NAMES,
-  templateParameters,
-  type TemplateVariables,
-} from "./templates";
-
-export interface OutgoingMessage {
-  kind: NotificationKind;
-  /** Digits only with country code, e.g. "5511999990000" (E.164 without the plus sign). */
-  to: string;
-  variables: TemplateVariables;
-}
 
 export interface SendResult {
   providerMessageId: string;
@@ -21,31 +7,11 @@ export interface SendResult {
 /** Thrown by providers; `message` is short and never contains tokens or full phone numbers. */
 export class NotificationSendError extends Error {}
 
-export interface WhatsAppProvider {
-  send(message: OutgoingMessage): Promise<SendResult>;
-}
-
-/** Dev/test provider: logs the dispatch (last 4 digits only) and pretends it was sent. */
-export const logProvider: WhatsAppProvider = {
-  async send(message) {
-    console.info(`[notifications] log provider: kind=${message.kind} to=***${message.to.slice(-4)}`);
-    return { providerMessageId: `log-${randomUUID()}` };
-  },
-};
-
 const META_TIMEOUT_MS = 8000;
 /** Graph API version for WhatsApp Cloud API calls; override with WHATSAPP_GRAPH_VERSION when Meta retires it. */
 const META_GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v25.0";
 /** Meta Cloud API error code when the 24h customer service window is closed (re-engagement required). */
 const META_OUTSIDE_24H_WINDOW_CODE = 131047;
-
-type MessageMode = "template" | "text" | "auto";
-
-function getMessageMode(): MessageMode {
-  const raw = process.env.WHATSAPP_MESSAGE_MODE?.trim().toLowerCase();
-  if (raw === "template" || raw === "text") return raw;
-  return "auto";
-}
 
 /** Normalizes Brazilian mobile numbers missing the 9th digit from WhatsApp webhooks. */
 export function normalizeBrazilWhatsAppRecipient(to: string): string {
@@ -64,36 +30,6 @@ class MetaHttpError extends NotificationSendError {
 
 export function isOutside24hWindowError(error: unknown): boolean {
   return error instanceof MetaHttpError && error.code === META_OUTSIDE_24H_WINDOW_CODE;
-}
-
-function buildTemplatePayload(message: OutgoingMessage, language: string) {
-  return {
-    messaging_product: "whatsapp",
-    to: message.to,
-    type: "template",
-    template: {
-      name: TEMPLATE_NAMES[message.kind],
-      language: { code: language },
-      components: [
-        {
-          type: "body",
-          parameters: templateParameters(message.variables).map((text) => ({ type: "text", text })),
-        },
-      ],
-    },
-  };
-}
-
-function buildTextPayload(message: OutgoingMessage) {
-  return {
-    messaging_product: "whatsapp",
-    to: message.to,
-    type: "text",
-    text: {
-      preview_url: false,
-      body: formatNotificationText(message.kind, message.variables),
-    },
-  };
 }
 
 async function sendMetaPayload(
@@ -131,38 +67,9 @@ async function sendMetaPayload(
   return { providerMessageId: id };
 }
 
-/** WhatsApp Cloud API (Meta). Reads credentials from the environment at send time. */
-export const metaProvider: WhatsAppProvider = {
-  async send(message) {
-    const token = process.env.WHATSAPP_ACCESS_TOKEN;
-    const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-    if (!token || !phoneNumberId) throw new NotificationSendError("meta provider not configured");
-    const language = process.env.WHATSAPP_TEMPLATE_LANG || "pt_BR";
-    const mode = getMessageMode();
-
-    if (mode === "template") {
-      return sendMetaPayload(token, phoneNumberId, buildTemplatePayload(message, language));
-    }
-
-    if (mode === "text") {
-      return sendMetaPayload(token, phoneNumberId, buildTextPayload(message));
-    }
-
-    // "auto": try free 24h-window text first, fall back to paid template if Meta returns 131047.
-    try {
-      return await sendMetaPayload(token, phoneNumberId, buildTextPayload(message));
-    } catch (error) {
-      if (error instanceof MetaHttpError && error.code === META_OUTSIDE_24H_WINDOW_CODE) {
-        return sendMetaPayload(token, phoneNumberId, buildTemplatePayload(message, language));
-      }
-      throw error;
-    }
-  },
-};
-
 export async function sendWhatsAppText(to: string, body: string): Promise<SendResult> {
   if (process.env.WHATSAPP_PROVIDER !== "meta") {
-    console.info(`[notifications] log provider: kind=WEBHOOK_REPLY to=***${to.slice(-4)}`);
+    console.info(`[notifications] log provider: kind=VERIFICATION to=***${to.slice(-4)}`);
     return { providerMessageId: `log-${randomUUID()}` };
   }
   const token = process.env.WHATSAPP_ACCESS_TOKEN;
@@ -234,8 +141,4 @@ export async function sendWhatsAppTemplate(
     type: "template",
     template: { name: templateName, language: { code: language }, components },
   });
-}
-
-export function getProvider(): WhatsAppProvider {
-  return process.env.WHATSAPP_PROVIDER === "meta" ? metaProvider : logProvider;
 }

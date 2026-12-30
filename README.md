@@ -16,7 +16,7 @@ ou não foram feitos.
   dados) e gerencia a reserva num link privado `/reserva/<token>`. Cliente nunca cria conta.
 - **Dono do lava-jato:** página comercial `/para-lava-jatos`, cadastro e login, painel `/dashboard`
   (agenda por box, confirmar/cancelar, "carro pronto", serviços, boxes, horários, bloqueios) e
-  `/dashboard/configuracoes` (perfil, avisos de WhatsApp, exclusão de conta).
+  `/dashboard/configuracoes` (perfil, exclusão de conta).
 - **Modelo de negócio:** uso gratuito no começo; primeiro anúncios e destaques patrocinados na busca,
   depois planos/assinaturas (ver `docs/backlog.md`). Nada disso está implementado **[PENDENTE]**.
 - **Fora do escopo por enquanto:** pagamento Pix, fidelidade, app de loja, remarcação por link
@@ -41,7 +41,7 @@ Estado conforme `HANDOFF.md` (28/11/2026):
 | Produção | https://www.reservajato.com.br (o apex `reservajato.com.br` redireciona 307 para o www) e https://reservajato.vercel.app |
 | Região das funções | `gru1` (São Paulo), junto do banco |
 | Smoke test em produção | cadastro, login, página pública e exclusão de conta OK |
-| Avisos por WhatsApp | código pronto (US14); em produção `WHATSAPP_PROVIDER=log` (nada é enviado). Meta ainda não configurada **[PENDENTE]** |
+| Avisos de reserva | por push no app (US21/US23, `PUSH_PROVIDER` + `EXPO_ACCESS_TOKEN`). WhatsApp só para código de verificação e avisos "não foi você?" (US18): em produção `WHATSAPP_PROVIDER=log`, Meta ainda não configurada **[PENDENTE]** |
 | Cron de 10 min (lembrete e novas tentativas) | **[PENDENTE]** cron-job.org ainda não configurado |
 | Push dos commits recentes e deploy | **[PENDENTE]** o push é feito pelo usuário (bloqueado para agentes) |
 | DNS (CNAME `www`, `_domainconnect`) e caixa `suporte@` na GoDaddy | **[PENDENTE]** ajustes manuais do usuário |
@@ -62,7 +62,8 @@ flowchart LR
   API --> Server[src/server + src/lib/scheduling]
   Server -->|Prisma| Neon[(Postgres Neon - gru1)]
   Server -->|geocodificação best-effort| Nominatim[Nominatim / OpenStreetMap]
-  Server -->|outbox + provider| Meta[WhatsApp Cloud API - Meta]
+  Server -->|outbox + push provider| Expo[Expo Push - FCM/APNs]
+  Server -->|só verificação US18| Meta[WhatsApp Cloud API - Meta]
   Meta -->|webhook assinado| API
   VercelCron[Vercel Cron 1x/dia] -->|Bearer CRON_SECRET| API
   CronJob[cron-job.org a cada 10 min - PENDENTE] -->|Bearer CRON_SECRET| API
@@ -112,7 +113,8 @@ mais `robots.ts` e `sitemap.ts`. Endpoints: ver `docs/api.md`.
 | Vercel | hospedagem, builds, crons diários | Hobby (grátis), região `gru1` | vercel.com, projeto `reservajato` | `marcossangomes` (time `marcossangomes-projects`) |
 | Neon | Postgres gerenciado `reservajato-db` (gru1, pooler), criado pela integração da Vercel | Free | console Neon / integração Vercel | via Vercel |
 | GoDaddy | domínio `reservajato.com.br` (DNS) e e-mail | pago (domínio/e-mail) | painel GoDaddy | do usuário |
-| Meta WhatsApp Cloud API | avisos de reserva (templates `reservajato_*`), número de teste | grátis no teste; conversas pagas pela Meta em produção | developers.facebook.com, portfólio/app "Reservajato" **[PENDENTE]** | do usuário |
+| Expo Push (FCM/APNs) | avisos de reserva por push no app (`EXPO_ACCESS_TOKEN`) | grátis | expo.dev **[PENDENTE]** | do usuário |
+| Meta WhatsApp Cloud API | só código de verificação e avisos "não foi você?" (US18), número de teste | grátis no teste; conversas pagas pela Meta em produção | developers.facebook.com, portfólio/app "Reservajato" **[PENDENTE]** | do usuário |
 | cron-job.org | despacho de avisos a cada 10 min (Hobby só aceita cron diário) | grátis | cron-job.org **[PENDENTE]** | do usuário |
 | Nominatim / OpenStreetMap | geocodificação best-effort do endereço do lava-jato (`src/server/public/geocode.ts`) | grátis (uso moderado) | sem conta | n/a |
 | Google Fonts (`next/font`) | fonte Manrope em `src/app/layout.tsx` | grátis | n/a | n/a |
@@ -141,8 +143,10 @@ Variáveis de ambiente (apenas nomes; valores nunca vão para o git):
 | `DIRECT_URL` / `DATABASE_URL_UNPOOLED` | conexão direta usada só nas migrações do `vercel-build` |
 | `BOOKING_TOKEN_SECRET` | assina o link `/reserva/<token>` e o HMAC do rate limit (mínimo 32 caracteres) |
 | `CRON_SECRET` | protege as rotas `/api/internal/*` |
-| `APP_BASE_URL` | URL pública (links nos avisos de WhatsApp, `SITE_URL`, SEO) |
-| `WHATSAPP_PROVIDER` | `log` (não envia) ou `meta` |
+| `APP_BASE_URL` | URL pública (`SITE_URL`, SEO; não monta mais link de aviso) |
+| `VERIFICATION_PROVIDER` | `log` (padrão, não envia) ou `whatsapp` (envia o código de verificação pelo provider Meta) |
+| `PUSH_PROVIDER`, `EXPO_ACCESS_TOKEN` | avisos de reserva por push (`expo` ou `log`); ver `docs/mobile/push.md` |
+| `WHATSAPP_PROVIDER` | `log` (não envia) ou `meta`; só afeta verificação e avisos "não foi você?" |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | credenciais da Cloud API (só com `meta`) |
 | `WHATSAPP_TEMPLATE_LANG` | idioma dos templates (`pt_BR`) |
 | `WHATSAPP_MESSAGE_MODE` | `template` (padrão), `text` (janela de 24h) ou `auto` |
@@ -214,7 +218,8 @@ conversa com o usuário. Definições em `.claude/agents/`: `produto`, `design`,
 `qa`, `seguranca`, `devops` e `seo`. Cada agente só edita a própria pasta (tabela da seção 3).
 
 Ciclo de uma entrega: usuário pede, `lider` faz triagem e cria tarefas, `produto` escreve a história,
-`design` (se há tela nova), `backend` e `frontend` em paralelo contra `docs/api.md`, `design` revisa,
+`design` (se há tela nova), `qa` escreve o teste falhando antes (só em regra crítica de agenda/reserva),
+`backend` e `frontend` em paralelo contra `docs/api.md`, `lider` roda `/code-review` no diff, `design` revisa,
 `seguranca` audita, `qa` aprova (definição de pronto), `devops` valida CI/deploy, `lider` entrega.
 Decisão de produto, preço, hospedagem, commit/deploy ou apagar dados sempre para e marca `@lider`.
 
@@ -236,7 +241,7 @@ Ferramentas locais (`tools/`):
 Próximos passos (de `HANDOFF.md`, `docs/backlog.md` e `docs/seo/audit-and-plan.md`):
 
 1. Push, deploy e ajustes de DNS/e-mail na GoDaddy (ação do usuário).
-2. WhatsApp real: portfólio e app Meta "Reservajato", número de teste, 5 templates `reservajato_*`,
+2. WhatsApp real: portfólio e app Meta "Reservajato", número de teste, 1 template `reservajato_codigo_verificacao` (Autenticação; avisos de reserva não precisam de template),
    token permanente, `WHATSAPP_PROVIDER=meta`; número próprio exige um chip dedicado.
 3. cron-job.org para o despacho a cada 10 minutos (com novo `CRON_SECRET` gravado nos dois lugares).
 4. **Carga nacional de lava-jatos** a partir dos dados abertos de CNPJ da Receita Federal e **perfis não

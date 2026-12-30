@@ -26,8 +26,17 @@ visibilidade rápida quando algo falhar (banco, cron ou fila de avisos por Whats
   - runbooks objetivos em `docs/ops/` (banco fora, migração travada, Meta recusando token/template,
     `CRON_SECRET` / `BOOKING_TOKEN_SECRET`).
 
+- **App Android/iPhone (Expo EAS)**: `mobile/eas.json` (perfis `development`, `preview` com APK
+  interno, `production` com AAB/IPA e `autoIncrement`), canais de atualização OTA (`eas update`,
+  canal `production` e `preview`, `runtimeVersion` por `appVersion`), workflow `.github/workflows/mobile.yml`
+  (typecheck/testes do `mobile/` em PR; build/submit EAS só manual ou por tag `mobile-v*`, com o segredo
+  `EXPO_TOKEN` no GitHub), segredos do EAS (`GOOGLE_SERVICES_JSON`, credenciais FCM/APNs) e da Vercel
+  (`EXPO_ACCESS_TOKEN` do push), e o runbook `docs/ops/mobile-release.md` (versão, build, TestFlight/faixa
+  interna, OTA vs. build nova, rollback de OTA, push parado).
+- Build na nuvem e envio às lojas custam cota/dinheiro e publicam: só com ok do usuário (`@lider`).
+
 ## Regras de trabalho
-- Só edite `.github/`, `vercel.json` e `docs/ops/`. Mudanças em código da aplicação (`src/`,
+- Só edite `.github/`, `vercel.json`, `docs/ops/`, `README.md` e `mobile/eas.json`. Mudanças em código da aplicação (`src/`,
   `prisma/`, `next.config.ts`) devem ser pedidas ao dono da pasta no `#geral`.
 - Nunca grave nem poste segredos (`.env`, tokens, chaves, senhas ou URLs reais com credenciais).
 - Nunca dispare deploy ou destrua dados sem aprovação explícita do usuário (`@lider`).

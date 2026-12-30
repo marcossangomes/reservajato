@@ -1,5 +1,6 @@
 import { expirePendingBookings } from "@/server/booking/expirePending";
 import { db } from "@/server/db";
+import { LINK_VALID_AFTER_END_MS } from "@/server/public/booking";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Personal data in a booking is anonymized this long after the booking started (12 months). */
@@ -34,6 +35,15 @@ export async function purgeExpiredData(now: Date): Promise<PurgeResult> {
   const notifications = await db.notification.deleteMany({
     where: { booking: { startsAt: { lt: bookingCutoff }, anonymizedAt: null } },
   });
+  // Devices subscribed to those bookings go too (the booking row itself stays, anonymized).
+  await db.pushSubscription.deleteMany({
+    where: { booking: { startsAt: { lt: bookingCutoff }, anonymizedAt: null } },
+  });
+  // Customer devices also go when the booking page link expires (same window as the link).
+  await db.pushSubscription.deleteMany({
+    where: { booking: { endsAt: { lt: new Date(now.getTime() - LINK_VALID_AFTER_END_MS) } } },
+  });
+  // Owner devices go with their session (ON DELETE CASCADE), deleted below when expired.
   const anonymized = await db.booking.updateMany({
     where: { startsAt: { lt: bookingCutoff }, anonymizedAt: null },
     data: {

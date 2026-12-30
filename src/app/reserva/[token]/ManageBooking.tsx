@@ -7,7 +7,7 @@ import { buildMapUrl, buildWhatsappUrl, formatAddress } from "@/app/l/[slug]/_li
 import { formatDateTimeInTimezone, formatDuration, formatPrice, formatShortDate } from "@/app/l/[slug]/_lib/format";
 import { buttonClass } from "@/components/ui/buttonStyles";
 import { WhatsappIcon } from "@/components/ui/icons";
-import { cancelManagedBooking, setBookingNotifications, type ManagedBooking, type ManagedStatus } from "./_lib/api";
+import { cancelManagedBooking, type ManagedBooking, type ManagedStatus } from "./_lib/api";
 import { manageCopy as copy } from "./copy";
 
 const badgeStyle: Record<ManagedStatus, string> = {
@@ -23,9 +23,6 @@ export function ManageBooking({ token, initial }: { token: string; initial: Mana
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  const [optIn, setOptIn] = useState(initial.whatsappOptIn === true);
-  const [optInTouched, setOptInTouched] = useState(false);
-  const [savingOptIn, setSavingOptIn] = useState(false);
 
   const { carWash } = booking;
   const address = formatAddress(carWash);
@@ -47,22 +44,6 @@ export function ManageBooking({ token, initial }: { token: string; initial: Mana
       else setError(copy.genericError);
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function changeNotifications(value: boolean) {
-    if (savingOptIn) return;
-    setSavingOptIn(true);
-    setError(null);
-    try {
-      setOptIn(await setBookingNotifications(token, value));
-      setOptInTouched(true);
-    } catch (err) {
-      if (err instanceof NetworkError) setError(copy.offline);
-      else if (err instanceof ApiError) setError(err.message || copy.genericError);
-      else setError(copy.genericError);
-    } finally {
-      setSavingOptIn(false);
     }
   }
 
@@ -167,36 +148,6 @@ export function ManageBooking({ token, initial }: { token: string; initial: Mana
                 {copy.cancelDeadline(formatDateTimeInTimezone(booking.cancelDeadline, carWash.timezone))}
               </p>
             </>
-          )}
-          {active && (
-            <div className="flex flex-wrap items-center gap-x-3 text-sm" aria-live="polite">
-              {optIn ? (
-                <button
-                  type="button"
-                  disabled={savingOptIn}
-                  onClick={() => void changeNotifications(false)}
-                  className="inline-flex min-h-11 items-center font-semibold text-slate-800 underline underline-offset-4 disabled:text-slate-600"
-                >
-                  {savingOptIn ? copy.notifications.working : copy.notifications.stop}
-                </button>
-              ) : (
-                <>
-                  {optInTouched && <span className="text-muted">{copy.notifications.stopped}</span>}
-                  <button
-                    type="button"
-                    disabled={savingOptIn}
-                    onClick={() => void changeNotifications(true)}
-                    className="inline-flex min-h-11 items-center font-semibold text-brand-800 underline underline-offset-4 disabled:text-slate-600"
-                  >
-                    {savingOptIn
-                      ? copy.notifications.working
-                      : optInTouched
-                        ? copy.notifications.enableAgain
-                        : copy.notifications.enable}
-                  </button>
-                </>
-              )}
-            </div>
           )}
           {active && !booking.canCancel && (
             <p className="rounded-control bg-slate-100 px-3 py-2 text-slate-900">{copy.cannotCancel}</p>

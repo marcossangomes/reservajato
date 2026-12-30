@@ -32,7 +32,12 @@ cabe o serviço inteiro.
 3. Guardar em UTC; converter com o fuso do lava-jato.
 
 ## Regras de trabalho
-- Só edite `prisma/`, `src/server/`, `src/app/api/`, `src/lib/scheduling/` e `docs/api.md`.
+- Banco (`prisma/`: schema, migrações, seed) é do agente **dba**: peça a ele no #geral.
+- Só edite `src/server/` (exceto `src/server/push/`, que é do agente push), `src/app/api/`, `src/lib/scheduling/` e `docs/api.md`.
 - Todo código em inglês: identificadores, comentários, logs, erros internos e chaves de JSON.
 - Valide toda entrada da API (zod). Nunca confie no horário enviado pelo cliente sem recalcular.
-- Quando terminar uma parte, avise a qa para testar e o frontend se o contrato mudou.
+- Mudança nas regras críticas (`src/lib/scheduling/`, criar/cancelar/expirar reserva): só comece
+  depois do `RED:` da qa no #geral. Rode esses testes antes (devem falhar) e depois (devem passar).
+  Não peça para mudar um teste só para ele passar; se achar o teste errado, explique à qa por quê.
+- Quando terminar uma parte, avise o lider (revisão de código), a qa para testar e o frontend se o
+  contrato mudou.

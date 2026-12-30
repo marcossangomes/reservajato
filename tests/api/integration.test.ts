@@ -17,7 +17,7 @@ import {
 // a Next.js request scope. Route handlers are called directly here, so it becomes a no-op.
 // (vi.mock is hoisted above the imports, so it applies to every route module loaded below.)
 // after() throws outside a request scope too; tests/api/helpers/afterTasks.ts keeps that default
-// and lets a suite capture the post-response tasks (owner alerts, US20).
+// and lets a suite capture the post-response tasks (owner push, outbox dispatch).
 vi.mock("next/server", async (importOriginal) => {
   const { testAfter } = await import("./helpers/afterTasks");
   return {
@@ -34,7 +34,9 @@ import "./ownerSettings.suite";
 import "./security.suite";
 import "./whatsappNotifications.suite";
 import "./unclaimedProfiles.suite";
-import "./ownerAlert.suite";
+import "./pushNotifications.suite";
+import "./directorySearch.suite";
+import "./pushOnlyNotices.suite";
 
 if (!isTestDatabaseConfigured()) {
   console.warn(

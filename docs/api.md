@@ -146,11 +146,11 @@ Lista lava-jatos prontos para receber reservas (`acceptingBookings: true`: ao me
 **Status (US18):** aparecem `ACTIVE` (só com `acceptingBookings`) e `UNCLAIMED` (importados da Receita, só consulta), sempre nessa ordem: todo `ACTIVE` vem antes de qualquer `UNCLAIMED`, mesmo com distância/relevância pior. Cada item ganha `status: "ACTIVE" | "UNCLAIMED"`. Itens `UNCLAIMED` vêm com `minPriceCents: null`, `serviceCount: 0`, `services: []` (`minPriceCents` agora é `number | null`) e `about` sempre `null` no resultado público. `CLAIM_PENDING` não é usado hoje (o perfil só muda de estado na ativação concluída); `REMOVED` nunca aparece. `cities` também conta `UNCLAIMED`. Reserva, `days`, `slots` e sitemap continuam só `ACTIVE` (demais: `404`). Limite de 120 requisições/min por IP (`429`); `cities` cacheado por 60 s. Nota de infra: o índice GiST `car_wash_earth_idx` (earthdistance) existe só na migration; mantenha-o em `migrate dev`.
 
 `GET /api/public/car-washes/{slug}`
-→ `200 { carWash: { slug, name, status: "ACTIVE", ownerWhatsapp, timezone, addressLine, neighborhood, city, state, instagram, about, autoConfirmBookings, whatsappNotificationsEnabled, acceptingBookings }, businessHours: [{ weekday, opensAt, closesAt, breakStart, breakEnd }], services: [{ id, name, durationMinutes, priceCents }] }` (perfil `ACTIVE`).
+→ `200 { carWash: { slug, name, status: "ACTIVE", ownerWhatsapp, timezone, addressLine, neighborhood, city, state, instagram, about, autoConfirmBookings, acceptingBookings }, businessHours: [{ weekday, opensAt, closesAt, breakStart, breakEnd }], services: [{ id, name, durationMinutes, priceCents }] }` (perfil `ACTIVE`).
 `addressLine`, `neighborhood`, `city`, `state`, `instagram` (handle sem `@`, minúsculas) e `about` são `string | null`.
 `businessHours` ordenado por `weekday`; dia ausente = fechado; mesmo formato do `GET /api/owner/business-hours`.
 `acceptingBookings` é `false` se faltar `Service` ativo, `Bay` ativo ou `BusinessHours` (US01.6): é o caso de um perfil recém-ativado, que cai no "ainda não recebe reservas".
-**Perfil `UNCLAIMED` (e `CLAIM_PENDING`, tratado igual):** `200 { carWash: { slug, name, addressLine, neighborhood, city, state, status: "UNCLAIMED", acceptingBookings: false, ownerWhatsapp: null, instagram: null, about: null, interestCount }, businessHours: [], services: [] }`. Sem `timezone`, `autoConfirmBookings` e `whatsappNotificationsEnabled`. Nenhum contato oficial (telefone/e-mail da Receita) é exposto em endpoint algum. `REMOVED` ou slug inexistente: `404 NOT_FOUND`.
+**Perfil `UNCLAIMED` (e `CLAIM_PENDING`, tratado igual):** `200 { carWash: { slug, name, addressLine, neighborhood, city, state, status: "UNCLAIMED", acceptingBookings: false, ownerWhatsapp: null, instagram: null, about: null, interestCount }, businessHours: [], services: [] }`. Sem `timezone` e `autoConfirmBookings`. Nenhum contato oficial (telefone/e-mail da Receita) é exposto em endpoint algum. `REMOVED` ou slug inexistente: `404 NOT_FOUND`.
 
 `POST /api/public/car-washes/{slug}/interest` (sem corpo) → `204`. Só para `UNCLAIMED` (outros: `404`). Incrementa `interestCount` no máximo 1 vez por IP/perfil/24 h; repetições também respondem `204` sem contar (a tela mostra o agradecimento igual).
 
@@ -175,7 +175,7 @@ Sempre hoje + 14 dias (15 itens). `closed` = sem `BusinessHours` ou `TimeOff` de
 
 `POST /api/public/car-washes/{slug}/bookings`
 Corpo: `{ serviceId, startsAt, customer: { name, whatsapp }, plate?, carModel?, whatsappOptIn?, idempotencyKey }`
-(`whatsappOptIn`: boolean opcional, padrão `false`; consentimento para avisos por WhatsApp, ver "Avisos por WhatsApp")
+(`whatsappOptIn` é **aceito e ignorado** (US23), com qualquer valor: não é validado nem gravado. Avisos de reserva não saem mais por WhatsApp, só push no app.)
 (`whatsapp` só dígitos com DDD, 10–11; `idempotencyKey` obrigatoriamente um UUID, ex. `crypto.randomUUID()`, gerado pelo navegador por tentativa de reserva; outro formato = `400` com `fields.idempotencyKey`).
 → `201 { booking: { id, status: "PENDING" | "CONFIRMED", startsAt, endsAt, localDate, localTime, bayName, manageToken, pendingExpiresAt, service: { name, durationMinutes, priceCents } } }`
 (`status` é `CONFIRMED` se o lava-jato ligou `autoConfirmBookings`; nesse caso `pendingExpiresAt` é `null`. Se entrar como `PENDING`, `pendingExpiresAt` é ISO 8601 UTC calculado como `max(createdAt + 30min, min(createdAt + 24h, startsAt - 2h))`). `manageToken` é o segredo do link privado `/reserva/{manageToken}`
@@ -192,7 +192,7 @@ almoço, passado, fora da granularidade, fora da janela), `400 VALIDATION_ERROR`
 `GET /api/public/bookings/{token}`
 O link expira 30 dias após o fim da reserva (`endsAt`): depois disso o `GET` e o `cancel` respondem `404 NOT_FOUND` e
 `getPublicBooking` devolve `null`. A página `/reserva/{token}` deve tratar isso como "link expirado".
-→ `200 { booking: { id, status, startsAt, endsAt, localDate, localTime, bayName, service: { name, durationMinutes, priceCents }, customer: { name }, carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state }, cancelledBy, pendingExpiresAt, whatsappOptIn, canCancel, cancelDeadline } }`
+→ `200 { booking: { id, status, startsAt, endsAt, localDate, localTime, bayName, service: { name, durationMinutes, priceCents }, customer: { name }, carWash: { slug, name, ownerWhatsapp, timezone, addressLine, neighborhood, city, state }, cancelledBy, pendingExpiresAt, canCancel, cancelDeadline } }`
 → `404 NOT_FOUND` (token inválido). Não expõe WhatsApp, placa nem modelo do cliente.
 `cancelledBy`: `"OWNER" | "CUSTOMER" | "SYSTEM" | null` (`null` se não cancelada; `"SYSTEM"` quando expira por falta de confirmação).
 `pendingExpiresAt`: ISO 8601 UTC ou `null` (`null` para reservas auto-confirmadas ou antigas).
@@ -203,19 +203,15 @@ O link expira 30 dias após o fim da reserva (`endsAt`): depois disso o `GET` e 
 → `409 INVALID_TRANSITION` se não está `PENDING`/`CONFIRMED`; `422 CANCEL_WINDOW_CLOSED` se falta menos de 2 h;
 `404 NOT_FOUND` token inválido; `429 TOO_MANY_ATTEMPTS`. Grava `cancelledBy: "CUSTOMER"`.
 
-`PUT /api/public/bookings/{token}/notifications` corpo `{ whatsappOptIn: boolean }`
-→ `200 { whatsappOptIn }`. Mesmo token, expiração de 30 dias e rate limit (20/h por IP) do cancel. Ao desligar, avisos `PENDING` da reserva viram `SKIPPED`.
-→ `400 VALIDATION_ERROR` (`fields.whatsappOptIn`), `404 NOT_FOUND` (token inválido/expirado/reserva anonimizada), `429 TOO_MANY_ATTEMPTS`.
-
-#### Avisos por WhatsApp (US14)
-Mensagens (`NotificationKind`): `BOOKING_RECEIVED` (nasce `PENDING`), `BOOKING_CONFIRMED` (dono confirma, ou nasce confirmada com `autoConfirmBookings`),
-`BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED` (reserva `PENDING` expirada por `SYSTEM` após `pendingExpiresAt`, template `reservajato_reserva_expirada`), `CAR_READY`, `REMINDER` (1 h antes; só `CONFIRMED`; só se a reserva foi criada mais de 2 h antes do início).
-Cancelamento pelo cliente não envia. Só envia com `Booking.whatsappOptIn = true` E `CarWash.whatsappNotificationsEnabled = true`; falha de envio nunca afeta a reserva.
-Outbox na tabela `notification` (`UNIQUE(booking_id, kind)`; status `PENDING|SENT|FAILED|SKIPPED`; até 3 tentativas, espera de 5 min e 30 min).
+#### Avisos de reserva: só push (US14, US23)
+Não há mais aviso de reserva por WhatsApp (US23): o servidor não cria linhas `WHATSAPP` e o `dispatch` marca como `SKIPPED` toda linha `WHATSAPP` `PENDING` (inclusive as aguardando retry), sem chamar o provedor; `SENT`/`FAILED` não mudam. O push (`PUSH`) segue igual. Tipos (`NotificationKind`): `BOOKING_RECEIVED` (nasce `PENDING`), `BOOKING_CONFIRMED` (dono confirma, ou nasce confirmada com `autoConfirmBookings`),
+`BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED` (reserva `PENDING` expirada por `SYSTEM` após `pendingExpiresAt`), `CAR_READY`, `REMINDER` (1 h antes; só `CONFIRMED`; só se a reserva foi criada mais de 2 h antes do início).
+Cancelamento pelo cliente não envia. Falha de envio nunca afeta a reserva.
+Outbox na tabela `notification` (`UNIQUE(booking_id, kind, channel)`; status `PENDING|SENT|FAILED|SKIPPED`; até 3 tentativas, espera de 5 min e 30 min).
 O aviso é enfileirado na mesma transação da mudança de status e despachado logo depois (`after()`); o cron é a rede de segurança.
 Se ao enviar o estado da reserva já mudou (ex.: lembrete de reserva cancelada), vira `SKIPPED`.
 `GET|POST /api/internal/notifications/dispatch` (Bearer `CRON_SECRET`, 404 sem o segredo) → `200 { dispatched: { remindersQueued, sent, failed, retried, skipped } }`.
-Telefone guardado só com dígitos; enviado como E.164 (`+55` + dígitos). Purga de 12 meses apaga as `notification` e zera `whatsappOptIn` das reservas anonimizadas.
+Purga de 12 meses apaga as `notification` e zera `whatsappOptIn` das reservas anonimizadas. O aviso por WhatsApp ao dono (US20) foi removido; o dono recebe só push.
 
 ### Dono (login com cookie de sessão `httpOnly`)
 
@@ -228,7 +224,7 @@ Telefone guardado só com dígitos; enviado como E.164 (`+55` + dígitos). Purga
 Todas as rotas abaixo exigem sessão (`401` sem ela) e só enxergam o `CarWash` do dono (`404` para dados de outro).
 
 `GET /api/owner/bookings?date=YYYY-MM-DD`
-→ `200 { date, pendingCount, bookings: [{ id, status, startsAt, endsAt, localTime, localEndTime, bay: { id, name }, service: { id, name }, customer: { name, whatsapp }, plate, carModel, cancelReason, cancelledBy, pendingExpiresAt, whatsappOptIn }] }` (ordenado por início; inclui canceladas; expira `PENDING` vencidas antes de listar).
+→ `200 { date, pendingCount, bookings: [{ id, status, startsAt, endsAt, localTime, localEndTime, bay: { id, name }, service: { id, name }, customer: { name, whatsapp }, plate, carModel, cancelReason, cancelledBy, pendingExpiresAt }] }` (ordenado por início; inclui canceladas; expira `PENDING` vencidas antes de listar).
 `POST /api/owner/bookings/{id}/confirm` · `/ready` · `/cancel` (corpo opcional `{ reason }` no cancel)
 → `200 { booking }` com o status novo; `409 INVALID_TRANSITION` se a transição não é permitida (inclusive ao tentar confirmar reserva `PENDING` cujo `pendingExpiresAt` já venceu).
 
@@ -289,10 +285,42 @@ Bloqueios:
 - `DELETE /api/owner/time-off/{id}` → `204`
 - `allDay` é `true` quando o bloqueio cobre exatamente de 00:00 local de um dia a 00:00 local de outro dia.
 
-`GET /api/owner/car-wash` e `PUT /api/owner/car-wash` agora incluem `whatsappNotificationsEnabled: boolean` (padrão `true`).
-No PUT o campo é opcional: ausente mantém o valor atual.
+`whatsappNotificationsEnabled` foi removido de `GET`/`PUT /api/owner/car-wash` (US23); se vier no corpo do PUT, é ignorado (a coluna permanece sem uso).
 
 Autenticação: `fields` do signup: `carWashName`, `slug`, `email`, `password`, `ownerWhatsapp`.
+
+### Push (app Expo, US21)
+
+Registra o aparelho para receber push (token Expo). Quem chama é o site dentro do WebView do app (`AppPushBridge`).
+
+- `POST /api/push/subscriptions`
+  - Corpo: `{ "pushToken": "ExponentPushToken[...]", "platform": "ios" | "android", "bookingToken"?: string }`.
+  - `pushToken` deve casar com `^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$` (até 200 caracteres).
+  - Com `bookingToken` (o mesmo de `/reserva/<token>`): inscreve o aparelho naquela reserva (motorista). Sem ele, exige o cookie de sessão do dono e inscreve no lava-jato dele.
+  - Idempotente: repetir só atualiza `lastSeenAt` e reativa uma inscrição desativada. Um aparelho de dono pertence a um lava-jato por vez (login em outra conta move o aparelho). Limites sem erro: até 5 aparelhos por reserva e 20 por dono; acima disso o de `lastSeenAt` mais antigo é removido.
+  - Respostas: `204` sem corpo; `400 VALIDATION_ERROR`; `401 UNAUTHENTICATED` (sem `bookingToken` e sem sessão); `404 NOT_FOUND` (token de reserva inválido, expirado ou anonimizado); `429 TOO_MANY_ATTEMPTS` (300 por hora por IP — alto de propósito por causa do CGNAT das operadoras —, balde próprio do POST); `403 FORBIDDEN_ORIGIN`.
+- `DELETE /api/push/subscriptions`
+  - Corpo: `{ "pushToken": string, "bookingToken"?: string }`. Mesmas regras de autorização; remove a inscrição (com `bookingToken`, a da reserva; sem, a do lava-jato do dono). Idempotente: `204` mesmo se não existia. Mesmos erros do POST. Rate limit em balde próprio (`push-unsubscribe`, 30 por hora por IP), separado do POST, para o logout não tomar 429 por causa de outros aparelhos no mesmo NAT.
+
+Envio (fila `notification`, coluna `channel`; só `PUSH` é criada): o push do motorista sai nos avisos de reserva
+(`BOOKING_RECEIVED`, `BOOKING_CONFIRMED`, `REMINDER`, `CAR_READY`, `BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED`) sempre que a
+reserva tem inscrição ativa, sem depender de WhatsApp. O dono recebe
+`OWNER_NEW_BOOKING` e `OWNER_BOOKING_CANCELLED` (cancelamento pelo cliente), `data.url` é
+`/reserva/<token>` (motorista) ou `/dashboard` (dono). Aparelho que o Expo marca como `DeviceNotRegistered` é desativado
+(`disabledAt`); falha temporária segue a política de 3 tentativas (5 e 30 min). Reservas anonimizadas
+(LGPD) perdem as inscrições. **Primeiro aviso por push:** ao inscrever (ou reativar) um aparelho numa reserva, o `POST` enfileira o
+aviso do status atual se ainda não existir linha `PUSH` dele (`PENDING` -> `BOOKING_RECEIVED`; `CONFIRMED` -> `BOOKING_CONFIRMED`;
+outros status, nada) e agenda o despacho. Idempotente (UNIQUE `booking_id, kind, channel`); reserva anonimizada não recebe.
+
+Recibos: cada ticket aceito pelo Expo é guardado em `push_ticket`; no despacho do cron (10 min; `after()` das reservas só envia, não faz esta manutenção), tickets com mais de
+15 min têm o recibo lido e os tokens com `DeviceNotRegistered` são desativados (só as inscrições com `lastSeenAt` anterior à criação do ticket; aparelho que se reinscreveu depois continua ativo). Tickets
+verificados ou com mais de 24 h são apagados. Token malformado (`invalid push token`) também é desativado e, se nenhum aparelho
+era enviável, o aviso fica `SKIPPED` (`no active subscription`) em vez de tentar 3 vezes.
+
+Sessão do dono: a inscrição de dono guarda a sessão de login que a criou (`push_subscription.session_id`, FK com `ON DELETE CASCADE`).
+Sessão apagada (logout, exclusão da conta), expirada (ignorada no envio e apagada no purge diário) ou removida por qualquer outro
+motivo = o aparelho deixa de receber push do dono. O `POST` idempotente (a cada carga do painel no app) regrava a sessão atual.
+Lembretes (`REMINDER`) são enfileirados só no despacho do cron.
 
 ### Uso a partir de páginas (server components)
 
@@ -319,13 +347,11 @@ Hospedagem decidida: Vercel + PostgreSQL gerenciado. Variáveis de ambiente (Pro
 | `CRON_SECRET` | sim | habilita `/api/internal/maintenance`; a Vercel a envia como `Authorization: Bearer ${CRON_SECRET}` nas chamadas do cron |
 | `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` | não | na Vercel deixe vazias (usa `x-vercel-forwarded-for`); defina só se houver outro proxy na frente |
 
-| `WHATSAPP_PROVIDER` | não | `log` (padrão: só registra no log, nada é enviado) ou `meta` |
+| `WHATSAPP_PROVIDER` | não | só para o código de verificação do perfil não ativado (US18). `log` (padrão: só registra no log, nada é enviado) ou `meta` |
 | `WHATSAPP_MESSAGE_MODE` | não | `auto` (padrão: tenta `text` gratuito na janela de 24h e faz fallback para `template` em erro Meta `131047`), `template` ou `text` |
-| `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | webhook Meta | `WHATSAPP_VERIFY_TOKEN` habilita o desafio `GET /api/webhooks/whatsapp`; `WHATSAPP_APP_SECRET` valida `x-hub-signature-256` no `POST` |
-| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG` | com `meta` | credenciais da WhatsApp Cloud API; idioma padrão `pt_BR` |
-| `APP_BASE_URL` | sim, para os links | URL pública (ex.: `https://reservajato.com.br`); monta o link `/reserva/{token}` nas mensagens |
-
-Templates Meta (nomes em `src/server/notifications/templates.ts`), todos com 4 variáveis: `{{1}}` primeiro nome, `{{2}}` lava-jato, `{{3}}` data e hora (ex. `28/11 às 09:00`), `{{4}}` link.
+| `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | webhook Meta | só verificação/assinatura do webhook, que não mexe mais em reservas. `WHATSAPP_VERIFY_TOKEN` habilita o desafio `GET /api/webhooks/whatsapp`; `WHATSAPP_APP_SECRET` valida `x-hub-signature-256` no `POST` |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_LANG` | com `meta` | credenciais da WhatsApp Cloud API (só código de verificação, US18); idioma padrão `pt_BR` |
+| `APP_BASE_URL` | sim, para os links | URL pública (ex.: `https://reservajato.com.br`); usada em links absolutos de `/reserva/{token}` (o push usa URL relativa) |
 
 Cron de avisos: `/api/internal/notifications/dispatch` precisa rodar a cada 10 min. Plano escolhido: **Hobby** (só cron 1x/dia),
 então o `vercel.json` chama 1x/dia (`0 11 * * *`) como rede de segurança e um agendador externo (cron-job.org) chama
@@ -337,4 +363,4 @@ vencidos). Migrações: rodar `npx prisma migrate deploy` no build ou no pipelin
 ### Webhook WhatsApp (Meta)
 
 - `GET /api/webhooks/whatsapp`: verificação da Meta (`hub.mode=subscribe`, `hub.verify_token`, `hub.challenge`). Retorna `404` se `WHATSAPP_VERIFY_TOKEN` não estiver definido, `200` com o `hub.challenge` em `text/plain` se válido, ou `403`.
-- `POST /api/webhooks/whatsapp`: recebe mensagens da Meta (`entry[].changes[].value.messages[]`). Exige `WHATSAPP_APP_SECRET` (`404` se ausente), limita o corpo a 256 KB (`413` se exceder) e sempre valida `x-hub-signature-256` (HMAC-SHA256, `401` se inválido). Busca a reserva mais recente não anonimizada pelo telefone local (10/11 dígitos, com e sem 9º dígito). Comandos de parada (`parar`, `sair`, `cancelar avisos`, `stop`) desligam `whatsappOptIn` e cancelam avisos pendentes; demais mensagens (ex.: `"Oi"`, `"Status"`) reativam `whatsappOptIn` (se o lava-jato tiver avisos ligados) e respondem na hora com o status atual via texto livre gratuito na janela de 24h (`200 { received: true, handled }`).
+- `POST /api/webhooks/whatsapp`: recebe mensagens da Meta (`entry[].changes[].value.messages[]`). Exige `WHATSAPP_APP_SECRET` (`404` se ausente), limita o corpo a 256 KB (`413` se exceder) e sempre valida `x-hub-signature-256` (HMAC-SHA256, `401` se inválido). Não lê nem altera reservas (US23): após validar assinatura e JSON responde `200 { received: true, handled: 0 }`.

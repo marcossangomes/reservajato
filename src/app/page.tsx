@@ -51,7 +51,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
   const { how, partners, faq, finalCta } = homeCopy;
 
   return (
-    <SiteShell hasPrimaryCta>
+    <SiteShell hasPrimaryCta showInstallHint>
       <JsonLd data={websiteJsonLd} />
       <JsonLd data={buildFaqJsonLd(faq.items)} />
       <Suspense fallback={<MarketplaceFallback />}>

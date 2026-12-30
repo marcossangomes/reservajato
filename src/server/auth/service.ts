@@ -6,7 +6,7 @@ import { clearHits, consumeHit, consumeHits, hashKey, refundHits } from "@/serve
 import { logSecurity } from "@/server/securityLog";
 import { consumeClaimToken } from "@/server/claims/service";
 import { hashPassword, needsRehash, verifyPassword } from "./password";
-import { createSession, type OwnerSession } from "./session";
+import { createSession, type OwnerProfile, type OwnerSession } from "./session";
 
 const RESERVED_SLUGS = new Set(["api", "dashboard", "entrar", "cadastro", "l", "admin"]);
 
@@ -68,7 +68,7 @@ const emailTaken = () => new ApiError(409, "EMAIL_TAKEN", "Esse e-mail já está
 export async function signup(
   rawBody: unknown,
   ipKey: string,
-): Promise<{ session: OwnerSession; cookie: string }> {
+): Promise<{ session: OwnerProfile; cookie: string }> {
   const claimToken =
     rawBody && typeof rawBody === "object" && "claimToken" in rawBody && rawBody.claimToken != null
       ? (rawBody as { claimToken: unknown }).claimToken
@@ -135,7 +135,7 @@ let dummyHash: Promise<string> | undefined;
 export async function login(
   rawBody: unknown,
   ipKey: string,
-): Promise<{ session: OwnerSession; cookie: string }> {
+): Promise<{ session: OwnerProfile; cookie: string }> {
   const input = parse(loginSchema, rawBody);
   const emailKey = await hashKey("email", input.email);
   const emailAndIpBucket = `login:email-ip:${emailKey}:${ipKey}`;

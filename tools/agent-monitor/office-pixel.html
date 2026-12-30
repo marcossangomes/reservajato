@@ -84,6 +84,7 @@ const TEAM = [
   { id: "lider", name: "Líder" }, { id: "produto", name: "Produto" }, { id: "design", name: "Diana" },
   { id: "backend", name: "Backend" }, { id: "frontend", name: "Frontend" }, { id: "qa", name: "QA" },
   { id: "seguranca", name: "Sérgio" }, { id: "devops", name: "DevOps" }, { id: "seo", name: "Sofia" },
+  { id: "mobile", name: "Mateus" }, { id: "android", name: "Ana" }, { id: "ios", name: "Igor" }, { id: "push", name: "Paula" }, { id: "dba", name: "Davi" },
 ];
 const IDS = TEAM.map((m) => m.id);
 const LOOK = {
@@ -96,6 +97,11 @@ const LOOK = {
   seguranca: { skin: "#a16e4b", hair: "#1f2937", hs: "bald",     shirt: "#1f2937", pants: "#111827", acc: "helmet" },
   devops:    { skin: "#f1c27d", hair: "#78350f", hs: "short",    shirt: "#4f46e5", pants: "#1e293b", acc: "hardhat" },
   seo:       { skin: "#ffdbac", hair: "#a16207", hs: "ponytail", shirt: "#65a30d", pants: "#365314", acc: null },
+  mobile:    { skin: "#e0ac69", hair: "#1f2937", hs: "short",    shirt: "#0ea5e9", pants: "#1e293b", acc: "headset" },
+  android:   { skin: "#8d5524", hair: "#111827", hs: "curly",    shirt: "#22c55e", pants: "#14532d", acc: null },
+  ios:       { skin: "#f1c27d", hair: "#4b5563", hs: "short",    shirt: "#64748b", pants: "#0f172a", acc: "glasses" },
+  push:      { skin: "#c68642", hair: "#7f1d1d", hs: "long",     shirt: "#e11d48", pants: "#1f2937", acc: null },
+  dba:       { skin: "#a16e4b", hair: "#111827", hs: "short",    shirt: "#a16207", pants: "#1e293b", acc: "glasses" },
 };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
@@ -121,7 +127,7 @@ const MAP = [
   "WWWWWWWWWWWWWWWWWWWW",
 ];
 const DESKS = [];   // { id, x, y } desk occupies (x,y),(x+1,y); seat at (x,y+1)
-TEAM.forEach((m, i) => { const r = Math.floor(i / 3), c = i % 3; DESKS.push({ id: m.id, x: 1 + c * 4, y: 2 + r * 2 }); });
+TEAM.forEach((m, i) => { const r = Math.floor(i / 6), c = i % 6; DESKS.push({ id: m.id, x: 1 + c * 2, y: 2 + r * 2 }); });
 const blocked = new Set();
 const key = (x, y) => `${x},${y}`;
 for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if ("W|".includes(MAP[y][x])) blocked.add(key(x, y));
@@ -334,6 +340,7 @@ const ROLE_FN = {
   lider: "🧭 coordenando", produto: "📋 especificando", design: "🎨 desenhando UI",
   backend: "🛠️ API/banco", frontend: "💻 criando tela", qa: "🧪 testando",
   seguranca: "🛡️ auditando", devops: "⚙️ CI/deploy", seo: "📈 auditando SEO",
+  mobile: "📱 app Expo", android: "🤖 Android/Play", ios: "🍎 iPhone/App Store", push: "🔔 push", dba: "🗄️ banco",
 };
 function describeFunction(id, doing, status, label) {
   const d = String(doing || "").toLowerCase();

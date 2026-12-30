@@ -214,72 +214,30 @@ describe.skipIf(!isTestDatabaseConfigured())("US16 pending booking expiration", 
     expect(row.cancelledBy).toBeNull();
   });
 
-  it("queues and sends BOOKING_EXPIRED idempotently only when whatsappOptIn and CarWash notices are enabled", async () => {
-    // 1) Opt-in true + CarWash notices enabled -> queued and sent once.
-    const optedInRes = await postBooking(
-      p8.slug,
-      bookingBody(p8.simpleWashId, at(TODAY_TUESDAY, "15:00"), { whatsappOptIn: true }),
-    );
-    expect(optedInRes.status).toBe(201);
-    const optedInId = optedInRes.body.booking.id;
+  // The BOOKING_EXPIRED notice goes only by push since US23 (tests/api/pushOnlyNotices.suite.ts and
+  // tests/api/pushNotifications.suite.ts); the WhatsApp variant of this test was retired with US14.
+  it("expires each overdue PENDING booking exactly once, however many times expiry is triggered", async () => {
+    const first = await postBooking(p8.slug, bookingBody(p8.simpleWashId, at(TODAY_TUESDAY, "15:00")));
+    const second = await postBooking(p8.slug, bookingBody(p8.simpleWashId, at(TODAY_TUESDAY, "16:00")));
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
 
-    // 2) Opt-in false -> no BOOKING_EXPIRED queued.
-    const optedOutRes = await postBooking(
-      p8.slug,
-      bookingBody(p8.simpleWashId, at(TODAY_TUESDAY, "16:00"), { whatsappOptIn: false }),
-    );
-    expect(optedOutRes.status).toBe(201);
-    const optedOutId = optedOutRes.body.booking.id;
-
-    // Advance past both deadlines (13:00 and 14:00).
+    // Past both deadlines (13:00 and 14:00).
     freezeNow(TODAY_TUESDAY, "14:30");
 
-    // Trigger expiry multiple times (maintenance + owner list + public get) to verify idempotency.
     const maint1 = await runMaintenance();
     expect(maint1.status).toBe(200);
     expect(maint1.body.expiredPendingBookings).toBe(2);
-
     const maint2 = await runMaintenance();
     expect(maint2.status).toBe(200);
     expect(maint2.body.expiredPendingBookings).toBe(0);
-
+    // The lazy paths (owner list, private link) do not expire them again either.
     await listBookings(ownerCookie, TODAY_TUESDAY);
-    await getPublicBooking(optedInRes.body.booking.manageToken);
+    await getPublicBooking(first.body.booking.manageToken);
 
-    const optedInNotices = await db.notification.findMany({
-      where: { bookingId: optedInId, kind: "BOOKING_EXPIRED" },
-    });
-    expect(optedInNotices).toHaveLength(1);
-    expect(optedInNotices[0].status).toBe("PENDING");
-
-    const optedOutNotices = await db.notification.findMany({
-      where: { bookingId: optedOutId, kind: "BOOKING_EXPIRED" },
-    });
-    expect(optedOutNotices).toHaveLength(0);
-
-    const dispatchRes = await runDispatch();
-    expect(dispatchRes.status).toBe(200);
-    expect(dispatchRes.body.dispatched.sent).toBeGreaterThanOrEqual(1);
-
-    const sentRow = await db.notification.findUniqueOrThrow({ where: { id: optedInNotices[0].id } });
-    expect(sentRow.status).toBe("SENT");
-
-    // 3) CarWash with whatsappNotificationsEnabled: false -> no BOOKING_EXPIRED queued even with opt-in.
-    await db.carWash.update({
-      where: { id: p8.carWashId },
-      data: { whatsappNotificationsEnabled: false },
-    });
-    const disabledCarWashRes = await postBooking(
-      p8.slug,
-      bookingBody(p8.simpleWashId, at(THURSDAY, "10:00"), { whatsappOptIn: true }),
-    );
-    expect(disabledCarWashRes.status).toBe(201);
-
-    freezeNow(WEDNESDAY, "15:00");
-    await runMaintenance();
-    const disabledNotices = await db.notification.findMany({
-      where: { bookingId: disabledCarWashRes.body.booking.id, kind: "BOOKING_EXPIRED" },
-    });
-    expect(disabledNotices).toHaveLength(0);
+    for (const id of [first.body.booking.id, second.body.booking.id]) {
+      expect(await db.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "CANCELLED", cancelledBy: "SYSTEM" });
+    }
+    expect((await runDispatch()).status).toBe(200);
   });
 });

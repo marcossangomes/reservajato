@@ -12,7 +12,9 @@ Estratégia inicial de retenção e receita: uso gratuito para atrair oferta e d
 primeiro com **anúncios / destaques patrocinados** e, numa segunda fase, **planos/assinaturas**.
 
 ## Stack (MVP)
-- Next.js (App Router) + TypeScript, web mobile-first. Sem app de loja.
+- Next.js (App Router) + TypeScript, web mobile-first.
+- App Android e iPhone (desde 08/12/2026): Expo híbrido em `mobile/`, com push (Expo Push → FCM/APNs),
+  build e envio às lojas pelo EAS na nuvem. Contrato em `docs/mobile/architecture.md`.
 - PostgreSQL + Prisma.
 - Testes: Vitest (unidade/integração) e Playwright (fluxo de reserva).
 - Datas: guardar em UTC, exibir em `America/Sao_Paulo` (ou o fuso do lava-jato).
@@ -40,14 +42,20 @@ Cada agente só edita a própria pasta. Precisa mudar a de outro? Peça a ele.
 
 | Agente    | Pastas                                                          |
 |-----------|-----------------------------------------------------------------|
-| produto   | `docs/` (exceto `docs/api.md`, `docs/design/`, `docs/security/`, `docs/ops/`, `docs/seo/`) |
-| design    | `docs/design/`, `public/brand/`, `src/styles/`                  |
-| backend   | `prisma/`, `src/server/`, `src/app/api/`, `src/lib/scheduling/`, `docs/api.md`, `next.config.ts`, `src/proxy.ts` |
+| produto   | `docs/` (exceto `docs/api.md`, `docs/design/`, `docs/security/`, `docs/ops/`, `docs/seo/`, `docs/mobile/`, `docs/database/`) |
+| design    | `docs/design/`, `public/brand/`, `src/styles/`, `mobile/assets/` |
+| backend   | `src/server/` (exceto `src/server/push/`), `src/app/api/`, `src/lib/scheduling/`, `docs/api.md`, `next.config.ts`, `src/proxy.ts` |
 | frontend  | `src/app/` (exceto `api/`), `src/components/`, `public/` (exceto `public/brand/`) |
-| qa        | `tests/`, `e2e/`, `playwright.config.ts`                        |
+| qa        | `tests/`, `e2e/`, `playwright.config.ts`, `mobile/tests/`       |
 | seguranca | `docs/security/` (só relatórios; quem corrige é o dono da pasta)  |
-| devops    | `.github/`, `vercel.json`, `docs/ops/`, `README.md`             |
+| devops    | `.github/`, `vercel.json`, `.vercelignore`, `docs/ops/`, `README.md`, `mobile/eas.json` |
 | seo       | `docs/seo/` (só especificações; quem implementa é o dono da pasta) |
+| mobile    | `mobile/` (app Expo; exceto as pastas de android, ios, push, design, devops e qa abaixo) |
+| android   | `mobile/config/android.ts`, `mobile/store/android/`, `docs/mobile/android.md` |
+| ios       | `mobile/config/ios.ts`, `mobile/store/ios/`, `docs/mobile/ios.md` |
+| dba       | `prisma/` (schema, migrações, seed, scripts), `docs/database/` |
+| push      | `src/server/push/`, `mobile/src/push/`, `docs/mobile/push.md`   |
+| lider     | `docs/mobile/architecture.md` (contrato do app)                 |
 | ninguém   | `tools/` (ferramentas locais do líder: monitor e chat dos agentes) |
 
 O contrato entre backend e frontend fica em `docs/api.md` (backend escreve, frontend lê).
@@ -56,7 +64,7 @@ O contrato entre backend e frontend fica em `docs/api.md` (backend escreve, fron
 O time conversa no canal **#geral**, que o dono do produto acompanha ao vivo no monitor
 (`http://localhost:4545`). Escreva em português, curto e direto, como num Slack de trabalho.
 - Postar: `npm run -s chat -- post <seu-nome> "mensagem"` (nomes: `lider`, `produto`, `design`,
-  `backend`, `frontend`, `qa`, `seguranca`, `devops`, `seo`). Marque quem precisa agir com `@nome` (ou `@todos`).
+  `backend`, `frontend`, `qa`, `seguranca`, `devops`, `seo`, `mobile`, `android`, `ios`, `push`, `dba`). Marque quem precisa agir com `@nome` (ou `@todos`).
 - Ler: `npm run -s chat -- read 40` (tudo) ou `npm run -s chat -- read --for <seu-nome>` (o que é pra você).
 - Quando postar: ao começar ("começando X"), ao pedir algo a outro agente (em vez de editar a
   pasta dele), ao responder um pedido, ao mudar um contrato (`docs/api.md`, tokens de design)
@@ -68,17 +76,30 @@ O time conversa no canal **#geral**, que o dono do produto acompanha ao vivo no 
 Veja ao vivo em `http://localhost:4545/fluxo`. Siga esta ordem; não pule etapas:
 1. **Usuário** pede/decide → 2. **lider** faz triagem, fixa o contrato e cria tarefas
    (`npm run -s tasks -- list`) → 3. **produto** escreve a história com critérios de aceite →
-4. **design** (só se há tela nova) → 5. **backend** e **frontend** em paralelo contra `docs/api.md` →
-6. **design** e **seo** revisam as telas públicas → 7. **seguranca** audita → 8. **qa** testa só a mudança e aprova ou
-   devolve → 9. **devops** valida CI/deploy/ops (quando aplicável) → 10. **lider** entrega ao usuário (commit/deploy só com o usuário).
+4. **design** (só se há tela nova) → 5. **qa escreve o teste falhando (RED)**, só quando a mudança
+   toca as regras de negócio críticas (ver abaixo) → 6. **dba** (se muda o banco) e **backend** e **frontend** em paralelo contra `docs/api.md`
+   (no app: **mobile**, **push**, **android** e **ios** contra `docs/mobile/architecture.md`) →
+7. **lider** roda `/code-review` (nível `medium`) no diff da entrega, em contexto limpo, e manda os achados
+   ao dono da pasta → 8. **design** e **seo** revisam as telas públicas → 9. **seguranca** audita →
+10. **qa** testa só a mudança e aprova ou devolve → 11. **devops** valida CI/deploy/ops (quando aplicável) →
+12. **lider** entrega ao usuário (commit/deploy só com o usuário).
 
-Voltas: QA reprova → dono da pasta corrige → QA de novo. Achado de segurança → dono corrige →
-seguranca reverifica. Ajuste de design → frontend → design revisa. Decisão de produto, preço,
-hospedagem, commit/deploy ou apagar dados → para e marca `@lider`.
+**Teste antes do código (etapa 5).** Vale quando a mudança mexe em `src/lib/scheduling/` ou na criação,
+cancelamento ou expiração de reserva (`src/server/booking/`), ou seja, nas regras 1–6 acima. A qa escreve
+em `tests/`, a partir dos critérios de aceite, testes que **falham** pelo motivo certo, e posta no #geral
+`RED: <arquivo> — <n> testes falhando por <motivo>`. Só então o backend começa, e termina quando esses testes
+passam (GREEN). O backend não altera o teste (o `guard.py` já impede); se achar o teste errado, pede à qa.
+Fora dessas regras, o fluxo segue sem a etapa 5.
+
+Voltas: QA reprova → dono da pasta corrige → QA de novo. Achado do `/code-review` → dono corrige →
+lider revisa o diff de novo. Achado de segurança → dono corrige → seguranca reverifica. Ajuste de design →
+frontend → design revisa. Decisão de produto, preço, hospedagem, commit/deploy ou apagar dados → para e
+marca `@lider`.
 
 ## Definição de pronto
 Uma tarefa só está pronta quando a **qa** aprova: testes passando (`npm test`,
-`npm run e2e`) e critérios de aceite da história conferidos.
+`npm run e2e`) e critérios de aceite da história conferidos. Se a mudança toca as regras críticas,
+a qa só aprova se o teste RED da etapa 5 existia antes da implementação e agora passa.
 
 ## Comandos
 - `npm run dev` — servidor local
@@ -114,3 +135,4 @@ Glossário para manter os nomes consistentes:
 | cliente                | `Customer`       |
 | horário livre          | `AvailableSlot`  |
 | carro pronto           | `READY` (status) |
+| aviso push / aparelho  | `PushSubscription` / `pushToken` |

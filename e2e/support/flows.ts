@@ -36,9 +36,12 @@ export async function chooseSlot(page: Page, time: string): Promise<void> {
   await expect(page.getByRole("heading", { name: "Seus dados" })).toBeVisible();
 }
 
+/** Label of the customer's WhatsApp field at step 4: a contact for the owner, not a notice channel (US23.6). */
+export const CUSTOMER_WHATSAPP_LABEL = "WhatsApp para contato";
+
 export async function fillCustomer(page: Page, name: string, whatsapp: string): Promise<void> {
   await page.getByLabel("Nome", { exact: true }).fill(name);
-  await page.getByLabel("WhatsApp", { exact: true }).fill(whatsapp);
+  await page.getByLabel(CUSTOMER_WHATSAPP_LABEL, { exact: true }).fill(whatsapp);
 }
 
 /** Opens the public page and goes straight to the details step of `date` at `time`. */

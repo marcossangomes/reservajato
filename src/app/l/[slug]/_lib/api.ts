@@ -40,8 +40,6 @@ export interface ActiveCarWash extends CarWashBase {
   acceptingBookings: boolean;
   /** When true, new bookings arrive already CONFIRMED. Treated as false when missing. */
   autoConfirmBookings?: boolean;
-  /** When false the car wash sends no WhatsApp notices; the opt-in is hidden. Shown when missing. */
-  whatsappNotificationsEnabled?: boolean;
 }
 
 /** Consultation-only listing: no timezone, no booking settings, never bookable. */
@@ -103,7 +101,6 @@ export interface CreateBookingInput {
   serviceId: string;
   startsAt: string;
   customer: { name: string; whatsapp: string };
-  whatsappOptIn: boolean;
   plate?: string;
   carModel?: string;
   idempotencyKey: string;

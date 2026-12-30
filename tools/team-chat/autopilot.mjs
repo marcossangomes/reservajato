@@ -18,7 +18,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const DIR = path.join(ROOT, ".team");
 const SWITCH = path.join(DIR, "autopilot.json");
 const BOARD = path.join(DIR, "tasks.json");
-const OWNERS = ["lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops", "seo"];
+const OWNERS = ["lider", "produto", "design", "backend", "frontend", "qa", "seguranca", "devops", "seo", "mobile", "android", "ios", "push", "dba"];
 const STATES = ["todo", "doing", "review", "done", "blocked"];
 
 const readJson = (file, fallback) => {

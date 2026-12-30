@@ -31,8 +31,6 @@ const putSchema = z
       .max(80, "Nome muito longo."),
     ownerWhatsapp: phoneSchema("Informe o WhatsApp com DDD (10 ou 11 dígitos)."),
     autoConfirmBookings: z.boolean({ error: "Informe se as reservas entram confirmadas." }),
-    // Optional so older clients keep working: absent leaves the current value.
-    whatsappNotificationsEnabled: z.boolean({ error: "Valor inválido." }).optional(),
     addressLine: optionalText,
     neighborhood: optionalText,
     city: optionalText,
@@ -93,7 +91,6 @@ export function serializeOwnerCarWash(carWash: CarWashRow) {
     instagram: carWash.instagram,
     about: carWash.about,
     autoConfirmBookings: carWash.autoConfirmBookings,
-    whatsappNotificationsEnabled: carWash.whatsappNotificationsEnabled,
   };
 }
 
@@ -147,9 +144,6 @@ export async function updateOwnerCarWash({ carWash }: OwnerSession, rawBody: unk
       instagram: input.instagram === null ? null : normalizeInstagram(input.instagram),
       about: input.about,
       autoConfirmBookings: input.autoConfirmBookings,
-      ...(input.whatsappNotificationsEnabled !== undefined && {
-        whatsappNotificationsEnabled: input.whatsappNotificationsEnabled,
-      }),
     },
   });
   await refreshCarWashSearch(updated.id);

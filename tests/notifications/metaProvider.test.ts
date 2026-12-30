@@ -1,177 +1,150 @@
-import type { NotificationKind } from "@prisma/client";
+/**
+ * WhatsApp Cloud API helpers that remain after US23 (src/server/notifications/provider.ts):
+ * sendWhatsAppText and sendWhatsAppTemplate, used only by the US18 verification sender (code and
+ * "was it not you?" notices to the official contact of a profile not activated yet).
+ * The customer notice provider (metaProvider, templates per notice kind) was removed with US23.
+ * Meta is mocked; nothing leaves the machine.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  metaProvider,
+  isOutside24hWindowError,
   normalizeBrazilWhatsAppRecipient,
   NotificationSendError,
+  sanitizeTemplateParam,
+  sendWhatsAppTemplate,
+  sendWhatsAppText,
 } from "@/server/notifications/provider";
-import { formatNotificationText, TEMPLATE_NAMES } from "@/server/notifications/templates";
 
-const sampleVariables = {
-  customerFirstName: "Ana",
-  carWashName: "Lava-Jato Central",
-  when: "28/11 às 09:00",
-  link: "https://reservajato.com.br/reserva/tok-123",
-};
+interface Payload {
+  messaging_product: string;
+  to: string;
+  type: string;
+  text?: { preview_url: boolean; body: string };
+  template?: {
+    name: string;
+    language: { code: string };
+    components: { type: string; sub_type?: string; index?: string; parameters: { type: string; text: string }[] }[];
+  };
+}
 
-describe("WhatsApp notification templates and formatting", () => {
-  it("maps BOOKING_EXPIRED to reservajato_reserva_expirada", () => {
-    expect(TEMPLATE_NAMES.BOOKING_EXPIRED).toBe("reservajato_reserva_expirada");
-  });
+function metaResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
 
-  it("formats Portuguese notification text for every notification kind", () => {
-    const kinds: NotificationKind[] = [
-      "BOOKING_RECEIVED",
-      "BOOKING_CONFIRMED",
-      "BOOKING_CANCELLED_BY_OWNER",
-      "BOOKING_EXPIRED",
-      "CAR_READY",
-      "REMINDER",
-    ];
+describe("WhatsApp Cloud API helpers kept for the US18 verification sender", () => {
+  let payloads: Payload[];
+  let urls: string[];
 
-    for (const kind of kinds) {
-      const text = formatNotificationText(kind, sampleVariables);
-      expect(text).toContain("Ana");
-      expect(text).toContain("Lava-Jato Central");
-      expect(text).toContain("28/11 às 09:00");
-      expect(text).toContain(sampleVariables.link);
-    }
-
-    expect(formatNotificationText("BOOKING_EXPIRED", sampleVariables)).toContain("expirou");
-    expect(formatNotificationText("CAR_READY", sampleVariables)).toContain("carro está pronto");
-  });
-});
-
-describe("metaProvider message modes", () => {
-  const originalEnv = { ...process.env };
-  const originalFetch = globalThis.fetch;
+  function mockMeta(...responses: Response[]) {
+    payloads = [];
+    urls = [];
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(String(url));
+      payloads.push(JSON.parse(String(init?.body)));
+      return responses.shift() ?? metaResponse(500, { error: { code: 1, message: "unexpected call" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
 
   beforeEach(() => {
-    process.env.WHATSAPP_ACCESS_TOKEN = "test-access-token";
-    process.env.WHATSAPP_PHONE_NUMBER_ID = "123456789";
-    process.env.WHATSAPP_TEMPLATE_LANG = "pt_BR";
+    vi.stubEnv("WHATSAPP_PROVIDER", "meta");
+    vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "test-access-token");
+    vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "123456789");
+    vi.stubEnv("WHATSAPP_TEMPLATE_LANG", "pt_BR");
   });
 
   afterEach(() => {
-    process.env = { ...originalEnv };
-    globalThis.fetch = originalFetch;
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it("sends type 'text' with preview_url=false when WHATSAPP_MESSAGE_MODE='text'", async () => {
-    process.env.WHATSAPP_MESSAGE_MODE = "text";
+  it("sendWhatsAppText posts one text message with preview_url=false to the normalized number", async () => {
+    const fetchMock = mockMeta(metaResponse(200, { messages: [{ id: "wamid.text-1" }] }));
 
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ messages: [{ id: "wamid.text-1" }] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    const result = await metaProvider.send({
-      kind: "BOOKING_CONFIRMED",
-      to: "5511999990000",
-      variables: sampleVariables,
-    });
+    const result = await sendWhatsAppText("553188382525", "Reservajato: seu código é 123456.");
 
     expect(result).toEqual({ providerMessageId: "wamid.text-1" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const payload = JSON.parse(String(init.body)) as Record<string, unknown>;
-    expect(payload.type).toBe("text");
-    expect(payload.text).toEqual({
-      preview_url: false,
-      body: formatNotificationText("BOOKING_CONFIRMED", sampleVariables),
+    expect(urls[0]).toMatch(/^https:\/\/graph\.facebook\.com\/v[\d.]+\/123456789\/messages$/);
+    expect(payloads[0]).toEqual({
+      messaging_product: "whatsapp",
+      to: "5531988382525",
+      type: "text",
+      text: { preview_url: false, body: "Reservajato: seu código é 123456." },
     });
   });
 
-  it("tries 'text' first and falls back to 'template' on Meta HTTP 400 error 131047 when WHATSAPP_MESSAGE_MODE='auto'", async () => {
-    process.env.WHATSAPP_MESSAGE_MODE = "auto";
+  it("sendWhatsAppTemplate sends the template with sanitized body parameters and button parameters", async () => {
+    mockMeta(metaResponse(200, { messages: [{ id: "wamid.template-1" }] }));
 
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ error: { code: 131047, message: "Re-engagement message" } }),
-          { status: 400, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ messages: [{ id: "wamid.template-fallback" }] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    const result = await metaProvider.send({
-      kind: "BOOKING_EXPIRED",
-      to: "5511999990000",
-      variables: sampleVariables,
+    const result = await sendWhatsAppTemplate("5531987654325", "reservajato_codigo_verificacao", ["48\n29\t13"], {
+      buttons: [{ sub_type: "url", index: 0, parameters: ["482913"] }],
     });
 
-    expect(result).toEqual({ providerMessageId: "wamid.template-fallback" });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-
-    const firstPayload = JSON.parse(
-      String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body),
-    ) as Record<string, unknown>;
-    expect(firstPayload.type).toBe("text");
-
-    const secondPayload = JSON.parse(
-      String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body),
-    ) as {
-      type: string;
-      template: { name: string };
-    };
-    expect(secondPayload.type).toBe("template");
-    expect(secondPayload.template.name).toBe("reservajato_reserva_expirada");
-  });
-
-  it("does not fall back to template in 'auto' mode for non-131047 Meta errors", async () => {
-    process.env.WHATSAPP_MESSAGE_MODE = "auto";
-
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({ error: { code: 100, message: "Invalid parameter" } }),
-        { status: 400, headers: { "Content-Type": "application/json" } },
-      ),
-    );
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    await expect(
-      metaProvider.send({
-        kind: "BOOKING_RECEIVED",
-        to: "5511999990000",
-        variables: sampleVariables,
-      }),
-    ).rejects.toThrow(NotificationSendError);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("defaults to 'auto' mode when WHATSAPP_MESSAGE_MODE is unset", async () => {
-    delete process.env.WHATSAPP_MESSAGE_MODE;
-
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      new Response(JSON.stringify({ messages: [{ id: "wamid.default-auto" }] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    const result = await metaProvider.send({
-      kind: "BOOKING_RECEIVED",
-      to: "5511999990000",
-      variables: sampleVariables,
+    expect(result).toEqual({ providerMessageId: "wamid.template-1" });
+    expect(payloads[0]).toMatchObject({
+      to: "5531987654325",
+      type: "template",
+      template: {
+        name: "reservajato_codigo_verificacao",
+        language: { code: "pt_BR" },
+        components: [
+          { type: "body", parameters: [{ type: "text", text: "48 29 13" }] },
+          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "482913" }] },
+        ],
+      },
     });
+  });
 
-    expect(result).toEqual({ providerMessageId: "wamid.default-auto" });
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const payload = JSON.parse(String(init.body)) as Record<string, unknown>;
-    expect(payload.type).toBe("text");
+  it("a closed 24 h window (Meta 131047) is recognized, so the sender can fall back to the template", async () => {
+    mockMeta(metaResponse(400, { error: { code: 131047, message: "Re-engagement message" } }));
+    const error = await sendWhatsAppText("5531987654325", "text").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(NotificationSendError);
+    expect(isOutside24hWindowError(error)).toBe(true);
+  });
+
+  it("other Meta errors are NotificationSendError without the token, and not a closed window", async () => {
+    mockMeta(metaResponse(400, { error: { code: 100, message: "Invalid parameter" } }));
+    const error = await sendWhatsAppText("5531987654325", "text").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(NotificationSendError);
+    expect(isOutside24hWindowError(error)).toBe(false);
+    expect((error as Error).message).not.toContain("test-access-token");
+  });
+
+  it("a network failure becomes 'meta request failed'", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
+    await expect(sendWhatsAppText("5531987654325", "text")).rejects.toThrow("meta request failed");
+  });
+
+  it("without credentials it refuses to send", async () => {
+    const fetchMock = mockMeta();
+    vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "");
+    await expect(sendWhatsAppText("5531987654325", "text")).rejects.toThrow("meta provider not configured");
+    await expect(sendWhatsAppTemplate("5531987654325", "any", [])).rejects.toThrow("meta provider not configured");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("outside 'meta' mode nothing goes to the network and only the last 4 digits are logged", async () => {
+    const fetchMock = mockMeta();
+    vi.stubEnv("WHATSAPP_PROVIDER", "log");
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    expect((await sendWhatsAppText("5531987654325", "Reservajato: seu código é 123456.")).providerMessageId).toMatch(/^log-/);
+    expect((await sendWhatsAppTemplate("5531987654325", "any", ["123456"])).providerMessageId).toMatch(/^log-/);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    const logged = info.mock.calls.map((call) => call.join(" ")).join("\n");
+    expect(logged).toContain("***4325");
+    expect(logged).not.toContain("5531987654325");
+    expect(logged).not.toContain("123456");
+  });
+
+  it("sanitizeTemplateParam drops line breaks, tabs and long space runs, and never sends an empty parameter", () => {
+    expect(sanitizeTemplateParam("a\nb\tc    d")).toBe("a b c d");
+    expect(sanitizeTemplateParam("   ")).toBe("-");
+    expect(sanitizeTemplateParam("x".repeat(80))).toHaveLength(60);
   });
 
   it("normalizes Brazilian mobile numbers missing the 9th digit", () => {

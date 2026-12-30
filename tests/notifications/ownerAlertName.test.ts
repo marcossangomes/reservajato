@@ -1,10 +1,10 @@
 /**
  * US20.5 / security finding R13-2: the customer's first name in the owner alert
- * (src/server/notifications/ownerAlert.ts, safeFirstName). Only the first term, only letters,
+ * (src/server/notifications/names.ts, safeFirstName; also used by the owner push, US21). Only the first term, only letters,
  * hyphen and apostrophe, at most 20 characters; anything else becomes "Cliente".
  */
 import { describe, expect, it } from "vitest";
-import { safeFirstName } from "@/server/notifications/ownerAlert";
+import { safeFirstName } from "@/server/notifications/names";
 
 describe("safeFirstName (US20.5, R13-2)", () => {
   it.each([

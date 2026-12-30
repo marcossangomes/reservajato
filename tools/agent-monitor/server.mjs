@@ -174,13 +174,13 @@ const agyRoles = new Map();
 function inferRoleFromText(text) {
   if (!text) return null;
   const s = String(text);
-  const m1 = /agente\s+`?(produto|design|backend|frontend|qa|seguranca|devops|seo)`?/i.exec(s);
+  const m1 = /agente\s+`?(produto|design|backend|frontend|qa|seguranca|devops|seo|mobile|android|ios|push|dba)`?/i.exec(s);
   if (m1) return m1[1].toLowerCase();
-  const m2 = /\(`(produto|design|backend|frontend|qa|seguranca|devops|seo)`\)/i.exec(s);
+  const m2 = /\(`(produto|design|backend|frontend|qa|seguranca|devops|seo|mobile|android|ios|push|dba)`\)/i.exec(s);
   if (m2) return m2[1].toLowerCase();
-  const m3 = /chat\s+--\s+post\s+(produto|design|backend|frontend|qa|seguranca|devops|seo)\b/i.exec(s);
+  const m3 = /chat\s+--\s+post\s+(produto|design|backend|frontend|qa|seguranca|devops|seo|mobile|android|ios|push|dba)\b/i.exec(s);
   if (m3) return m3[1].toLowerCase();
-  const m4 = /\.claude\/agents\/(produto|design|backend|frontend|qa|seguranca|devops|seo)\.md/i.exec(s);
+  const m4 = /\.claude\/agents\/(produto|design|backend|frontend|qa|seguranca|devops|seo|mobile|android|ios|push|dba)\.md/i.exec(s);
   if (m4) return m4[1].toLowerCase();
   return null;
 }

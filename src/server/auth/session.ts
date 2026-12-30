@@ -4,13 +4,18 @@ import { db } from "@/server/db";
 import { ApiError } from "@/server/http";
 
 export const SESSION_COOKIE = "session";
-const SESSION_DAYS = 30;
+export const SESSION_DAYS = 30;
 const SESSION_MAX_AGE_SECONDS = SESSION_DAYS * 24 * 60 * 60;
 
 export interface OwnerSession {
+  /** Session row id (hash of the cookie token). */
+  sessionId: string;
   owner: { id: string; email: string };
   carWash: CarWash;
 }
+
+/** Owner and car wash of a session (what the auth responses expose); `OwnerSession` adds the session row id. */
+export type OwnerProfile = Omit<OwnerSession, "sessionId">;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -62,7 +67,7 @@ export async function findOwnerSession(token: string | null | undefined): Promis
   });
   if (!session || session.expiresAt.getTime() <= Date.now()) return null;
   const { carWash, ...owner } = session.owner;
-  return { owner: { id: owner.id, email: owner.email }, carWash };
+  return { sessionId: session.id, owner: { id: owner.id, email: owner.email }, carWash };
 }
 
 /** Returns the logged-in owner and their car wash, or throws 401. */
@@ -72,7 +77,7 @@ export async function requireOwner(request: Request): Promise<OwnerSession> {
   return session;
 }
 
-export function publicSession(session: OwnerSession) {
+export function publicSession(session: OwnerProfile) {
   return {
     owner: session.owner,
     carWash: {

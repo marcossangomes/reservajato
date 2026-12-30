@@ -366,6 +366,8 @@ Critérios de aceite:
 
 ## US14. Avisos por WhatsApp para o cliente
 
+> **Substituída pela US23 em 08/12.** Para `CarWash` ativo, nenhum aviso de reserva sai mais por WhatsApp; os avisos são só por push no app. O texto abaixo fica como histórico.
+
 Como cliente, quero receber avisos da minha reserva no WhatsApp, para não esquecer o horário nem
 ficar voltando ao link. Como dono, quero que isso seja automático, para não avisar um por um.
 
@@ -515,6 +517,8 @@ Critérios de aceite:
 
 ## US20. Aviso ao dono por WhatsApp
 
+> **Substituída pela US23 em 08/12.** O dono deixa de receber aviso de reserva por WhatsApp; recebe só por push no app (US21.10). O texto abaixo fica como histórico. O critério 14 (código de verificação da US18) não é afetado.
+
 Como dono de lava-jato, quero ser avisado no meu WhatsApp quando entra uma reserva nova ou o cliente cancela, para agir sem ficar abrindo o painel o dia todo.
 
 Premissas: usa `CarWash.ownerWhatsapp` e o número central do Reservajato (US14). Não depende de consentimento do cliente, porque o destinatário é o dono, e a mensagem não leva dado sensível do cliente. É best effort: nunca bloqueia nem desfaz a reserva. Código existente: `src/server/notifications/ownerAlert.ts`.
@@ -541,6 +545,97 @@ Critérios de aceite:
 Fora desta história: resposta do dono pelo WhatsApp (confirmar/cancelar pela conversa), aviso de reserva expirada ao dono, resumo diário, interruptor separado por tipo de aviso, vários números por `CarWash`.
 
 Nota para o backend (divergência a corrigir): hoje `ownerAlert.ts` envia ao modelo `[nome do lava-jato, primeiro nome, data/hora, link]`, sem o serviço, e o link como variável. Pelo critério 11, deve enviar `[nome do lava-jato, primeiro nome, serviço, data/hora]` (no modelo de cancelamento, o corpo usa a ordem {{2}}, {{3}}, {{4}}, {{1}}, mas o array continua nas posições 1 a 4).
+
+---
+
+## US21. App Android e iPhone com aviso por push
+
+Como motorista, quero um app no celular que guarde minhas reservas e me avise quando algo mudar, e, como dono de lava-jato, quero ser avisado de reserva nova e cancelamento sem abrir o painel, para não perder horário nem esquecer o carro.
+
+Premissas: contrato técnico em `docs/mobile/architecture.md` (app híbrido Expo, WebView do site, build na nuvem EAS). O app não substitui o site nem o WhatsApp: é um canal a mais. Todas as regras de reserva (fechado, almoço, sobreposição, duração, passado, antecedência) continuam sendo do servidor/site; o app não cria regra própria. Nomes de código seguem o glossário (`Booking`, `CarWash`, `READY`).
+
+Critérios de aceite:
+1. **Abas:** o app abre com 3 abas, "Buscar", "Minhas reservas" e "Painel". Buscar carrega `/` (busca, `/l/<slug>`, reserva em 4 passos) e Painel carrega `/dashboard` com o login do dono mantido por cookie. O app abre direto na aba Buscar, sem tela de login nem cadastro obrigatório.
+2. **Reserva igual à do site:** fazer uma reserva dentro do app segue os mesmos 4 passos e as mesmas regras do site: horário fechado, almoço, sobreposto, serviço que não cabe antes do fechamento/almoço e horário passado não aparecem nem são aceitos (o servidor rejeita e o app mostra a mensagem do site). Cancelamento libera o horário na hora.
+3. **Ponte, reserva criada:** ao chegar na confirmação, o site envia `booking-created` (`bookingToken`, `carWashName`, `startsAt` em UTC, `timezone`). O app salva a reserva no aparelho e ela aparece em "Minhas reservas" com lava-jato e data/hora no fuso do `CarWash`. Mensagem sem `type` válido, com campo faltando ou de outra origem é ignorada, sem erro na tela.
+4. **Minhas reservas (nativa, offline):** lista guardada no aparelho, ordenada da próxima para a mais antiga, com lava-jato e data/hora. Sem conexão, a lista abre e mostra o que já estava salvo. Tocar abre `/reserva/<token>` no WebView; sem conexão, mostra a tela "Sem conexão" (critério 12) e a lista segue acessível. Sem nenhuma reserva, mostra estado vazio com botão "Buscar lava-jato".
+5. **Status atualizado:** ao abrir `/reserva/<token>`, o site envia `booking-viewed` e o item ganha o status atual (`PENDING`, `CONFIRMED`, `READY`, `CANCELLED`). Reserva cancelada continua na lista marcada como cancelada, sem aparecer como horário ocupado. Reserva repetida (mesmo `bookingToken`) não duplica o item. O token nunca é exibido em texto na lista.
+6. **Permissão de push no momento certo:** o app nunca pede permissão na abertura. Pede (a) depois da primeira reserva criada (`booking-created`) ou (b) ao entrar no Painel com sessão de dono (`owner-signed-in`), e só se a permissão ainda não foi decidida. Antes do pedido do sistema, mostra uma explicação curta em português do que será avisado, com "Agora não". O pedido não bloqueia a confirmação nem o painel.
+7. **Recusa e retorno:** se o usuário recusa (ou toca "Agora não"), o app não pergunta de novo na mesma sessão e segue funcionando; o pedido só volta num evento futuro elegível se o sistema ainda permitir. Em "Minhas reservas", um aviso discreto oferece abrir os ajustes do sistema para ativar notificações.
+8. **Registro do token:** com permissão concedida, o `AppPushBridge` do site chama `POST /api/push/subscriptions` com `pushToken` e `platform`: com `bookingToken` na reserva do motorista, e sem ele, com sessão de dono, no `CarWash` do dono. Repetir o registro não duplica. Sem sessão de dono e sem `bookingToken` válido, nada é registrado e o app não mostra erro.
+9. **Push do motorista:** o aparelho inscrito na reserva recebe aviso em: reserva confirmada (`BOOKING_CONFIRMED`), lembrete (`REMINDER`), carro pronto (`CAR_READY`, ao marcar `READY`), cancelada pelo dono (`BOOKING_CANCELLED_BY_OWNER`), expirada sem confirmação (`BOOKING_EXPIRED`, US16) e, só se o dono não confirma automaticamente, reserva recebida (`BOOKING_RECEIVED`). Cada evento gera no máximo um aviso por reserva. Não depende do opt-in do WhatsApp: a permissão do sistema é o consentimento do push.
+10. **Push do dono:** o aparelho do dono inscrito recebe aviso de reserva nova (`PENDING` ou `CONFIRMED`) e de cancelamento pelo cliente, os mesmos gatilhos da US20 (sem aviso para cancelamento pelo próprio dono, expiração ou reserva rejeitada). Não depende do interruptor `whatsappNotificationsEnabled` (ele é só do WhatsApp; decisão do líder 08/12): o dono para de receber push negando a permissão no sistema ou saindo do painel (US21 logout). O mesmo vale para o push do motorista (independe do opt-in do WhatsApp).
+11. **Toque abre a tela certa:** tocar no aviso do motorista abre a aba Minhas reservas com `/reserva/<token>` daquela reserva; tocar no do dono abre a aba Painel em `/dashboard`. Funciona com o app fechado, em segundo plano e aberto. Só aceita caminho relativo do próprio site em `data.url`; URL externa ou inválida é ignorada e o app abre normalmente.
+12. **Sem conexão:** se a página do WebView não carrega, o app mostra tela nativa "Sem conexão" com botão "Tentar de novo", sem tela branca nem erro técnico. Ao voltar a conexão e tocar, a página recarrega onde estava. O push não perde a reserva: ela segue válida no servidor.
+13. **Links externos:** links fora do domínio do site (WhatsApp, mapas, `tel:`, `mailto:`) abrem no app do sistema, não dentro do WebView. Links do próprio site ficam dentro do app.
+14. **Voltar do Android:** o botão voltar do Android volta no histórico do WebView da aba atual; na primeira página da aba, vai para a aba Buscar; na Buscar sem histórico, sai do app. Nunca fecha o app no meio de um fluxo de reserva sem voltar o passo.
+15. **Logout do dono:** ao sair, a sessão é apagada e a inscrição de push daquele aparelho cai junto (ligada à sessão no banco); o site envia `owner-signed-out` ao app. Depois do logout, esse aparelho não recebe mais avisos do dono (teste: nova reserva após sair não gera push nele). Dono em dois aparelhos: sair em um não remove o outro. Máximo de 20 aparelhos por dono; ao passar, o mais antigo sai sem erro.
+16. **Privacidade do aviso:** `title` e `body` em português trazem só o nome do `CarWash`, o serviço e a data/hora no fuso do `CarWash`, e para o dono o primeiro nome saneado (US20.5). **Nunca** vão no aviso: telefone, placa, e-mail, sobrenome, texto livre do cliente nem o token ou link `/reserva/<token>` no texto (o caminho só vai em `data.url`, que o usuário não vê). Teste: o texto enviado não contém nenhum desses valores. O aviso aparece sem detalhes sensíveis na tela bloqueada.
+17. **Falha não afeta a reserva:** push é best effort. Falha do envio, token inválido ou fora do ar nunca bloqueia nem desfaz criar, confirmar ou cancelar `Booking`; a resposta é a mesma, e o envio acontece depois dela. Com `DeviceNotRegistered`, o token é desativado e não recebe mais. Logs não trazem o `pushToken` completo.
+18. **LGPD:** a inscrição de push da reserva é apagada junto quando a `Booking` é anonimizada ou excluída (política de retenção); depois disso, nenhum aviso sai para aquele token. O motorista que só usou o app sem reserva não tem dado nenhum no servidor. O dono apaga o aparelho pelo logout (critério 15). `/privacidade` passa a citar o app, o token de notificação e o fornecedor do envio (Expo), sem novo cookie de rastreio e sem SDK de anúncio ou analytics de terceiros no app.
+19. **Mobile/4G:** a navegação entre abas é imediata (WebViews mantidos, sem recarregar a cada troca); o app mostra indicador de carregamento em página lenta e não trava com 4G ruim. Vale em Android e iPhone, em telas pequenas e com texto grande do sistema.
+20. **Depende do usuário (bloqueio de publicação, não de desenvolvimento):** conta Expo (grátis), projeto Firebase (push Android, grátis), Apple Developer (US$ 99/ano), Google Play Console (US$ 25 uma vez), `EXPO_TOKEN` no GitHub e `EXPO_ACCESS_TOKEN` na Vercel. Sem elas, o time entrega e testa o APK `preview` e o site/API funcionam, mas não publica nas lojas nem testa push em iPhone real. Credenciais nunca vão para o git.
+
+Fora desta história (fase 2 e backlog): Universal Links / App Links (`apple-app-site-association`, `assetlinks.json`; dependem do Team ID e da assinatura), widget, Apple Pay/Google Pay, login do motorista e sincronização das reservas entre aparelhos, push de promoção/anúncio, interruptor de push separado do WhatsApp, escolha de quais avisos receber, resposta pelo aviso (confirmar/cancelar sem abrir o app), versão tablet.
+
+Dependências: US06 (reserva), US11 (cancelar), US14/US20 (avisos), US16 (expiração). Backend: `/api/push/*` e coluna `channel` na fila. Frontend: `AppPushBridge` e mensagens da ponte. Qa: aceite por critério, com o push testado em Android real (iPhone depende da conta Apple).
+
+---
+
+## US22. iPhone pelo site instalado como PWA (sem app na App Store)
+
+Como motorista ou dono com iPhone, quero adicionar o Reservajato à Tela de Início e abri-lo como um app, para reservar ou gerir a agenda sem depender da App Store.
+
+Premissas: decisão do dono (08/12): o app de loja sai só na Google Play; quem usa iPhone segue pelo site no Safari ou instalado como PWA até o projeto pagar a Apple (US$ 99/ano). Ver `docs/mobile/architecture.md`. O PWA é o mesmo site: todas as regras de reserva (fechado, almoço, sobreposição, duração, passado) continuam do servidor, sem regra nova no cliente.
+
+Critérios de aceite:
+1. **Manifesto:** o site serve um manifesto web válido com `name` "Reservajato", `short_name` curto (até 12 caracteres, sem cortar na tela inicial), `theme_color` e `background_color` da marca (tokens de `docs/design/`), `display: standalone`, `start_url` "/" e `scope` "/". Teste: o manifesto é servido com `Content-Type` correto, está referenciado no `<head>` e passa em validador (Lighthouse/DevTools sem erro).
+2. **Ícones:** o manifesto lista ícones 192x192 e 512x512 (`purpose: any`) e pelo menos um `maskable`; todos os arquivos existem e respondem 200. Teste: nenhum ícone do manifesto retorna 404.
+3. **Ícone no iPhone:** o `<head>` traz `apple-touch-icon` 180x180 (PNG sem transparência), `apple-mobile-web-app-capable`, título do app "Reservajato" e `apple-mobile-web-app-status-bar-style` coerente com a marca; `theme-color` definido. Teste: o ícone aparece com o desenho da marca na Tela de Início do iPhone, sem fundo preto.
+4. **Tela cheia:** aberto pelo ícone, o site abre em `standalone`, sem barra do Safari, começando em "/". O conteúdo respeita a área segura (notch e barra inferior) e nada fica escondido atrás da barra de status.
+5. **Dica de instalação:** uma dica discreta (faixa pequena, nunca tela inteira nem bloqueando a reserva) explica em português "Toque em Compartilhar e depois em Adicionar à Tela de Início". Aparece **só** em iPhone/iPad no Safari que ainda não está instalado (não em `standalone`). **Nunca** aparece: no app Android (WebView do app), no desktop, em Android no navegador comum, nem em quem já abriu pelo ícone. Também não aparece no meio do passo 4 da reserva, só em páginas de busca e do lava-jato.
+6. **Dispensar:** a dica tem botão de fechar; ao fechar, não volta por 30 dias (guardado no aparelho, sem cookie de rastreio nem dado no servidor). Após os 30 dias pode voltar uma vez. Falha ao gravar a preferência não quebra a página.
+7. **`/reserva/<token>` no PWA:** abre dentro do PWA, mostra status e permite cancelar, com o mesmo resultado do site (cancelar libera o horário na hora). Link recebido por WhatsApp abre no Safari (comportamento do iOS) e a página funciona igual lá.
+8. **`/dashboard` no PWA:** o dono entra e permanece logado pela sessão por cookie; fechar e reabrir o PWA mantém a sessão enquanto ela for válida, e o logout encerra a sessão normalmente. Agenda, confirmar/cancelar e "carro pronto" funcionam como no site.
+9. **Reserva completa no PWA:** os 4 passos funcionam em tela cheia; horário fechado, almoço, sobreposto, serviço que não cabe e passado não aparecem nem são aceitos (o servidor rejeita e mostra a mensagem do site).
+10. **Sem offline completo:** não há service worker de cache nesta fase. Sem conexão, vale só o que o navegador já faz (erro padrão); nunca mostrar horários antigos como disponíveis. Dados da reserva e do painel sempre vêm do servidor.
+11. **Mobile/4G:** a dica e o manifesto não aumentam de forma perceptível o carregamento da home (manifesto pequeno, ícones fora do caminho crítico) e funcionam em telas pequenas e com texto grande.
+
+Fora desta história: Web Push no iPhone (próximo passo sugerido no backlog), service worker com cache offline, app na App Store, instalação guiada no Android (já coberta pelo app, US21).
+
+Dependências: US21 (detecção do app Android para não mostrar a dica), US11 (`/reserva/<token>`), US07 (`/dashboard`). Design: ícones e cores do manifesto, estilo da dica. Frontend: manifesto, meta tags e componente da dica. Qa: aceite por critério (iPhone real ou emulação de Safari iOS para os critérios 3 a 6).
+
+---
+
+## US23. Avisos de reserva só por push no app (fim dos avisos por WhatsApp)
+
+Como dono do produto, quero que os avisos de reserva saiam só por push no app, para simplificar o produto e não depender do custo e da aprovação de modelos da Meta. Como motorista e como dono de lava-jato ativo, quero um único canal de aviso, sem escolher nem configurar nada.
+
+Decisão do usuário (08/12): "não tem mais notificações no WhatsApp, apenas push no app; se o estabelecimento não ativou o cadastro ainda, mantenha como é hoje". Substitui a US14 (avisos ao cliente) e a US20 (aviso ao dono). Sem migração de banco.
+
+Critérios de aceite:
+1. **Nada por WhatsApp para `CarWash` ativo:** em qualquer evento de reserva (criada, confirmada, cancelada pelo lava-jato, carro pronto `READY`, lembrete, expirada, cancelada pelo cliente), nenhuma mensagem WhatsApp é enviada nem registrada como enviada, ao cliente ou ao dono, mesmo com `ownerWhatsapp` preenchido. Teste: o provedor de WhatsApp não é chamado em nenhum desses eventos.
+2. **Push continua:** os avisos seguem só pelos tipos da US21: motorista (`BOOKING_RECEIVED`, `BOOKING_CONFIRMED`, `REMINDER`, `CAR_READY`, `BOOKING_CANCELLED_BY_OWNER`, `BOOKING_EXPIRED`) e dono (nova reserva e cancelamento pelo cliente). Gatilhos, privacidade (US21.16) e "falha não afeta a reserva" (US21.17) ficam como estão.
+3. **Fila pendente:** avisos com canal `WHATSAPP` já na fila e ainda não enviados passam a `SKIPPED` e não saem. Avisos já enviados ou com falha definitiva não mudam. Rodar de novo não altera nada.
+4. **Perfil não ativado fica como hoje:** para `UNCLAIMED` e `CLAIM_PENDING`, o código de verificação e os avisos "não foi você?" da ativação e da remoção (US18.8, 18.9 e 18.12) continuam indo ao contato oficial por WhatsApp/e-mail, com as mesmas regras. Teste: o fluxo de ativação ainda chama o provedor.
+5. **Perfil não ativado não recebe aviso de reserva:** ele não aceita reserva (US18.3), então nenhum aviso de reserva existe para ele.
+6. **Passo 4 sem opt-in:** o checkbox "Quero receber avisos desta reserva pelo WhatsApp" some. Dentro do app, nada no lugar. Fora do app (navegador, PWA), uma linha discreta: "Acompanhe sua reserva pelo link da próxima tela." Sem link para a Play Store (o app ainda não está publicado). O WhatsApp do cliente continua como campo de contato para o dono, com o mesmo rótulo de contato (não de aviso).
+7. **API de reserva tolerante:** `POST` de reserva aceita `whatsappOptIn` e o ignora (clientes antigos em cache): resposta igual, nada gravado como consentimento, nenhum envio. Teste: com `whatsappOptIn: true` a reserva é criada igual e nenhum aviso WhatsApp é gerado.
+8. **Rota removida:** `PUT /api/public/bookings/{token}/notifications` deixa de existir (responde 404). Em `/reserva/{token}` some "Parar avisos pelo WhatsApp"; status e cancelamento (US11) seguem iguais.
+9. **Configurações do dono:** some o interruptor "Enviar avisos por WhatsApp aos clientes". `whatsappNotificationsEnabled` sai das respostas da API (`docs/api.md`); se vier no `PUT` do dono, é aceito e ignorado, sem erro.
+10. **Painel:** o cartão da reserva não mostra mais o selo de "avisos por WhatsApp". O resto do cartão e as ações (confirmar, cancelar, `READY`) não mudam.
+11. **Não é aviso, continua:** o botão de contato `wa.me` do lava-jato na página pública e o WhatsApp do cliente no formulário (contato para o dono) seguem como estão.
+12. **Textos públicos:** `/para-lava-jatos`, `/como-funciona`, a home e `/privacidade` deixam de prometer avisos por WhatsApp e passam a falar em avisos pelo app. `/privacidade` mantém o uso do WhatsApp apenas para o código de ativação/remoção (US18) e para o contato que o cliente informou. Teste: nenhuma dessas páginas contém "avisos pelo WhatsApp" (ou equivalente) como promessa.
+13. **Regras críticas intactas:** criar, cancelar e expirar reserva continuam respeitando fechado, almoço, sobreposição, duração e passado, e cancelar libera o horário na hora (nenhuma regra muda).
+14. **Retenção:** registros antigos de aviso WhatsApp seguem a retenção de 12 meses da US14.13 (anonimização junto com a `Booking`).
+
+Riscos aceitos (registrados também em `docs/backlog.md`):
+- **iPhone e navegador sem aviso nenhum:** quem usa o iPhone (PWA, sem app, US22) e quem reserva pelo navegador não recebe aviso. O dono no iPhone só vê reservas novas ao abrir o painel, e uma reserva `PENDING` pode expirar sem ele ver (US16). Mitigação: "Web Push no PWA do iPhone/navegador" sobe para prioridade alta no backlog.
+- **Dono precisa do app Android e de sessão ativa:** sem o app instalado e logado em `/dashboard`, não chega aviso de nova reserva.
+
+Fora desta história: Web Push no PWA/navegador, e-mail como canal de aviso, página de aviso ao motorista com link para a loja (depende da publicação do app).
+
+Dependências: US21 (push), US14 e US20 (substituídas), US18 (ativação mantida), US22 (iPhone). Qa: escreve o teste RED dos critérios 1, 3, 4, 7 e 8 antes do backend (toca nas regras de avisos da reserva). Backend: `docs/api.md`, fila, rota e resposta do dono. Frontend: passo 4, `/reserva/{token}`, Configurações, painel e textos públicos.
 
 ---
 

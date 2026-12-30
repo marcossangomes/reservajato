@@ -1,0 +1,4 @@
+# The mobile app (Expo/EAS) is built outside Vercel.
+mobile/
+docs/
+tools/
